@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-08T12:21:01.275Z",
+  "libraryVersion": "0.1.1",
+  "platform": "ios",
+  "osVersion": "27.2",
+  "device": {
+    "screenWidth": 402,
+    "model": "iPhone18,3",
+    "screenHeight": 874,
+    "pointsPerInch": 153,
+    "pointsPerInchSource": "estimate",
+    "videoFormats": "1440x1080@60,1440x1080@30,1280x720@60,1280x720@30,1920x1440@30,1920x1080@60,1920x1080@30"
+  },
+  "kind": "performance",
+  "settings": {
+    "maxFrameRate": 60,
+    "androidDelegate": "default",
+    "idleMs": 5000,
+    "warmupMs": 3000,
+    "durationMs": 20000
+  },
+  "idleCpuPercent": 0.7882584429145375,
+  "results": {
+    "backend": "arkit",
+    "videoFormat": "1440x1080@60",
+    "durationS": 20.003253624994308,
+    "cameraFps": 59.94024884540958,
+    "processedFps": 59.94024884540958,
+    "emittedFps": 59.94024884540958,
+    "faceRate": 1,
+    "cpuPercent": 14.269423632330774,
+    "trackerCpuPercent": 13.481165189416236,
+    "memoryMb": 45.53307342529297,
+    "latencyP50Ms": 57.436584000242874,
+    "latencyP95Ms": 59.568866701374645,
+    "latencyMaxMs": 59.88304166749003,
+    "deliveryMeanMs": 56.92738134928154,
+    "processingMeanMs": 0.0215562969539198,
+    "jsHopP50Ms": 0.18558333441615105,
+    "jsHopP95Ms": 0.2774458285421133,
+    "endToEndP50Ms": 57.63850066863233,
+    "endToEndP95Ms": 59.7554003335099,
+    "intervalP50Ms": 16.665145497769117,
+    "intervalP95Ms": 16.865789300948382,
+    "stutterRate": 0.0025041736227045075
+  }
+}

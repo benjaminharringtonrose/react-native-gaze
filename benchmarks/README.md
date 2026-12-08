@@ -61,6 +61,8 @@ when a calibration was loaded.
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps (repeat) | 12.5 % CPU added, latency p50 38.0 ms ([json](results/iphone17-ios-performance30-25a2b64-run2.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps (repeat) | 13.4 % CPU added, latency p50 37.5 ms ([json](results/iphone17-ios-performance60-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 30 fps | camera 1440x1080@30: 7.6 % CPU added (−39 %), latency p50 66 ms / p95 100 ms ([json](results/iphone17-ios-performance30-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 60 fps | camera 1440x1080@60: 13.5 % CPU added, latency p50 57 ms; ARKit delivery 57 ms, our code 0.02 ms, JS hop 0.2 ms ([json](results/iphone17-ios-performance60-8649c08.json)) |
 
 ## Findings
 
@@ -121,6 +123,30 @@ when a calibration was loaded.
 CPU repeats within about half a point; latency usually within a millisecond
 but can jump by a frame. **Compare medians of at least three runs per
 setting**, not single runs.
+
+### M1 part 1, iPhone 17 (`8649c08`, one run each)
+
+- **Available formats:** 1440x1080, 1280x720 and 1920x1080 at 60 and 30 fps,
+  and 1920x1440 at 30. ARKit's default is 1440x1080@60; the 30 fps cap now
+  picks 1440x1080@30.
+- **CPU at 30 fps fell from 12.5 % to 7.6 % added (−39 %).** The camera now
+  delivers 30 fps and nothing is tracked only to be dropped.
+- **But latency at 30 fps rose from 38 ms to 66 ms (p50), p95 100 ms.** With
+  frames 33 ms apart instead of 17, ARKit's pipeline holds each frame
+  longer. The 60 fps camera with half the frames dropped was the
+  lower-latency setup.
+- **All the latency is inside ARKit.** Capture → our delegate averages
+  57–69 ms; our own per-frame code takes 0.02 ms, and the hop from native to
+  the JS listener 0.2 ms. Nothing in our code or the bridge is worth
+  optimizing for latency.
+- **60 fps latency is bimodal across sessions:** 55, 38 and now 57 ms
+  (p50) for the same configuration, each run tight around its own value.
+  ARKit seems to settle into one of two pipeline depths per session. Not
+  under our control as far as we can tell; more runs needed to know the
+  odds.
+
+So the 30 fps format is a **trade-off, not a free win**: about 40 % less
+CPU for about one extra frame (≈28 ms) of latency.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
