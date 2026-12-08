@@ -8,6 +8,7 @@ import {
   type CameraPermissionStatus,
   type GazeCalibration,
 } from 'react-native-gaze';
+import { Benchmark } from './Benchmark';
 
 export default function App() {
   const supported = Gaze.isSupported();
@@ -16,8 +17,10 @@ export default function App() {
   );
   const [calibrating, setCalibrating] = useState(false);
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
+  const [benchmarking, setBenchmarking] = useState(false);
 
-  const tracking = supported && permission === 'granted' && !calibrating;
+  const tracking =
+    supported && permission === 'granted' && !calibrating && !benchmarking;
   const { point, faceDetected, status, error } = useGaze({
     enabled: tracking,
     calibration,
@@ -64,6 +67,15 @@ export default function App() {
     );
   }
 
+  if (benchmarking) {
+    return (
+      <Benchmark
+        calibration={calibration}
+        onClose={() => setBenchmarking(false)}
+      />
+    );
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.panel}>
@@ -97,6 +109,7 @@ export default function App() {
           label={calibration ? 'Recalibrate' : 'Calibrate'}
           onPress={() => setCalibrating(true)}
         />
+        <Button label="Benchmark" onPress={() => setBenchmarking(true)} />
         {calibration ? (
           <Button
             label="Clear calibration"

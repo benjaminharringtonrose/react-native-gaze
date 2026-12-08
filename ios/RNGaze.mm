@@ -112,6 +112,24 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   resolve(nil);
 }
 
+- (NSDictionary *)getStats
+{
+  return [_tracker stats];
+}
+
+- (NSDictionary *)getDeviceInfo
+{
+  // UIScreen is main-thread only; sync methods run on the JS thread.
+  if ([NSThread isMainThread]) {
+    return [RNGazeTracker deviceInfo];
+  }
+  __block NSDictionary *info = nil;
+  dispatch_sync(dispatch_get_main_queue(), ^{
+    info = [RNGazeTracker deviceInfo];
+  });
+  return info;
+}
+
 #pragma mark - RNGazeTrackerDelegate
 
 - (void)gazeTracker:(RNGazeTracker *)tracker didOutputSample:(NSDictionary *)sample

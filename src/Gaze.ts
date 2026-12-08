@@ -1,6 +1,8 @@
 import type { EventSubscription } from 'react-native';
 import NativeGaze, {
+  type NativeGazeDeviceInfo,
   type NativeGazeError,
+  type NativeGazeStats,
   type NativeGazeSample,
   type NativeGazeStartOptions,
 } from './NativeGaze';
@@ -8,6 +10,8 @@ import NativeGaze, {
 export type GazeSample = NativeGazeSample;
 export type GazeError = NativeGazeError;
 export type GazeStartOptions = NativeGazeStartOptions;
+export type GazeStats = NativeGazeStats;
+export type GazeDeviceInfo = NativeGazeDeviceInfo;
 export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
 
 const LINKING_ERROR =
@@ -83,6 +87,19 @@ export const Gaze = {
         }
       },
     };
+  },
+
+  /**
+   * Cumulative native counters (frames, CPU, memory). Read twice and diff, or
+   * pass both reads to `computePerformance`. Null when not linked.
+   */
+  getStats(): GazeStats | null {
+    return NativeGaze?.getStats() ?? null;
+  },
+
+  /** Screen size and density, for converting errors to cm. Null when not linked. */
+  getDeviceInfo(): GazeDeviceInfo | null {
+    return NativeGaze?.getDeviceInfo() ?? null;
   },
 
   addSampleListener(listener: (sample: GazeSample) => void): EventSubscription {

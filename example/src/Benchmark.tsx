@@ -1,0 +1,641 @@
+/**
+ * Benchmark harness (RFC 0001, milestone 0).
+ *
+ * Accuracy: shows 13 targets in turn and records the tracker's estimates
+ * while the user looks at each one. Every estimator (uncalibrated, and
+ * calibrated when a calibration is loaded; each raw and smoothed) is scored
+ * from the same samples.
+ *
+ * Performance: measures the app's idle CPU with the tracker stopped, then
+ * runs the tracker with the screen static and reports frame rates, CPU,
+ * memory and latency.
+ *
+ * Results can be shared as JSON and are also logged with a BENCHMARK_RESULT
+ * prefix, for saving under benchmarks/results/.
+ */
+import { useEffect, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import {
+  BENCHMARK_TARGETS,
+  Gaze,
+  GazeFilter,
+  computeAccuracy,
+  computePerformance,
+  cpuPercent,
+  type AccuracyReport,
+  type AccuracySample,
+  type GazeCalibration,
+  type GazeDeviceInfo,
+  type PerformanceReport,
+} from 'react-native-gaze';
+// The library's root package.json (this example lives in its repo).
+const libraryVersion: string = require('../../package.json').version;
+
+const SETTLE_MS = 700;
+const RECORD_MS = 1200;
+const ACCURACY_FPS = 30;
+
+const IDLE_MS = 5000;
+const WARMUP_MS = 3000;
+const PERF_MS = 20000;
+
+type Estimator =
+  'uncalibrated' | 'uncalibrated+filter' | 'calibrated' | 'calibrated+filter';
+
+type Phase =
+  | { kind: 'menu' }
+  | { kind: 'accuracy-intro' }
+  | { kind: 'accuracy-run'; targetIndex: number }
+  | { kind: 'accuracy-done'; report: AccuracyRun }
+  | { kind: 'perf-run'; step: string; secondsLeft: number }
+  | { kind: 'perf-done'; report: PerformanceRun }
+  | { kind: 'error'; message: string };
+
+type Meta = {
+  version: 1;
+  createdAt: string;
+  libraryVersion: string;
+  platform: string;
+  osVersion: string;
+  device: GazeDeviceInfo | null;
+};
+
+type AccuracyRun = Meta & {
+  kind: 'accuracy';
+  settings: { settleMs: number; recordMs: number; maxFrameRate: number };
+  results: Partial<Record<Estimator, AccuracyReport>>;
+  calibrationTrainingError: number | null;
+};
+
+type PerformanceRun = Meta & {
+  kind: 'performance';
+  settings: {
+    maxFrameRate: number;
+    idleMs: number;
+    warmupMs: number;
+    durationMs: number;
+  };
+  idleCpuPercent: number;
+  results: PerformanceReport;
+};
+
+function meta(): Meta {
+  return {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    libraryVersion,
+    platform: Platform.OS,
+    osVersion: String(Platform.Version),
+    device: Gaze.getDeviceInfo(),
+  };
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// High-resolution clock where the runtime has one.
+const nowMs = (): number =>
+  (globalThis as { performance?: { now(): number } }).performance?.now() ??
+  Date.now();
+
+function logResult(result: AccuracyRun | PerformanceRun) {
+  // One line, so it can be grepped out of device logs.
+  console.log(`BENCHMARK_RESULT ${JSON.stringify(result)}`);
+}
+
+export function Benchmark({
+  calibration,
+  onClose,
+}: {
+  calibration: GazeCalibration | null;
+  onClose: () => void;
+}) {
+  const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
+  const cancelled = useRef(false);
+  useEffect(
+    () => () => {
+      cancelled.current = true;
+    },
+    []
+  );
+
+  async function runAccuracy() {
+    cancelled.current = false;
+    const device = Gaze.getDeviceInfo();
+    if (!device) {
+      setPhase({ kind: 'error', message: 'Native module not linked.' });
+      return;
+    }
+
+    const estimators: Estimator[] = calibration
+      ? [
+          'uncalibrated',
+          'uncalibrated+filter',
+          'calibrated',
+          'calibrated+filter',
+        ]
+      : ['uncalibrated', 'uncalibrated+filter'];
+    const recorded: Record<Estimator, AccuracySample[]> = {
+      'uncalibrated': [],
+      'uncalibrated+filter': [],
+      'calibrated': [],
+      'calibrated+filter': [],
+    };
+    const filters = {
+      uncalibrated: new GazeFilter(),
+      calibrated: new GazeFilter(),
+    };
+    // Which target is shown, and whether we are past its settle time.
+    const current = { targetIndex: -1, recording: false };
+
+    const sub = Gaze.addSampleListener((s) => {
+      if (!s.faceDetected) {
+        filters.uncalibrated.reset();
+        filters.calibrated.reset();
+      }
+      const raw = s.faceDetected ? { x: s.estimateX, y: s.estimateY } : null;
+      const smoothed = raw
+        ? filters.uncalibrated.next(raw.x, raw.y, s.timestamp)
+        : null;
+      const cal = raw && calibration ? calibration.predict(s.features) : null;
+      const calSmoothed = cal
+        ? filters.calibrated.next(cal.x, cal.y, s.timestamp)
+        : null;
+      if (!current.recording) return;
+
+      const target = BENCHMARK_TARGETS[current.targetIndex]!;
+      const base = {
+        targetIndex: current.targetIndex,
+        target,
+        timestamp: s.timestamp,
+        faceDistance: s.faceDistance,
+      };
+      recorded.uncalibrated.push({ ...base, point: raw });
+      recorded['uncalibrated+filter'].push({ ...base, point: smoothed });
+      if (calibration) {
+        recorded.calibrated.push({ ...base, point: cal });
+        recorded['calibrated+filter'].push({ ...base, point: calSmoothed });
+      }
+    });
+    const handle = Gaze.acquire({ maxFrameRate: ACCURACY_FPS });
+
+    try {
+      await handle.ready;
+      for (let i = 0; i < BENCHMARK_TARGETS.length; i++) {
+        if (cancelled.current) return;
+        current.targetIndex = i;
+        current.recording = false;
+        setPhase({ kind: 'accuracy-run', targetIndex: i });
+        await sleep(SETTLE_MS);
+        current.recording = true;
+        await sleep(RECORD_MS);
+        current.recording = false;
+      }
+    } catch (e) {
+      setPhase({ kind: 'error', message: String((e as Error)?.message ?? e) });
+      return;
+    } finally {
+      sub.remove();
+      handle.release();
+    }
+
+    const results: AccuracyRun['results'] = {};
+    for (const estimator of estimators) {
+      results[estimator] = computeAccuracy(recorded[estimator], device);
+    }
+    const report: AccuracyRun = {
+      ...meta(),
+      kind: 'accuracy',
+      settings: {
+        settleMs: SETTLE_MS,
+        recordMs: RECORD_MS,
+        maxFrameRate: ACCURACY_FPS,
+      },
+      results,
+      calibrationTrainingError: calibration?.trainingError ?? null,
+    };
+    logResult(report);
+    setPhase({ kind: 'accuracy-done', report });
+  }
+
+  async function runPerformance(maxFrameRate: number) {
+    cancelled.current = false;
+    const countdown = async (step: string, ms: number) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (cancelled.current) throw new Error('cancelled');
+        setPhase({
+          kind: 'perf-run',
+          step,
+          secondsLeft: Math.ceil((end - Date.now()) / 1000),
+        });
+        await sleep(Math.min(1000, end - Date.now()));
+      }
+    };
+
+    const latencies: number[] = [];
+    const arrivals: number[] = [];
+    let collecting = false;
+    let handle: ReturnType<typeof Gaze.acquire> | null = null;
+    const sub = Gaze.addSampleListener((s) => {
+      if (!collecting) return;
+      arrivals.push(nowMs());
+      latencies.push(s.latencyMs);
+    });
+
+    try {
+      const idleStart = Gaze.getStats();
+      await countdown('Measuring idle CPU (tracker off)', IDLE_MS);
+      const idleEnd = Gaze.getStats();
+      if (!idleStart || !idleEnd) throw new Error('Native module not linked.');
+      const idleCpuPercent = cpuPercent(idleStart, idleEnd);
+
+      handle = Gaze.acquire({ maxFrameRate });
+      await handle.ready;
+      await countdown('Warming up', WARMUP_MS);
+
+      const start = Gaze.getStats()!;
+      collecting = true;
+      await countdown('Measuring (keep your face in view)', PERF_MS);
+      collecting = false;
+      const end = Gaze.getStats()!;
+
+      const report: PerformanceRun = {
+        ...meta(),
+        kind: 'performance',
+        settings: {
+          maxFrameRate,
+          idleMs: IDLE_MS,
+          warmupMs: WARMUP_MS,
+          durationMs: PERF_MS,
+        },
+        idleCpuPercent,
+        results: computePerformance({
+          start,
+          end,
+          latenciesMs: latencies,
+          arrivalsMs: arrivals,
+          idleCpuPercent,
+        }),
+      };
+      logResult(report);
+      setPhase({ kind: 'perf-done', report });
+    } catch (e) {
+      if (!cancelled.current) {
+        setPhase({
+          kind: 'error',
+          message: String((e as Error)?.message ?? e),
+        });
+      }
+    } finally {
+      sub.remove();
+      handle?.release();
+    }
+  }
+
+  switch (phase.kind) {
+    case 'menu':
+      return (
+        <Page title="Benchmark" onClose={onClose}>
+          <Text style={styles.body}>
+            Accuracy: look at 13 dots in turn (about 25 s). Hold the phone as
+            you normally would.
+            {calibration
+              ? ' The loaded calibration is scored too.'
+              : ' Calibrate first to also score a calibrated model.'}
+          </Text>
+          <Button
+            label="Accuracy test"
+            onPress={() => setPhase({ kind: 'accuracy-intro' })}
+          />
+          <Text style={[styles.body, styles.gap]}>
+            Performance: 5 s idle, then 20 s of tracking with the screen static.
+            Keep your face in view.
+          </Text>
+          <Button
+            label="Performance test (30 fps)"
+            onPress={() => runPerformance(30)}
+          />
+          <Button
+            label="Performance test (60 fps)"
+            onPress={() => runPerformance(60)}
+          />
+        </Page>
+      );
+
+    case 'accuracy-intro':
+      return (
+        <Page title="Accuracy test" onClose={() => setPhase({ kind: 'menu' })}>
+          <Text style={styles.body}>
+            A dot appears 13 times. Look straight at it until it moves. Keep
+            your head still and the phone at your usual distance.
+          </Text>
+          <Button label="Start" onPress={runAccuracy} />
+        </Page>
+      );
+
+    case 'accuracy-run':
+      return (
+        <TargetScreen
+          targetIndex={phase.targetIndex}
+          onCancel={() => {
+            cancelled.current = true;
+            setPhase({ kind: 'menu' });
+          }}
+        />
+      );
+
+    case 'accuracy-done':
+      return (
+        <Page title="Accuracy" onClose={() => setPhase({ kind: 'menu' })}>
+          <DeviceLine report={phase.report} />
+          {Object.entries(phase.report.results).map(([name, r]) => (
+            <AccuracyRow key={name} name={name} report={r!} />
+          ))}
+          <ShareButton report={phase.report} />
+        </Page>
+      );
+
+    case 'perf-run':
+      return (
+        <View style={[styles.page, styles.centered]}>
+          <Text style={styles.title}>{phase.step}</Text>
+          <Text style={styles.big}>{phase.secondsLeft}</Text>
+          <Button
+            label="Cancel"
+            onPress={() => {
+              cancelled.current = true;
+              setPhase({ kind: 'menu' });
+            }}
+          />
+        </View>
+      );
+
+    case 'perf-done': {
+      const r = phase.report.results;
+      return (
+        <Page title="Performance" onClose={() => setPhase({ kind: 'menu' })}>
+          <DeviceLine report={phase.report} />
+          <Metric label="Backend" value={r.backend} />
+          <Metric
+            label="Camera / analyzed / emitted fps"
+            value={`${f(r.cameraFps, 1)} / ${f(r.processedFps, 1)} / ${f(r.emittedFps, 1)}`}
+          />
+          <Metric label="Face in view" value={pct(r.faceRate)} />
+          <Metric
+            label="CPU (process, % of one core)"
+            value={f(r.cpuPercent, 1)}
+          />
+          <Metric
+            label="CPU idle baseline"
+            value={f(phase.report.idleCpuPercent, 1)}
+          />
+          <Metric
+            label="CPU added by tracking"
+            value={
+              r.trackerCpuPercent == null ? '—' : f(r.trackerCpuPercent, 1)
+            }
+          />
+          <Metric label="Memory" value={`${f(r.memoryMb, 0)} MB`} />
+          <Metric
+            label="Native latency p50 / p95 / max"
+            value={`${f(r.latencyP50Ms, 1)} / ${f(r.latencyP95Ms, 1)} / ${f(r.latencyMaxMs, 1)} ms`}
+          />
+          <Metric
+            label="JS interval p50 / p95"
+            value={`${f(r.intervalP50Ms, 1)} / ${f(r.intervalP95Ms, 1)} ms`}
+          />
+          <Metric label="Stutters (>1.5× median)" value={pct(r.stutterRate)} />
+          <ShareButton report={phase.report} />
+        </Page>
+      );
+    }
+
+    case 'error':
+      return (
+        <Page
+          title="Benchmark failed"
+          onClose={() => setPhase({ kind: 'menu' })}
+        >
+          <Text style={styles.error}>{phase.message}</Text>
+        </Page>
+      );
+  }
+}
+
+function TargetScreen({
+  targetIndex,
+  onCancel,
+}: {
+  targetIndex: number;
+  onCancel: () => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const target = BENCHMARK_TARGETS[targetIndex]!;
+  const size = 28;
+  return (
+    <View style={styles.targetScreen}>
+      <View
+        style={[
+          styles.target,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            left: target.x * width - size / 2,
+            top: target.y * height - size / 2,
+          },
+        ]}
+      >
+        <View style={styles.targetCenter} />
+      </View>
+      <Text style={styles.progress}>
+        {targetIndex + 1} / {BENCHMARK_TARGETS.length}
+      </Text>
+      <Pressable style={styles.cancel} onPress={onCancel}>
+        <Text style={styles.cancelText}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function AccuracyRow({
+  name,
+  report,
+}: {
+  name: string;
+  report: AccuracyReport;
+}) {
+  const o = report.overall;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{name}</Text>
+      <Metric
+        label="Mean / median / p95 error"
+        value={`${f(o.meanCm, 2)} / ${f(o.medianCm, 2)} / ${f(o.p95Cm, 2)} cm`}
+      />
+      <Metric
+        label={`Mean error (${report.distanceSource} ${f(report.distanceCm, 0)} cm away)`}
+        value={`${f(o.meanDeg, 1)}°`}
+      />
+      <Metric label="Bias (systematic)" value={`${f(o.biasCm, 2)} cm`} />
+      <Metric
+        label="Precision (RMS jitter)"
+        value={`${f(o.precisionRmsCm, 3)} cm`}
+      />
+      <Metric
+        label="Face in view"
+        value={`${pct(o.faceRate)} of ${o.samples} samples`}
+      />
+    </View>
+  );
+}
+
+function DeviceLine({ report }: { report: Meta }) {
+  const d = report.device;
+  return (
+    <Text style={styles.small}>
+      {d?.model ?? 'unknown'} · {report.platform} {report.osVersion} · v
+      {report.libraryVersion} ·{' '}
+      {d ? `${f(d.pointsPerInch, 0)} pt/in (${d.pointsPerInchSource})` : ''}
+    </Text>
+  );
+}
+
+function ShareButton({ report }: { report: AccuracyRun | PerformanceRun }) {
+  return (
+    <Button
+      label="Share JSON"
+      onPress={() => Share.share({ message: JSON.stringify(report, null, 2) })}
+    />
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
+  );
+}
+
+function Page({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{title}</Text>
+        <Pressable onPress={onClose} hitSlop={12}>
+          <Text style={styles.link}>Back</Text>
+        </Pressable>
+      </View>
+      {children}
+    </ScrollView>
+  );
+}
+
+function Button({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable style={styles.button} onPress={onPress}>
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const f = (v: number, digits: number) =>
+  Number.isFinite(v) ? v.toFixed(digits) : '—';
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#fafafa' },
+  pageContent: {
+    paddingTop: 72,
+    paddingHorizontal: 24,
+    paddingBottom: 48,
+    gap: 8,
+  },
+  centered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginBottom: 8,
+  },
+  title: { fontSize: 20, fontWeight: '600' },
+  big: { fontSize: 56, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  body: { fontSize: 15, color: '#333', lineHeight: 21 },
+  small: { fontSize: 12, color: '#666' },
+  gap: { marginTop: 16 },
+  error: { color: '#c00' },
+  link: { color: '#007aff', fontSize: 16 },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 12,
+    gap: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#ddd',
+  },
+  cardTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+  metric: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  metricLabel: { fontSize: 13, color: '#555', flexShrink: 1 },
+  metricValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  button: {
+    marginTop: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: '#007aff',
+    alignSelf: 'flex-start',
+  },
+  buttonText: { color: '#fff', fontWeight: '600' },
+  targetScreen: { flex: 1, backgroundColor: '#111' },
+  target: {
+    position: 'absolute',
+    backgroundColor: '#ff3b30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  targetCenter: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#fff',
+  },
+  progress: {
+    position: 'absolute',
+    bottom: 20,
+    alignSelf: 'center',
+    color: '#888',
+    fontSize: 13,
+  },
+  // Bottom corner, clear of the targets at 10 % from the edges.
+  cancel: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
+  cancelText: { color: '#888', fontSize: 15 },
+});
