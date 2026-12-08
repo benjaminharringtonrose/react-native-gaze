@@ -57,6 +57,16 @@ const ACCURACY_FPS = 30;
 // time are kept too (flagged), so the offline analysis can pick its window.
 const COLLECT_SETTLE_MS = 600;
 const COLLECT_RECORD_MS = 1000;
+// Eye-openness collection: each dot is held three times (normal, wide,
+// narrow) without moving the eyes, so the fit can tell eyelid shape apart
+// from gaze direction. Longer settle: read the prompt, change the eyelids.
+const OPENNESS_SETTLE_MS = 1000;
+const OPENNESS = ['normal', 'wide', 'narrow'] as const;
+const OPENNESS_PROMPT: Record<(typeof OPENNESS)[number], string> = {
+  normal: 'relaxed',
+  wide: 'eyes WIDE',
+  narrow: 'eyes NARROW',
+};
 
 const IDLE_MS = 5000;
 const LAG_PROBE_MS = 50;
@@ -89,6 +99,7 @@ type Phase =
       target: { x: number; y: number };
       index: number;
       total: number;
+      prompt?: string;
     }
   | { kind: 'collect-intro' }
   | {
@@ -132,14 +143,19 @@ type AccuracyRun = Meta & {
 /**
  * Raw data for fitting gaze models offline. `samples` rows are
  * [targetIndex, timestampMs, recording (0 settling / 1 fixating),
- *  faceDetected, estimateX, estimateY, faceDistance, ...raw], where raw
- * follows `rawFeatureNames` (empty without a face).
+ *  faceDetected, estimateX, estimateY, faceDistance, openness, ...raw],
+ * where openness is the index into `openness` (0 normal, 1 wide, 2 narrow;
+ * always 0 in a plain run) and raw follows `rawFeatureNames` (empty without
+ * a face).
  */
 type CollectRun = Meta & {
   kind: 'collect';
   settings: { settleMs: number; recordMs: number; maxFrameRate: number };
   label: string;
   targets: { x: number; y: number }[];
+  /** Per target: the eye openness asked for (index into `openness`). */
+  targetOpenness: number[];
+  openness: readonly string[];
   columns: string[];
   rawFeatureNames: readonly string[];
   samples: number[][];
@@ -391,13 +407,23 @@ export function Benchmark({
     });
   }
 
-  async function runCollect(label: string) {
+  async function runCollect(label: string, varyOpenness = false) {
     cancelled.current = false;
     if (!Gaze.getDeviceInfo()) {
       setPhase({ kind: 'error', message: 'Native module not linked.' });
       return;
     }
-    const targets = dataCollectionTargets();
+    // Openness run: 15 positions, each held normal -> wide -> narrow.
+    const positions = varyOpenness
+      ? dataCollectionTargets(3, 5, 0.1)
+      : dataCollectionTargets();
+    const targets = varyOpenness
+      ? positions.flatMap((p) => OPENNESS.map(() => p))
+      : positions;
+    const targetOpenness = targets.map((_, i) =>
+      varyOpenness ? i % OPENNESS.length : 0
+    );
+    const settleMs = varyOpenness ? OPENNESS_SETTLE_MS : COLLECT_SETTLE_MS;
     const samples: number[][] = [];
     const current = { targetIndex: -1, recording: false };
     const round = (v: number) => Math.round(v * 1e5) / 1e5;
@@ -412,6 +438,7 @@ export function Benchmark({
         round(s.estimateX),
         round(s.estimateY),
         round(s.faceDistance),
+        targetOpenness[current.targetIndex] ?? 0,
         ...(s.faceDetected && s.raw ? s.raw.map(round) : []),
       ]);
     });
@@ -431,8 +458,11 @@ export function Benchmark({
           target: targets[i]!,
           index: i,
           total: targets.length,
+          prompt: varyOpenness
+            ? OPENNESS_PROMPT[OPENNESS[targetOpenness[i]!]!]
+            : undefined,
         });
-        await sleep(COLLECT_SETTLE_MS);
+        await sleep(settleMs);
         current.recording = true;
         await sleep(COLLECT_RECORD_MS);
       }
@@ -449,12 +479,14 @@ export function Benchmark({
       ...meta(),
       kind: 'collect',
       settings: {
-        settleMs: COLLECT_SETTLE_MS,
+        settleMs,
         recordMs: COLLECT_RECORD_MS,
         maxFrameRate: ACCURACY_FPS,
       },
-      label,
+      label: varyOpenness ? `${label}, eye openness` : label,
       targets,
+      targetOpenness,
+      openness: OPENNESS,
       columns: [
         'targetIndex',
         'timestamp',
@@ -463,6 +495,7 @@ export function Benchmark({
         'estimateX',
         'estimateY',
         'faceDistance',
+        'openness',
       ],
       rawFeatureNames: RAW_FEATURE_NAMES,
       samples,
@@ -701,6 +734,15 @@ export function Benchmark({
               onPress={() => runCollect(label)}
             />
           ))}
+          <Text style={styles.body}>
+            Eye openness (about 1.5 min): 15 dots, each held three times. Keep
+            looking at the dot and change only your eyelids as the label says:
+            relaxed, eyes wide, eyes narrow (a squint).
+          </Text>
+          <Button
+            label="Eye openness, phone at face"
+            onPress={() => runCollect('Sitting, phone at face', true)}
+          />
         </Page>
       );
 
@@ -773,6 +815,7 @@ export function Benchmark({
           target={phase.target}
           index={phase.index}
           total={phase.total}
+          prompt={phase.prompt}
           onCancel={() => {
             cancelled.current = true;
             setPhase({ kind: 'menu' });
@@ -937,10 +980,13 @@ function TargetScreen({
   total,
   onCancel,
   onPressTarget,
+  prompt,
 }: {
   target: { x: number; y: number };
   index: number;
   total: number;
+  /** Instruction shown just below the dot. */
+  prompt?: string;
   onCancel: () => void;
   /** Makes the dot tappable; reports where the finger landed. */
   onPressTarget?: (touch: { pageX: number; pageY: number }) => void;
@@ -971,6 +1017,19 @@ function TargetScreen({
       >
         <View style={styles.targetCenter} />
       </Pressable>
+      {prompt ? (
+        <Text
+          style={[
+            styles.prompt,
+            {
+              top: target.y * height + (target.y > 0.85 ? -size - 24 : size),
+              left: target.x * width - 60,
+            },
+          ]}
+        >
+          {prompt}
+        </Text>
+      ) : null}
       <Text style={styles.progress}>
         {index + 1} / {total}
       </Text>
@@ -1151,6 +1210,14 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: '#fff',
+  },
+  prompt: {
+    position: 'absolute',
+    width: 120,
+    textAlign: 'center',
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
   },
   progress: {
     position: 'absolute',
