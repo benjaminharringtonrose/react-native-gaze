@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { Gaze, type NormalizedPoint } from 'react-native-gaze';
+
+/** Centre first, then the corners: corners pin down the stretch. */
+const DOTS: NormalizedPoint[] = [
+  { x: 0.5, y: 0.5 },
+  { x: 0.1, y: 0.1 },
+  { x: 0.9, y: 0.1 },
+  { x: 0.1, y: 0.9 },
+  { x: 0.9, y: 0.9 },
+];
+const SETTLE_MS = 700;
+const RECORD_MS = 1000;
+const MIN_SAMPLES = 8;
+
+export type CalibrationPair = {
+  /** Median uncorrected estimate while looking at the dot. */
+  estimate: NormalizedPoint;
+  target: NormalizedPoint;
+};
+
+type Props = {
+  /** Called with one pair per dot that had enough face samples. */
+  onComplete: (pairs: CalibrationPair[]) => void;
+  /** Shown as "Skip"; the caller keeps whatever calibration it had. */
+  onSkip: () => void;
+  skipLabel: string;
+};
+
+/**
+ * A 5-dot calibration of the built-in model's estimate: records where the
+ * model puts the gaze while the user looks at each dot. The pairs seed an
+ * ImplicitCalibration (a per-axis shift and stretch), which taps then keep
+ * refining.
+ */
+export function QuickCalibration({ onComplete, onSkip, skipLabel }: Props) {
+  const { width, height } = useWindowDimensions();
+  const [index, setIndex] = useState(-1);
+  const [faceLost, setFaceLost] = useState(false);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    cancelled.current = false;
+    const current = { dot: -1, recording: false };
+    const samples: { x: number; y: number }[][] = DOTS.map(() => []);
+    const sub = Gaze.addSampleListener((s) => {
+      setFaceLost(!s.faceDetected);
+      if (!s.faceDetected || !current.recording || current.dot < 0) return;
+      samples[current.dot]!.push({ x: s.estimateX, y: s.estimateY });
+    });
+    const handle = Gaze.acquire({});
+    const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+    (async () => {
+      try {
+        await handle.ready;
+        for (let i = 0; i < DOTS.length; i++) {
+          if (cancelled.current) return;
+          current.recording = false;
+          current.dot = i;
+          setIndex(i);
+          await sleep(SETTLE_MS);
+          current.recording = true;
+          await sleep(RECORD_MS);
+        }
+        current.dot = -1;
+        if (cancelled.current) return;
+        const pairs: CalibrationPair[] = [];
+        DOTS.forEach((target, i) => {
+          const pts = samples[i]!;
+          if (pts.length < MIN_SAMPLES) return;
+          pairs.push({
+            target,
+            estimate: {
+              x: median(pts.map((p) => p.x)),
+              y: median(pts.map((p) => p.y)),
+            },
+          });
+        });
+        onComplete(pairs);
+      } catch {
+        if (!cancelled.current) onSkip();
+      }
+    })();
+
+    return () => {
+      cancelled.current = true;
+      sub.remove();
+      handle.release();
+    };
+    // Runs once per mount; the callbacks are read when the run ends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const dot = index >= 0 ? DOTS[index] : undefined;
+  const size = 28;
+  return (
+    <View style={styles.container}>
+      <Text style={styles.hint}>
+        {index < 0
+          ? 'Starting the camera…'
+          : faceLost
+            ? 'Keep your face in view'
+            : 'Look at the centre of each dot'}
+      </Text>
+      {dot ? (
+        <View
+          style={[
+            styles.dot,
+            {
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              left: dot.x * width - size / 2,
+              top: dot.y * height - size / 2,
+            },
+          ]}
+        >
+          <View style={styles.centre} />
+        </View>
+      ) : null}
+      <Text style={styles.progress}>
+        {Math.max(index + 1, 0)} / {DOTS.length}
+      </Text>
+      <Pressable
+        style={styles.skip}
+        onPress={() => {
+          cancelled.current = true;
+          onSkip();
+        }}
+      >
+        <Text style={styles.skipText}>{skipLabel}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function median(values: number[]): number {
+  const v = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#111' },
+  hint: {
+    position: 'absolute',
+    top: '30%',
+    alignSelf: 'center',
+    color: '#aaa',
+    fontSize: 15,
+  },
+  dot: {
+    position: 'absolute',
+    backgroundColor: '#ff3b30',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centre: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
+  progress: {
+    position: 'absolute',
+    bottom: 20,
+    alignSelf: 'center',
+    color: '#888',
+    fontSize: 13,
+  },
+  skip: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
+  skipText: { color: '#888', fontSize: 15 },
+});

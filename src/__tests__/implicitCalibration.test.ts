@@ -50,12 +50,33 @@ describe('ImplicitCalibration', () => {
     );
   });
 
-  it('moves only a little after one tap', () => {
+  it('moves only partway after one tap', () => {
     const c = new ImplicitCalibration();
     c.add({ x: 0.5, y: 0.5 }, { x: 0.55, y: 0.5 });
     const shift = c.apply({ x: 0.5, y: 0.5 }).x - 0.5;
-    expect(shift).toBeGreaterThan(0);
-    expect(shift).toBeLessThan(0.025);
+    expect(shift).toBeGreaterThan(0.02);
+    expect(shift).toBeLessThan(0.04);
+  });
+
+  it('learns most of a 3x stretch from five calibration dots', () => {
+    const c = new ImplicitCalibration();
+    // The estimate moves a third as far as the gaze, on both axes.
+    const dots = [
+      { x: 0.5, y: 0.5 },
+      { x: 0.1, y: 0.1 },
+      { x: 0.9, y: 0.1 },
+      { x: 0.1, y: 0.9 },
+      { x: 0.9, y: 0.9 },
+    ];
+    const squash = (p: { x: number; y: number }) => ({
+      x: 0.5 + (p.x - 0.5) / 3,
+      y: 0.5 + (p.y - 0.5) / 3,
+    });
+    for (const d of dots) c.add(squash(d), d);
+    // Uncorrected, the point is 0.2 off on x and 0.133 on y.
+    const out = c.apply(squash({ x: 0.8, y: 0.3 }));
+    expect(Math.abs(out.x - 0.8)).toBeLessThan(0.06);
+    expect(Math.abs(out.y - 0.3)).toBeLessThan(0.05);
   });
 
   it('ignores taps far from the estimate', () => {

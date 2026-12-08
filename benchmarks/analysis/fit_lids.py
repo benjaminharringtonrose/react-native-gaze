@@ -18,10 +18,11 @@ the 12-term C++ tables for ios/RNGazeTracker.mm.
 --refit LAM instead refits all 12 terms per eye against the dot positions of
 the eye-openness sessions (every dot is held with three eyelid states, so the
 fit must place all three on the dot), pulled toward the base model with ridge
-strength LAM (larger: closer to the base model). The lid-only correction
-above keeps the base model's vertical bias and removes the natural lid drop
-that comes with looking down, so the estimate falls short at the bottom of
-the screen; the refit fixes both.
+strength LAM (larger: closer to the base model).
+
+Neither is shipped: both looked good on the eye-openness session they were
+fitted on but were much worse on other postures (see benchmarks/README.md).
+Score any candidate on sessions it was not fitted on.
 """
 import sys
 from pathlib import Path

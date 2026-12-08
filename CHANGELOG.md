@@ -2,16 +2,16 @@
 
 ## Unreleased
 
-- iOS: widening or narrowing the eyes no longer moves the gaze point much,
-  and the point reaches further down the screen. The model had learned
-  eyelid shape as a vertical gaze cue (wide eyes read as looking up). It is
-  refitted on an eye-openness session: the eyelid shift fell from 7.7 cm
-  (wide) and 4.8 cm (narrow) to 1.2 and 1.4 cm; relaxed-eye error from 2.1
-  to 1.3 cm; the bottom-row shortfall from 3.0 to 1.4 cm. Fitted on one
-  session (in-sample).
-- Example app: implicit calibration switch, a gaze-pressed buttons screen,
-  an eye-openness data collection run; the iOS example builds with Swift
-  Package Manager only.
+- `ImplicitCalibration` learns faster and can stretch much further: default
+  `scalePrior` 0.4 → 0.1 and `offsetPrior` 2 → 0.5. The built-in iOS model's
+  output needs a 2–3× horizontal stretch in most postures. On 7 recorded
+  sessions, 10 taps now bring the error to 1.34 cm (was 1.63); seeded with 5
+  calibration dots first, 1.26 cm. To seed it from calibration dots, call
+  `add(estimate, target)` for each.
+- Example app: a 5-dot calibration at launch that seeds implicit
+  calibration, which then learns from every tap and is saved on the device;
+  a gaze-pressed buttons screen; an eye-openness data collection run. The iOS
+  example builds with Swift Package Manager only.
 
 ## 0.2.1
 

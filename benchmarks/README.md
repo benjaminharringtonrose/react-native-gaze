@@ -324,46 +324,46 @@ wrong; touch points are fine to learn from and `observeTouch` stays as is.
 Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
 quoting a typical gain.
 
-## Eyelid shape (eye-openness sessions)
+## Eyelid shape, refits and calibration (7 new sessions)
 
-The head+eye model read eyelid shape as vertical gaze: in the 8 training
-sessions the eyes were wider when looking up, so the `wide` term pulled the
-estimate up by ~25° and `squint` pulled it down. An "Eye openness" session
-(15 dots, each held relaxed, wide, narrow without moving the eyes) measured it
-on the shipped model (iPhone 17, 29 cm):
+Seven new sessions (iPhone 17, one person): sitting with the phone at the
+chest, standing, lying down, three back-to-back runs lying on a couch with the
+phone at the stomach (the app restarted between runs), and one eye-openness
+session (15 dots, each held relaxed, wide, narrow). `fit_lids.py` and the
+scripts below score models on them.
 
-| eyes | error before | error after `fit_lids.py` |
-|---|---|---|
-| relaxed | 2.07 cm | 2.57 cm |
-| wide | 9.14 cm (8.9 cm too high) | 2.55 cm |
-| narrow | 4.43 cm (3.2 cm too low) | 3.13 cm |
+**Eyelids.** The shipped model reads eyelid shape as vertical gaze (in its
+training sessions the eyes were wider when looking up): at the same dot the
+estimate moves 7.7 cm when the eyes widen and 4.8 cm when they narrow.
 
-Estimate shift when only the eyelids change: 7.65 → 0.54 cm (wide), 4.77 →
-1.07 cm (narrow). ARKit's raw eye rays shift ~1.6 cm; most of the effect was
-the model's lid terms. The correction refits only the squint, wide and (new,
-capped at 0.6) blink terms, anchored so relaxed eyes are unchanged on
-average. Caveats: one session, scored in-sample; relaxed error rose 0.5 cm,
-likely because natural lid movement with vertical gaze was a useful cue. The
-original 8 sessions are no longer available, so ordinary-use accuracy was not
-re-scored offline; re-run the on-device accuracy test.
+**Refits did not generalize.** A lid-only correction and a full refit on the
+eye-openness session looked good in-sample (relaxed 2.07 → 1.34 cm) but held
+out on the other postures they were much worse (standing 2.57 → 7.02 cm, the
+point far too low). Refits on all sessions, toward the shipped model or from
+scratch, with and without distance terms or per-dot averaging, never beat the
+shipped model with a posture held out (2.51 cm mean; refits 2.7–7.5 cm). The
+shipped model stays.
 
-### Refit (shipped)
+**Why: each session is shifted and squashed differently.** The per-dot
+predictions correlate 0.91–0.99 with the dots and jitter only 0.2 cm, but
+the pattern comes out 2–3× too narrow and 1.1–1.9× too short, and offset by
+1–2 cm, by amounts that depend on posture and partly on the run: across the
+three couch runs the horizontal offset repeated (0.2 cm spread) but the
+vertical one varied by 1.2 cm. A refit on two couch runs scored 1.1–1.7 cm
+on the third (shipped: 2.5–2.8), so a posture can be learned, but a new
+posture breaks it.
 
-The lid-only correction kept the first fit's vertical bias and removed the
-natural lid drop that comes with looking down, so the estimate fell short at
-the bottom of the screen (relaxed eyes, bottom row: 3.0 cm too high before,
-4.5 cm after). `fit_lids.py --refit 0.003` instead refits all 12 terms per
-eye against the dot positions, pulled toward the first fit (same session,
-in-sample):
+**Calibration removes exactly that part** (held-out posture, cm, mean of 7):
 
-| eyes | shipped before | lid-only | refit (shipped) |
-|---|---|---|---|
-| relaxed | 2.07 cm | 2.57 cm | 1.34 cm |
-| wide | 9.14 cm | 2.55 cm | 1.80 cm |
-| narrow | 4.43 cm | 3.13 cm | 2.25 cm |
+| | error |
+|---|---|
+| shipped, uncalibrated | 2.51 |
+| shipped + 1-dot offset | 2.03 |
+| shipped + 5-dot shift and stretch | 1.32 |
+| ImplicitCalibration (new priors) seeded by 5 dots | 1.41 |
+| ... then 10 taps | 1.26 |
+| taps only, 10 taps: old priors / new priors | 1.63 / 1.34 |
 
-Eyelid shift 1.24 / 1.35 cm. Relaxed vertical bias by row, top to bottom:
--0.98, -0.69, -0.16, +0.52, +1.41 cm (was +0.86 ... +2.98). Ridge 0.001
-fits this session closer (relaxed 1.18 cm; 1.60 cm on dot positions held
-out within the session) but leans harder on one sitting posture.
-
+The example app now runs a 5-dot calibration at launch, which seeds the
+implicit calibration. Going further needs a better input than ARKit's eye
+angles (pupil position in the camera image).
