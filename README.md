@@ -2,18 +2,22 @@
 
 On-device eye gaze tracking for React Native: where on the screen the user is looking, from the front camera, with no images leaving the device.
 
+**📖 Documentation: https://benjaminharringtonrose.github.io/react-native-gaze/**
+
 - **iOS:** ARKit face tracking (TrueDepth camera). The ARKit gaze ray is projected onto the screen, so it gives a usable point before calibration.
 - **Android:** CameraX and MediaPipe Face Landmarker (iris landmarks). It needs a short calibration to be accurate.
 - **Calibration:** a 9-point calibration screen fits a per-user model in JS. The model can be saved and restored.
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
-> **Status: early.** The JS layer is unit-tested. The native code has not yet been built or run on a device; see [Verification status](#verification-status).
+> **Status: pre-release (0.1.0), not on npm yet.** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android code has not been built yet. See [Verification status](#verification-status).
 
 ## Installation
 
+Not on npm yet; install from GitHub:
+
 ```sh
-npm install react-native-gaze
+npm install github:benjaminharringtonrose/react-native-gaze
 ```
 
 ### iOS
@@ -176,13 +180,14 @@ What has been checked so far:
 
 - The TypeScript code type-checks, lints and builds, and the unit tests pass (calibration, filter, start/stop sharing).
 - React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
-- React Native's SPM autolinker, run on the example app, finds `ios/Package.swift` as a self-managed package, and its relative paths resolve to the app's React Native and codegen packages.
+- React Native's SwiftPM autolinker finds `ios/Package.swift` as a self-managed package, on Linux and on macOS.
+- The example app builds in Release with SwiftPM on Xcode 26, and installs and launches on an iPhone 17.
 
-Not yet done: compiling the Objective-C++ in Xcode, compiling the Kotlin with Gradle, and testing on devices. Points to confirm on a device:
+Not yet done:
 
-- The sign of the iOS x axis (`kMirrorX` in `ios/RNGazeTracker.mm`).
-- The head-pose signs on Android.
-- Whether the MediaPipe version needs a bump for 16 KB page-size devices.
+- Building with CocoaPods.
+- Building the Android module with Gradle, and running it on a device.
+- Measuring gaze accuracy, and confirming the axis directions, on devices: the iOS x axis (`kMirrorX` in `ios/RNGazeTracker.mm`) and the Android head pose.
 
 ## Contributing
 

@@ -1,0 +1,48 @@
+# Contributing
+
+Contributions are very welcome, especially **device testing**. Reports like "works on a Pixel 8, the point is mirrored on a Galaxy S24" are exactly what the project needs right now.
+
+## Set up
+
+```sh
+git clone https://github.com/benjaminharringtonrose/react-native-gaze
+cd react-native-gaze
+yarn
+```
+
+| Command | What it does |
+|---|---|
+| `yarn typecheck` | Run the TypeScript checks |
+| `yarn lint` | Run ESLint and Prettier |
+| `yarn test` | Run the Jest unit tests |
+| `yarn example ios` / `yarn example android` | Run the example app |
+| `yarn docs:dev` | Run this website locally |
+
+## Repository layout
+
+```text
+src/            TypeScript API: hook, calibration, filter, components
+ios/            Objective-C++ (ARKit) + Package.swift
+android/        Kotlin (CameraX + MediaPipe) + bundled model
+example/        Example app
+docs/           This website (VitePress)
+RNGaze.podspec  CocoaPods spec
+```
+
+## Rules for the iOS code
+
+- **Objective-C++ only.** React Native's SwiftPM autolinker can't build a target that mixes Swift with C-family sources.
+- **Keep `ios/Package.swift` and `RNGaze.podspec` in sync:** the same sources, frameworks and settings.
+
+## Reporting a device result
+
+Please include:
+
+- the device model and OS version
+- whether you used CocoaPods or SwiftPM
+- `calibration.trainingError` after a calibration
+- whether the uncalibrated point (iOS) moves the right way left/right and up/down
+
+## License
+
+By contributing, you agree that your contributions are licensed under the MIT License.
