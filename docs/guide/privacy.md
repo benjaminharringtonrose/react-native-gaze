@@ -7,8 +7,8 @@ Gaze data is sensitive: it can reveal what someone reads, what they are interest
 - **Camera frames stay on the device and in memory.** Each frame is analyzed and dropped. Nothing is written to disk.
 - **No network access.** The library makes no network requests. The Android face model is bundled in the app, not downloaded.
 - **No analytics or telemetry.**
-- **What reaches JavaScript:** only numbers (a gaze estimate, a short feature vector, head angles, blink values and distance). No images and no face landmarks.
-- **Calibration models stay in memory**, unless your app stores them.
+- **What reaches JavaScript:** only numbers (a gaze estimate, a short feature vector, head angles, blink values and distance). No images and no face landmarks. The opt-in `includeRaw` start option (iOS, for research) adds 42 raw ARKit signals per sample: eye positions and directions, head axes and eye blend shapes. Treat those as face data.
+- **Calibration models stay in memory**, unless your app stores them. That includes `ImplicitCalibration`, which keeps only a handful of running sums.
 
 ## What your app is responsible for
 
