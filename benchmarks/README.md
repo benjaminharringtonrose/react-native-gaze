@@ -254,3 +254,19 @@ The model, fitted on all 8 sessions (`fit_gaze.py --export`), is now the iOS
 tracker's `estimateX/Y`. Its C++ port matches the Python model to < 0.001 mm
 on all recorded samples. Next: confirm on the device with the accuracy test
 (new data, not used for fitting), then more people.
+
+### On-device check of the shipped model (17d84ef)
+
+Accuracy test (13 targets, fresh data not used for fitting), face at 33 cm:
+
+| | baseline (25a2b64) | head+eye (17d84ef) |
+| --- | --- | --- |
+| mean error | 8.9 cm (16.3°) | **2.1 cm (3.6°)** |
+| median / p95 | | 2.3 / 3.2 cm |
+| precision (RMS) | 0.06 cm | 0.15 cm (0.06 filtered) |
+| bottom row | lost | tracked (2.1-3.1 cm) |
+
+Remaining error is still mostly bias. The pattern: the top row is accurate
+(0.3-0.6 cm at the top center and left), but lower on the screen the x
+estimates pull toward the center (targets at x = 0.1 read as x ≈ 0.5 in the
+middle and bottom rows), and the bottom row reads ~13% of the screen high.
