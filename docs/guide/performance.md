@@ -2,7 +2,22 @@
 
 ## Avoid re-rendering 30 times a second
 
-By default `useGaze` stores the latest point in React state, so the component re-renders on every sample. That's fine for a debug overlay. For anything else, use `onGaze` and turn the state off:
+By default `useGaze` stores the latest point in React state, so the component re-renders on every sample. That's fine for a debug overlay or a small component. For anything drawn at the gaze point, use [`useGazeAnimated`](/api/use-gaze-animated), which moves an `Animated.ValueXY` instead:
+
+```tsx
+const { position, faceDetected } = useGazeAnimated();
+return <GazePointer position={position} visible={faceDetected} />;
+```
+
+Measured on an iPhone 17 at 30 samples/s with a 120-row screen and a pointer ([benchmarks](https://github.com/benjaminharringtonrose/react-native-gaze/tree/main/benchmarks)):
+
+| Pointer driven by | CPU added (% of a core) |
+|---|---|
+| `useGaze` (state, re-renders per sample) | 43 % |
+| `useGazeAnimated` | 20 % |
+| `useGazeSharedValue` ([Reanimated](/api/reanimated)) | 18 % |
+
+For logic that doesn't draw anything (dwell timers, hit testing), use `onGaze` and turn the state off:
 
 ```tsx
 useGaze({
@@ -15,28 +30,15 @@ useGaze({
 
 ## Reanimated
 
-Write to shared values from `onGaze` and animate on the UI thread:
+With Reanimated installed, import from `react-native-gaze/reanimated`. The point goes into shared values, and styles derived from them update on the UI thread:
 
 ```tsx
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { useGaze } from 'react-native-gaze';
+import { useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { useGazeSharedValue } from 'react-native-gaze/reanimated';
 
 export function GazeCursor({ calibration }) {
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-
-  useGaze({
-    calibration,
-    trackState: false,
-    onGaze: (p) => {
-      x.value = p.x;
-      y.value = p.y;
-    },
-  });
+  const { x, y, faceDetected } = useGazeSharedValue({ calibration });
 
   const style = useAnimatedStyle(() => ({
     transform: [
@@ -45,11 +47,16 @@ export function GazeCursor({ calibration }) {
     ],
   }));
 
+  if (!faceDetected) return null;
   return <Animated.View pointerEvents="none" style={[styles.cursor, style]} />;
 }
 ```
 
+Reanimated is an optional peer dependency; see the [Reanimated API page](/api/reanimated).
+
 ## Animated (built-in)
+
+[`useGazeAnimated`](/api/use-gaze-animated) does this for you. By hand:
 
 ```tsx
 const position = useRef(new Animated.ValueXY()).current;

@@ -28,6 +28,7 @@ import {
   BENCHMARK_TARGETS,
   Gaze,
   GazeFilter,
+  GazePointer,
   computeAccuracy,
   computePerformance,
   cpuPercent,
@@ -36,7 +37,13 @@ import {
   type GazeCalibration,
   type GazeDeviceInfo,
   type PerformanceReport,
+  useGaze,
+  useGazeAnimated,
 } from 'react-native-gaze';
+import {
+  ReanimatedGazePointer,
+  useGazeSharedValue,
+} from 'react-native-gaze/reanimated';
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
 
@@ -45,8 +52,11 @@ const RECORD_MS = 1200;
 const ACCURACY_FPS = 30;
 
 const IDLE_MS = 5000;
+const LAG_PROBE_MS = 50;
 const WARMUP_MS = 3000;
 const PERF_MS = 20000;
+
+type Scene = 'none' | 'state' | 'animated' | 'reanimated';
 
 type Estimator =
   'uncalibrated' | 'uncalibrated+filter' | 'calibrated' | 'calibrated+filter';
@@ -56,7 +66,7 @@ type Phase =
   | { kind: 'accuracy-intro' }
   | { kind: 'accuracy-run'; targetIndex: number }
   | { kind: 'accuracy-done'; report: AccuracyRun }
-  | { kind: 'perf-run'; step: string; secondsLeft: number }
+  | { kind: 'perf-run'; step: string; secondsLeft: number; scene: Scene }
   | { kind: 'perf-done'; report: PerformanceRun }
   | { kind: 'error'; message: string };
 
@@ -82,6 +92,7 @@ type PerformanceRun = Meta & {
     maxFrameRate: number;
     androidDelegate: string;
     mode: string;
+    scene: Scene;
     idleMs: number;
     warmupMs: number;
     durationMs: number;
@@ -229,13 +240,21 @@ export function Benchmark({
     setPhase({ kind: 'accuracy-done', report });
   }
 
-  async function runPerformance(
-    maxFrameRate: number,
-    androidDelegate?: 'gpu' | 'cpu',
-    mode: 'efficient' | 'responsive' = 'efficient'
-  ) {
+  async function runPerformance({
+    maxFrameRate,
+    androidDelegate,
+    mode = 'efficient',
+    scene = 'none',
+  }: {
+    maxFrameRate: number;
+    androidDelegate?: 'gpu' | 'cpu';
+    mode?: 'efficient' | 'responsive';
+    scene?: Scene;
+  }) {
     cancelled.current = false;
-    const countdown = async (step: string, ms: number) => {
+    // The scene mounts once the tracker runs, so its own hooks join the
+    // session the harness started (first holder's options win).
+    const countdown = async (step: string, ms: number, withScene: boolean) => {
       const end = Date.now() + ms;
       while (Date.now() < end) {
         if (cancelled.current) throw new Error('cancelled');
@@ -243,6 +262,7 @@ export function Benchmark({
           kind: 'perf-run',
           step,
           secondsLeft: Math.ceil((end - Date.now()) / 1000),
+          scene: withScene ? scene : 'none',
         });
         await sleep(Math.min(1000, end - Date.now()));
       }
@@ -251,7 +271,18 @@ export function Benchmark({
     const latencies: number[] = [];
     const arrivals: number[] = [];
     const jsHops: number[] = [];
+    const timerLags: number[] = [];
     let collecting = false;
+    let lagTimer: ReturnType<typeof setTimeout> | null = null;
+    // How late a 50 ms timer fires: a busy JS thread shows up here.
+    const scheduleLagProbe = () => {
+      const due = nowMs() + LAG_PROBE_MS;
+      lagTimer = setTimeout(() => {
+        if (!collecting) return;
+        timerLags.push(Math.max(0, nowMs() - due));
+        scheduleLagProbe();
+      }, LAG_PROBE_MS);
+    };
     let handle: ReturnType<typeof Gaze.acquire> | null = null;
     const sub = Gaze.addSampleListener((s) => {
       if (!collecting) return;
@@ -263,7 +294,7 @@ export function Benchmark({
 
     try {
       const idleStart = Gaze.getStats();
-      await countdown('Measuring idle CPU (tracker off)', IDLE_MS);
+      await countdown('Measuring idle CPU (tracker off)', IDLE_MS, false);
       const idleEnd = Gaze.getStats();
       if (!idleStart || !idleEnd) throw new Error('Native module not linked.');
       const idleCpuPercent = cpuPercent(idleStart, idleEnd);
@@ -274,11 +305,12 @@ export function Benchmark({
           : { maxFrameRate, mode }
       );
       await handle.ready;
-      await countdown('Warming up', WARMUP_MS);
+      await countdown('Warming up', WARMUP_MS, true);
 
       const start = Gaze.getStats()!;
       collecting = true;
-      await countdown('Measuring (keep your face in view)', PERF_MS);
+      scheduleLagProbe();
+      await countdown('Measuring (keep your face in view)', PERF_MS, true);
       collecting = false;
       const end = Gaze.getStats()!;
 
@@ -289,6 +321,7 @@ export function Benchmark({
           maxFrameRate,
           androidDelegate: androidDelegate ?? 'default',
           mode,
+          scene,
           idleMs: IDLE_MS,
           warmupMs: WARMUP_MS,
           durationMs: PERF_MS,
@@ -300,6 +333,7 @@ export function Benchmark({
           latenciesMs: latencies,
           arrivalsMs: arrivals,
           jsHopMs: jsHops.length === latencies.length ? jsHops : undefined,
+          jsTimerLagMs: timerLags,
           idleCpuPercent,
         }),
       };
@@ -313,6 +347,8 @@ export function Benchmark({
         });
       }
     } finally {
+      collecting = false;
+      if (lagTimer) clearTimeout(lagTimer);
       sub.remove();
       handle?.release();
     }
@@ -339,22 +375,47 @@ export function Benchmark({
           </Text>
           <Button
             label="Performance test (30 fps)"
-            onPress={() => runPerformance(30)}
+            onPress={() => runPerformance({ maxFrameRate: 30 })}
           />
           <Button
             label="Performance test (60 fps)"
-            onPress={() => runPerformance(60)}
+            onPress={() => runPerformance({ maxFrameRate: 60 })}
           />
           <Button
             label="Performance test (30 fps, responsive)"
-            onPress={() => runPerformance(30, undefined, 'responsive')}
+            onPress={() =>
+              runPerformance({ maxFrameRate: 30, mode: 'responsive' })
+            }
           />
           {Platform.OS === 'android' ? (
             <Button
               label="Performance test (30 fps, CPU only)"
-              onPress={() => runPerformance(30, 'cpu')}
+              onPress={() =>
+                runPerformance({ maxFrameRate: 30, androidDelegate: 'cpu' })
+              }
             />
           ) : null}
+          <Text style={[styles.body, styles.gap]}>
+            Rendering: the same 30 fps test with a {SCENE_ROWS}-row screen and a
+            gaze pointer, drawn through React state (re-renders every sample) or
+            Animated (no re-renders).
+          </Text>
+          <Button
+            label="Rendering test: useGaze (state)"
+            onPress={() => runPerformance({ maxFrameRate: 30, scene: 'state' })}
+          />
+          <Button
+            label="Rendering test: useGazeAnimated"
+            onPress={() =>
+              runPerformance({ maxFrameRate: 30, scene: 'animated' })
+            }
+          />
+          <Button
+            label="Rendering test: Reanimated"
+            onPress={() =>
+              runPerformance({ maxFrameRate: 30, scene: 'reanimated' })
+            }
+          />
         </Page>
       );
 
@@ -394,6 +455,9 @@ export function Benchmark({
     case 'perf-run':
       return (
         <View style={[styles.page, styles.centered]}>
+          {phase.scene === 'state' ? <StateScene /> : null}
+          {phase.scene === 'animated' ? <AnimatedScene /> : null}
+          {phase.scene === 'reanimated' ? <ReanimatedScene /> : null}
           <Text style={styles.title}>{phase.step}</Text>
           <Text style={styles.big}>{phase.secondsLeft}</Text>
           <Button
@@ -454,6 +518,11 @@ export function Benchmark({
             value={`${f(r.intervalP50Ms, 1)} / ${f(r.intervalP95Ms, 1)} ms`}
           />
           <Metric label="Stutters (>1.5× median)" value={pct(r.stutterRate)} />
+          <Metric
+            label="JS timer lag p50 / p95"
+            value={`${f(r.jsTimerLagP50Ms, 1)} / ${f(r.jsTimerLagP95Ms, 1)} ms`}
+          />
+          <Metric label="Scene" value={phase.report.settings.scene} />
           <ShareButton report={phase.report} />
         </Page>
       );
@@ -469,6 +538,58 @@ export function Benchmark({
         </Page>
       );
   }
+}
+
+// A stand-in for a real screen: enough views that re-rendering it costs
+// something, as an app screen holding gaze state would.
+const SCENE_ROWS = 120;
+const ROW_KEYS = Array.from({ length: SCENE_ROWS }, (_, i) => i);
+
+function Rows() {
+  return (
+    <View style={styles.rows}>
+      {ROW_KEYS.map((i) => (
+        <View key={i} style={styles.row}>
+          <View style={styles.rowIcon} />
+          <Text style={styles.rowText}>Item {i}</Text>
+          <Text style={styles.rowDetail}>{(i * 37) % 100}%</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Holds the point in React state: the whole screen re-renders per sample. */
+function StateScene() {
+  const { point, faceDetected } = useGaze();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rows />
+      <GazePointer point={point} visible={faceDetected} />
+    </View>
+  );
+}
+
+/** Moves the pointer through Animated: the screen renders once. */
+function AnimatedScene() {
+  const { position, faceDetected } = useGazeAnimated();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rows />
+      <GazePointer position={position} visible={faceDetected} />
+    </View>
+  );
+}
+
+/** Moves the pointer on the UI thread through Reanimated shared values. */
+function ReanimatedScene() {
+  const { x, y, faceDetected } = useGazeSharedValue();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rows />
+      <ReanimatedGazePointer x={x} y={y} visible={faceDetected} />
+    </View>
+  );
 }
 
 function TargetScreen({
@@ -655,6 +776,17 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: '#fff', fontWeight: '600' },
   targetScreen: { flex: 1, backgroundColor: '#111' },
+  rows: { paddingTop: 60, opacity: 0.25 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 6,
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  rowIcon: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#999' },
+  rowText: { fontSize: 5, flex: 1 },
+  rowDetail: { fontSize: 5 },
   target: {
     position: 'absolute',
     backgroundColor: '#ff3b30',

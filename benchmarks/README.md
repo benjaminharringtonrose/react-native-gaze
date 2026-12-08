@@ -63,6 +63,9 @@ when a calibration was loaded.
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps (repeat) | 13.4 % CPU added, latency p50 37.5 ms ([json](results/iphone17-ios-performance60-25a2b64-run2.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 30 fps | camera 1440x1080@30: 7.6 % CPU added (−39 %), latency p50 66 ms / p95 100 ms ([json](results/iphone17-ios-performance30-8649c08.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 60 fps | camera 1440x1080@60: 13.5 % CPU added, latency p50 57 ms; ARKit delivery 57 ms, our code 0.02 ms, JS hop 0.2 ms ([json](results/iphone17-ios-performance60-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGaze state | 43.0 % CPU added, 56 MB ([json](results/iphone17-ios-render-state-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGazeAnimated | 19.8 % CPU added, 60 MB ([json](results/iphone17-ios-render-animated-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, Reanimated | 17.7 % CPU added, 68 MB ([json](results/iphone17-ios-render-reanimated-d81c55e.json)) |
 
 ## Findings
 
@@ -147,6 +150,30 @@ setting**, not single runs.
 
 So the 30 fps format is a **trade-off, not a free win**: about 40 % less
 CPU for about one extra frame (≈28 ms) of latency.
+
+### Rendering, iPhone 17 (`d81c55e`, one run each, 30 fps, efficient)
+
+Same session as the 30 fps test (7.6 % CPU with a static screen), plus a
+120-row screen and a gaze pointer:
+
+| How the pointer is drawn | CPU added | Memory |
+|---|---|---|
+| Nothing drawn (M1 part 1) | 7.6 % | 45 MB |
+| `useGaze` state (screen re-renders per sample) | **43.0 %** | 56 MB |
+| `useGazeAnimated` (built-in Animated) | **19.8 %** | 60 MB |
+| `useGazeSharedValue` (Reanimated, UI thread) | **17.7 %** | 68 MB |
+
+- **Re-rendering the screen per sample costs ~35 % of a core** — 4.5× the
+  tracking itself. Either non-re-rendering hook cuts that by more than half.
+- **Reanimated is slightly cheaper than Animated** (17.7 vs 19.8 %) and
+  costs ~8 MB more memory. With one run each the 2-point gap is within
+  noise; the big gap is state vs either.
+- What remains (~10–12 % over the static screen) is moving a view 30 times
+  a second plus rendering the screen; no further JS savings to find here.
+- **The JS timer-lag probe is not informative:** p50 ≈ 16.7 ms in all three,
+  because React Native fires timers on the next frame. It can't resolve
+  less than a frame of load. Kept in the report, but don't read it as JS
+  thread load.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)

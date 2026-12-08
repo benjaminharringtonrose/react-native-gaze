@@ -229,6 +229,11 @@ export type PerformanceInput = {
    */
   jsHopMs?: ReadonlyArray<number>;
   /**
+   * How late a 50 ms JS timer fired, sampled during the window, ms. A busy JS
+   * thread (re-renders) shows up here. Optional.
+   */
+  jsTimerLagMs?: ReadonlyArray<number>;
+  /**
    * Process CPU while the tracker was stopped, as a percentage of one core,
    * so the tracker's own share can be separated from the app's.
    */
@@ -264,6 +269,9 @@ export type PerformanceReport = {
   /** Capture (iOS) / analyzer (Android) → JS listener: latency + JS hop. */
   endToEndP50Ms: number;
   endToEndP95Ms: number;
+  /** JS timer lateness p50 / p95, ms (NaN when not measured). */
+  jsTimerLagP50Ms: number;
+  jsTimerLagP95Ms: number;
   /** Time between samples as JS received them. */
   intervalP50Ms: number;
   intervalP95Ms: number;
@@ -323,6 +331,8 @@ export function computePerformance(input: PerformanceInput): PerformanceReport {
     jsHopP95Ms: percentile(hops, 95),
     endToEndP50Ms: percentile(endToEnd, 50),
     endToEndP95Ms: percentile(endToEnd, 95),
+    jsTimerLagP50Ms: percentile(input.jsTimerLagMs ?? [], 50),
+    jsTimerLagP95Ms: percentile(input.jsTimerLagMs ?? [], 95),
     intervalP50Ms: medianInterval,
     intervalP95Ms: percentile(intervals, 95),
     stutterRate: intervals.length > 0 ? stutters / intervals.length : 0,
