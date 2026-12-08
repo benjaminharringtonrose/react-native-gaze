@@ -51,4 +51,5 @@ By contributing, you agree that your contributions are licensed under the MIT Li
 
 1. Bump `version` in `package.json` and merge to `main`.
 2. Create a GitHub release with a tag that matches the version, for example `v0.2.0`. Mark it as a pre-release to publish under the `next` dist-tag instead of `latest`.
-3. The **Publish to npm** workflow typechecks, runs the tests, builds `lib/` and publishes with npm provenance. It needs an npm automation token in the `NPM_TOKEN` repository secret.
+3. The **Publish to npm** workflow typechecks, runs the tests, builds `lib/` and **stages** the version on npm with provenance (`npm stage publish`). It needs an npm token that can stage publishes, in the `NPM_TOKEN` repository secret.
+4. Approve the staged version on npmjs.com (this asks for your 2FA). It goes live under the release's dist-tag.
