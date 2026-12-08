@@ -12,10 +12,18 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
 
-class RNGazeModule(reactContext: ReactApplicationContext) :
-  NativeGazeSpec(reactContext), GazeTracker.Listener {
+class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(reactContext) {
 
-  private val tracker = GazeTracker(reactContext.applicationContext, this)
+  // GazeTracker is internal, so the module listens through a private object
+  // instead of implementing GazeTracker.Listener in its public API.
+  private val trackerListener =
+    object : GazeTracker.Listener {
+      override fun onSample(sample: GazeTracker.Sample) = emitSample(sample)
+
+      override fun onError(code: String, message: String) = emitError(code, message)
+    }
+
+  private val tracker = GazeTracker(reactContext.applicationContext, trackerListener)
 
   override fun isSupported(): Boolean =
     reactApplicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
@@ -85,9 +93,9 @@ class RNGazeModule(reactContext: ReactApplicationContext) :
     super.invalidate()
   }
 
-  // GazeTracker.Listener — called on MediaPipe / analysis threads.
+  // Called on MediaPipe / analysis threads.
 
-  override fun onSample(sample: GazeTracker.Sample) {
+  private fun emitSample(sample: GazeTracker.Sample) {
     val features = Arguments.createArray()
     sample.features.forEach { features.pushDouble(it) }
     val map = Arguments.createMap().apply {
@@ -106,7 +114,7 @@ class RNGazeModule(reactContext: ReactApplicationContext) :
     emitOnGazeSample(map)
   }
 
-  override fun onError(code: String, message: String) {
+  private fun emitError(code: String, message: String) {
     emitOnGazeError(
       Arguments.createMap().apply {
         putString("code", code)
