@@ -55,6 +55,7 @@ when a calibration was loaded.
 |---|---|---|---|---|
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
 
 ## Findings
 
@@ -92,6 +93,20 @@ when a calibration was loaded.
   ARKit before the frame reaches our delegate (our own per-frame work is
   small). Over 1 frame at 30 fps, so worth tracking as M1 changes land.
 - **Memory 40 MB** for the whole process.
+
+### Baseline, iPhone 17, performance at 60 fps (`25a2b64`)
+
+- **60 fps costs almost nothing more in CPU: 13.0 % vs 12.5 % at 30 fps.**
+  That confirms the cost is ARKit tracking every camera frame at 60 fps
+  either way; our own per-frame work (projection, dictionary, emit to JS)
+  is small. So the 30 fps video format is the lever for CPU, not our code.
+- **Delivery is clean at 60 too:** 16.7 ms intervals, p95 16.9 ms, no
+  stutters. Memory 45 MB.
+- **Latency is one frame *worse* at 60 fps: 55 ms vs 38 ms (p50), with
+  little spread.** Unexplained so far. The extra ~17 ms is exactly one frame
+  at 60 fps, which suggests a frame of extra queueing somewhere between
+  capture and our delegate when every frame is processed. To investigate in
+  M1: time each stage (ARKit delivery, our processing, emit) separately.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
