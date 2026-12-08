@@ -36,7 +36,8 @@ The autolinker couldn't find `ios/Package.swift` in the installed package. This 
 
 - **Recalibrate.** Calibration fixes offsets and mirroring.
 - **Check orientation.** Only portrait is supported.
-- If the *uncalibrated* iOS point is mirrored left/right on your device, please [open an issue](https://github.com/benjaminharringtonrose/react-native-gaze/issues) with the device model. The direction of the x axis still needs checking across devices.
+- **Upgraded from 0.1?** iOS calibrations saved with 0.1.x were fitted against the old estimate and give wrong points with 0.2. Discard them and recalibrate.
+- If the *uncalibrated* iOS point is mirrored left/right on your device, please [open an issue](https://github.com/benjaminharringtonrose/react-native-gaze/issues) with the device model. Both axes have been checked on an iPhone 17 only.
 
 ## The point jitters
 

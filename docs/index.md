@@ -27,8 +27,11 @@ features:
     title: Private by design
     details: Every frame is processed on the device and thrown away. No images, landmarks or gaze data leave the phone unless your app sends them.
   - icon: 🎯
-    title: Calibration built in
-    details: A drop-in 9-point calibration screen fits a per-user model in milliseconds. Save it as JSON and restore it on the next launch.
+    title: No calibration needed on iOS
+    details: A head + eye model gives 1.5–2 cm out of the box on an iPhone 17. Taps can refine it with no calibration screen, and a drop-in 9-point screen is there when you want it.
+  - icon: 🔋
+    title: Light on the battery
+    details: The camera runs no faster than you need, and a pointer can move through Animated or Reanimated without re-rendering your screen.
   - icon: 🧈
     title: Smooth, not laggy
     details: A One Euro filter keeps a steady gaze steady and still follows quick glances across the screen. Every parameter is tunable.
@@ -37,7 +40,7 @@ features:
     details: A New Architecture TurboModule for React Native 0.88. It ships a podspec and a self-managed Package.swift for React Native's Swift Package Manager integration.
   - icon: ⚛️
     title: React-first API
-    details: One hook for the common case, a callback path for Reanimated and per-frame work, and a reference-counted tracker that many components can share.
+    details: One hook for the common case, Animated and optional Reanimated hooks for drawing at the gaze point, and a reference-counted tracker that many components can share.
 ---
 
 <div class="status-banner">

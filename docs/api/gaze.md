@@ -44,7 +44,7 @@ Gaze.start(options?: GazeStartOptions): Promise<void>
 Gaze.stop(): Promise<void>
 ```
 
-See [`GazeStartOptions`](/api/types#other-types) for `maxFrameRate`, `mode` and `androidDelegate`.
+See [`GazeStartOptions`](/api/types#other-types) for `maxFrameRate`, `mode`, `androidDelegate` and `includeRaw`.
 
 Direct control, without reference counting. Prefer `acquire` when anything else in the app might also use the tracker.
 

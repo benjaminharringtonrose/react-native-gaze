@@ -65,9 +65,27 @@ export function Screen() {
 
 `point.x` and `point.y` are in window coordinates (dp), the same units as your layout.
 
-On iOS you'll see a reasonable point straight away. On Android the uncalibrated point is only a rough guess: calibrate first.
+On iOS you'll see a usable point straight away, about 1.5–2 cm from where you look. On Android the uncalibrated point is only a rough guess: calibrate first (step 5).
 
-## 4. Calibrate
+For a pointer that follows the eyes, `useGazeAnimated` avoids re-rendering your screen at the sample rate:
+
+```tsx
+const { position, faceDetected } = useGazeAnimated();
+return <GazePointer position={position} visible={faceDetected} />;
+```
+
+## 4. Refine with taps (optional)
+
+[`ImplicitCalibration`](/api/implicit-calibration) learns from the user's taps, with no calibration screen:
+
+```tsx
+const implicit = useMemo(() => new ImplicitCalibration(), []);
+const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
+
+<Pressable onPressIn={observeTouch} onPress={open}>…</Pressable>
+```
+
+## 5. Calibrate (optional on iOS, needed on Android)
 
 ```tsx
 import { useState } from 'react';
@@ -114,5 +132,7 @@ yarn example ios      # or: yarn example android
 ## Next steps
 
 - [Calibration](/guide/calibration): how it works and how to tune it.
+- [Implicit calibration](/api/implicit-calibration): refine the point from taps.
+- [Animations & performance](/guide/performance): battery, latency and drawing a pointer.
 - [Dwell selection](/guide/dwell-selection): select by looking.
 - [Designing for gaze](/guide/design): target sizes and timing that work.

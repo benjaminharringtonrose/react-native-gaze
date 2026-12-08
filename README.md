@@ -12,7 +12,7 @@ On-device eye gaze tracking for React Native: where on the screen the user is lo
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
-> **Status: pre-release (0.2.0).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [Verification status](#verification-status).
+> **Status: pre-release (0.2.0, [on npm](https://www.npmjs.com/package/react-native-gaze)).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [Verification status](#verification-status).
 
 ## Installation
 
@@ -48,40 +48,17 @@ Expo Go is not supported; use a development build.
 
 ## Usage
 
+On iOS, `useGaze` gives a usable point with no calibration:
+
 ```tsx
-import { useState } from 'react';
-import {
-  Gaze,
-  GazeCalibrationView,
-  GazePointer,
-  useGaze,
-  type GazeCalibration,
-} from 'react-native-gaze';
+import { Gaze, GazePointer, useGaze } from 'react-native-gaze';
 
 export function Demo() {
-  const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
-  const [calibrating, setCalibrating] = useState(false);
-  const { point, faceDetected } = useGaze({
-    enabled: !calibrating,
-    calibration,
-  });
-
-  if (calibrating) {
-    return (
-      <GazeCalibrationView
-        onComplete={(model) => {
-          setCalibration(model);
-          setCalibrating(false);
-        }}
-        onCancel={() => setCalibrating(false)}
-      />
-    );
-  }
-
+  const { point, faceDetected } = useGaze();
   return (
     <>
       {/* ...your UI... */}
-      <GazePointer point={point} />
+      <GazePointer point={point} visible={faceDetected} />
     </>
   );
 }
@@ -95,30 +72,58 @@ if (Gaze.isSupported()) {
 }
 ```
 
-### Saving a calibration
+### Implicit calibration (optional)
 
-```ts
-const json = JSON.stringify(calibration.toJSON());
-// later
-const restored = GazeCalibration.fromJSON(JSON.parse(json));
+Let taps refine the estimate, with no calibration screen. When the user taps something, they are almost always looking at it:
+
+```tsx
+import { useMemo } from 'react';
+import { ImplicitCalibration, useGaze } from 'react-native-gaze';
+
+const implicit = useMemo(() => new ImplicitCalibration(), []);
+const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
+
+<Pressable onPressIn={observeTouch} onPress={open}>…</Pressable>
 ```
 
-A calibration is specific to a user, a device and a platform. Recalibrate when someone else uses the app, or when accuracy drops (for example, after the user's posture changes a lot).
+Save it with `implicit.toJSON()` and restore it with `ImplicitCalibration.fromJSON()`.
 
-### High-frequency updates without re-rendering
+### Calibration screen (optional on iOS, needed on Android)
 
-```ts
-useGaze({
-  calibration,
-  trackState: false,
-  onGaze: (p) => {
-    x.value = p.x; // e.g. Reanimated shared values
-    y.value = p.y;
-  },
-});
+```tsx
+<GazeCalibrationView
+  onComplete={(model) => setCalibration(model)}
+  onCancel={() => setCalibrating(false)}
+/>
+// then
+useGaze({ calibration });
 ```
+
+Save and restore the model with `calibration.toJSON()` / `GazeCalibration.fromJSON()`. A calibration is specific to a user, a device, a platform and a library version: **calibrations saved with 0.1.x on iOS must be redone with 0.2**, because the estimate they were fitted against changed.
+
+### Drawing at the gaze point without re-rendering
+
+`useGaze` re-renders at the sample rate. For a pointer or highlight, use `useGazeAnimated`, which drives an `Animated.ValueXY`:
+
+```tsx
+const { position, faceDetected } = useGazeAnimated();
+return <GazePointer position={position} visible={faceDetected} />;
+```
+
+Or, with Reanimated installed, the optional `react-native-gaze/reanimated` entry point moves the pointer on the UI thread:
+
+```tsx
+import { ReanimatedGazePointer, useGazeSharedValue } from 'react-native-gaze/reanimated';
+
+const { x, y, faceDetected } = useGazeSharedValue();
+return <ReanimatedGazePointer x={x} y={y} visible={faceDetected} />;
+```
+
+Reanimated (3 or later) is an optional peer dependency: apps that don't import `react-native-gaze/reanimated` don't need it.
 
 ## API
+
+Full reference: https://benjaminharringtonrose.github.io/react-native-gaze/api/
 
 ### `useGaze(options)`
 
@@ -126,14 +131,22 @@ useGaze({
 |---|---|---|
 | `enabled` | `true` | Runs the tracker while mounted. |
 | `calibration` | `null` | Model from `GazeCalibrationView` or `GazeCalibration.fit`. |
+| `implicitCalibration` | `null` | An `ImplicitCalibration` to refine the uncalibrated estimate from taps. |
 | `smoothing` | `{}` | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off. |
 | `maxFrameRate` | `30` | Upper limit on samples per second. |
+| `mode` | `'efficient'` | `'efficient'` runs the camera no faster than needed (least CPU); `'responsive'` has the lowest latency. iOS only for now. |
 | `onGaze` | none | Called for each sample without a re-render. |
 | `trackState` | `true` | Keeps the latest point in React state. |
 
-It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
+It returns `{ point, faceDetected, status, error, observeTouch }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
 
-`sample` also contains head yaw, pitch and roll, `leftEyeBlink` and `rightEyeBlink` (0–1), and `faceDistance` (meters on iOS, -1 on Android).
+`sample` also contains head yaw, pitch and roll, `leftEyeBlink` and `rightEyeBlink` (0–1), `faceDistance` (meters on iOS, -1 on Android) and `latencyMs`.
+
+`useGazeAnimated(options)` takes the same options and returns `{ position, faceDetected, status, error, observeTouch }`. `useGazeSharedValue(options)` (from `react-native-gaze/reanimated`) returns `{ x, y, ... }` as shared values.
+
+### `ImplicitCalibration`
+
+`new ImplicitCalibration(options?)`, then pass it to `useGaze`. Methods: `observe(target, screen, now?)`, `apply(point)`, `reset()`, `toJSON()`, `ImplicitCalibration.fromJSON(data)`; `count` and `correction` report its state. Options: `scalePrior` (0.4), `offsetPrior` (2), `decay` (0.9), `maxDistance` (250 pt), `windowMs` (400).
 
 ### `<GazeCalibrationView />`
 
@@ -149,15 +162,17 @@ It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, n
 
 ### `Gaze`
 
-`isSupported()`, `getCameraPermissionStatus()`, `requestCameraPermission()`, `start(options)`, `stop()`, `acquire(options)` (a start/stop shared between callers through reference counting), `addSampleListener(cb)`, `addErrorListener(cb)`.
+`isSupported()`, `getCameraPermissionStatus()`, `requestCameraPermission()`, `start(options)`, `stop()`, `acquire(options)` (a start/stop shared between callers through reference counting), `addSampleListener(cb)`, `addErrorListener(cb)`, and for diagnostics `getStats()`, `now()` and `getDeviceInfo()`.
+
+Start options: `maxFrameRate`, `mode`, `androidDelegate` (`'gpu'` by default with CPU fallback, or `'cpu'`), and `includeRaw` (iOS, attaches raw ARKit signals for research).
 
 Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`, `session_failed`, `camera_failed`, `model_load_failed`, `inference_failed` and `calibration_failed`.
 
 ## How it works
 
-**iOS.** For each ARKit frame, the gaze ray runs from the midpoint between the eyes to `ARFaceAnchor.lookAtPoint`. It is transformed into portrait view space with `ARCamera.viewMatrix(for: .portrait)`, where the screen is the plane z = 0, and intersected with that plane. The hit point is converted from meters to points using an approximate screen density and camera position. Calibration then corrects what is left, mainly differences between device models and between users.
+**iOS.** ARKit's own eye directions under-report how far the eyes turn in the head (by about 2–3×), so the tracker uses a small **head + eye model**. For each eye it computes the gaze angles as a linear function of the head's angles, ARKit's eye-in-head angles and the eye blend shapes (look up/down/in/out, squint, wide). Then it casts each eye's ray onto the screen plane (portrait view space, screen at z = 0) and averages the two hits. The coefficients were fitted to recorded sessions with `benchmarks/analysis/fit_gaze.py`.
 
-**Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker, which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
+**Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker (on the GPU when available), which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
 - the iris position within each eye, along and across the eye
 - head yaw and pitch
 - face position in the frame
@@ -165,30 +180,44 @@ Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`
 
 Without depth data, there is no reliable geometric estimate, so calibration is required.
 
-**Calibration.** The calibration is a ridge regression on the standardized features, expanded with squared terms, fitted separately for x and y. It runs in JS in a few milliseconds.
+**Calibration.** The calibration screen fits a ridge regression on the standardized features, expanded with squared terms, separately for x and y, in JS in a few milliseconds. Implicit calibration fits a per-axis scale and offset from taps, with a prior that keeps it close to no change.
+
+## Accuracy and performance
+
+Measured on an iPhone 17 (details and raw results in [`benchmarks/`](benchmarks/README.md)):
+
+| | |
+|---|---|
+| Uncalibrated error, iOS (3 on-device runs) | 1.5–2.1 cm (was 8.9 cm in 0.1) |
+| With implicit calibration, 12 taps (2 runs) | 0.98 cm and 1.57 cm |
+| 30 fps, `efficient` (default) / `responsive` | 7.6% / 12.5% of one core; latency ~66 / ~38 ms |
+| 30 fps with a 120-row screen and a pointer: `useGaze` / `useGazeAnimated` / Reanimated | 43% / 20% / 18% of one core (tracking included) |
+
+The iOS model was fitted to **one person** so far; accuracy for other people hasn't been measured yet.
 
 ## Limitations
 
 - **Portrait only.** The iOS projection assumes portrait orientation.
-- **Accuracy.** Webcam-style gaze tracking is usually accurate to a few degrees. On a phone that is roughly 1–2 cm, so design targets that are large, such as quadrants, rows or big buttons.
+- **Accuracy.** Expect about 1–2 cm on a phone, so design targets that are large, such as quadrants, rows or big buttons.
+- **Fitted to one person.** The iOS model's accuracy on other faces is not yet known.
 - **iOS needs TrueDepth.** iPhones without Face ID (such as the SE) are not supported.
-- **Motion.** Calibration assumes the user's head stays roughly where it was during calibration.
+- **Android needs calibration**, and has not yet been run on a device.
 
 ## Verification status
 
 What has been checked so far:
 
-- The TypeScript code type-checks, lints and builds, and the unit tests pass (calibration, filter, start/stop sharing).
+- The TypeScript code type-checks, lints and builds, and 32 unit tests pass (calibration, implicit calibration, filter, benchmark maths, start/stop sharing, optional Reanimated).
 - React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
 - React Native's SwiftPM autolinker finds `ios/Package.swift` as a self-managed package, on Linux and on macOS.
-- The example app builds in Release with SwiftPM on Xcode 26, and runs on an iPhone 17: accuracy and performance benchmarks in [`benchmarks/`](benchmarks/README.md).
+- The example app builds in Release with SwiftPM on Xcode 26, and runs on an iPhone 17: accuracy, performance and rendering benchmarks in [`benchmarks/`](benchmarks/README.md), including the direction of both axes.
 - The Android module and example app compile in CI.
 
 Not yet done:
 
 - Building with CocoaPods.
-- Running the Android module on a device.
-- Measuring gaze accuracy, and confirming the axis directions, on devices: the iOS x axis (`kMirrorX` in `ios/RNGazeTracker.mm`) and the Android head pose.
+- Running the Android module on a device, and checking its head-pose signs.
+- Measuring accuracy for people other than the one the iOS model was fitted to.
 
 ## Contributing
 
