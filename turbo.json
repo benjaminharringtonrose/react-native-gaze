@@ -36,8 +36,7 @@
         "src/**",
         "example/package.json",
         "example/ios",
-        "!example/ios/build",
-        "!example/ios/Pods"
+        "!example/ios/build"
       ],
       "outputs": []
     }
