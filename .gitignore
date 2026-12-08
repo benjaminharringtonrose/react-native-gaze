@@ -78,3 +78,5 @@ nitrogen/
 # VitePress
 docs/.vitepress/dist
 docs/.vitepress/cache
+benchmarks/data/
+__pycache__/

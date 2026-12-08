@@ -1,8 +1,11 @@
 export {
   Gaze,
   type CameraPermissionStatus,
+  type GazeDeviceInfo,
   type GazeError,
+  type GazeMode,
   type GazeSample,
+  type GazeStats,
   type GazeStartOptions,
 } from './Gaze';
 export {
@@ -12,6 +15,11 @@ export {
   type UseGazeOptions,
   type UseGazeResult,
 } from './useGaze';
+export {
+  useGazeAnimated,
+  type UseGazeAnimatedOptions,
+  type UseGazeAnimatedResult,
+} from './useGazeAnimated';
 export {
   GazeCalibration,
   type CalibrationFitOptions,
@@ -26,3 +34,28 @@ export {
   type GazeCalibrationViewProps,
 } from './GazeCalibrationView';
 export { GazePointer, type GazePointerProps } from './GazePointer';
+export {
+  BENCHMARK_TARGETS,
+  RAW_FEATURE_NAMES,
+  dataCollectionTargets,
+  computeAccuracy,
+  computePerformance,
+  cpuPercent,
+  normalizedToCm,
+  percentile,
+  type AccuracyOptions,
+  type AccuracyReport,
+  type AccuracySample,
+  type ErrorSummary,
+  type PerformanceInput,
+  type PerformanceReport,
+  type ScreenGeometry,
+  type TargetAccuracy,
+} from './benchmark';
+export {
+  ImplicitCalibration,
+  observeTouch,
+  type ImplicitCalibrationOptions,
+  type ImplicitObservationResult,
+  type SerializedImplicitCalibration,
+} from './implicitCalibration';

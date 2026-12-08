@@ -30,10 +30,29 @@ NS_ASSUME_NONNULL_BEGIN
 /// Upper bound on samples per second. ARKit delivers up to 60.
 @property (nonatomic, assign) double maxFrameRate;
 
+/// NO (default, "efficient"): pick a camera format no faster than
+/// maxFrameRate. YES ("responsive"): keep ARKit's default (fastest) format and
+/// drop frames down to maxFrameRate, for lower latency.
+@property (nonatomic, assign) BOOL responsive;
+/// Attach raw ARKit signals to each sample under "raw" (see RAW_FEATURE_NAMES
+/// in src/benchmark.ts for the order). Read on the session queue.
+@property (atomic, assign) BOOL includeRaw;
+
 @property (nonatomic, readonly) BOOL isRunning;
 
 - (void)start;
 - (void)stop;
+
+/// Cumulative counters for benchmarking. Keys match `NativeGazeStats` in
+/// src/NativeGaze.ts. Safe to call from any thread.
+- (NSDictionary *)stats;
+
+/// Device facts for benchmarking. Keys match `NativeGazeDeviceInfo`.
+/// Call on the main thread (reads UIScreen).
++ (NSDictionary *)deviceInfo;
+
+/// The clock of sample timestamps (systemUptime), in ms.
++ (double)nowMs;
 
 @end
 

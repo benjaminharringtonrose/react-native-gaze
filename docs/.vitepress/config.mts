@@ -81,8 +81,11 @@ export default defineConfig({
           items: [
             { text: 'Overview', link: '/api/' },
             { text: 'useGaze', link: '/api/use-gaze' },
+            { text: 'useGazeAnimated', link: '/api/use-gaze-animated' },
+            { text: 'Reanimated', link: '/api/reanimated' },
             { text: 'GazeCalibrationView', link: '/api/gaze-calibration-view' },
             { text: 'GazeCalibration', link: '/api/gaze-calibration' },
+            { text: 'ImplicitCalibration', link: '/api/implicit-calibration' },
             { text: 'Gaze', link: '/api/gaze' },
             { text: 'GazeFilter', link: '/api/gaze-filter' },
             { text: 'GazePointer', link: '/api/gaze-pointer' },

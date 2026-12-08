@@ -6,13 +6,13 @@ On-device eye gaze tracking for React Native: where on the screen the user is lo
 
 **📖 Documentation: https://benjaminharringtonrose.github.io/react-native-gaze/**
 
-- **iOS:** ARKit face tracking (TrueDepth camera). The ARKit gaze ray is projected onto the screen, so it gives a usable point before calibration.
+- **iOS:** ARKit face tracking (TrueDepth camera). A head + eye model turns ARKit's signals into a screen point that is usable without calibration: 1.5–2 cm on an iPhone 17 in our tests (one person so far).
 - **Android:** CameraX and MediaPipe Face Landmarker (iris landmarks). It needs a short calibration to be accurate.
-- **Calibration:** a 9-point calibration screen fits a per-user model in JS. The model can be saved and restored.
+- **Calibration:** optional. Implicit calibration refines the estimate from taps, with no calibration screen; a 9-point calibration screen fits a per-user model. Both can be saved and restored.
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
-> **Status: pre-release (0.1.1).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android code has not been built yet. See [Verification status](#verification-status).
+> **Status: pre-release (0.2.0).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [Verification status](#verification-status).
 
 ## Installation
 
@@ -181,12 +181,13 @@ What has been checked so far:
 - The TypeScript code type-checks, lints and builds, and the unit tests pass (calibration, filter, start/stop sharing).
 - React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
 - React Native's SwiftPM autolinker finds `ios/Package.swift` as a self-managed package, on Linux and on macOS.
-- The example app builds in Release with SwiftPM on Xcode 26, and installs and launches on an iPhone 17.
+- The example app builds in Release with SwiftPM on Xcode 26, and runs on an iPhone 17: accuracy and performance benchmarks in [`benchmarks/`](benchmarks/README.md).
+- The Android module and example app compile in CI.
 
 Not yet done:
 
 - Building with CocoaPods.
-- Building the Android module with Gradle, and running it on a device.
+- Running the Android module on a device.
 - Measuring gaze accuracy, and confirming the axis directions, on devices: the iOS x axis (`kMirrorX` in `ios/RNGazeTracker.mm`) and the Android head pose.
 
 ## Contributing

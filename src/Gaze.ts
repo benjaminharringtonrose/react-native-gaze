@@ -1,13 +1,35 @@
 import type { EventSubscription } from 'react-native';
 import NativeGaze, {
+  type NativeGazeDeviceInfo,
   type NativeGazeError,
+  type NativeGazeStats,
   type NativeGazeSample,
   type NativeGazeStartOptions,
 } from './NativeGaze';
 
 export type GazeSample = NativeGazeSample;
 export type GazeError = NativeGazeError;
-export type GazeStartOptions = NativeGazeStartOptions;
+/**
+ * - `efficient` (default): run the camera no faster than `maxFrameRate`.
+ *   Least CPU and battery. On iOS at 30 fps this costs about one extra frame
+ *   of latency (measured on an iPhone 17: 7.6 % vs 12.5 % CPU, ~66 vs ~38 ms).
+ * - `responsive`: keep the camera at its fastest rate and drop frames down to
+ *   `maxFrameRate`. Lowest latency, for apps that draw a live pointer.
+ *
+ * iOS only for now; Android ignores it.
+ */
+export type GazeMode = 'efficient' | 'responsive';
+
+export type GazeStartOptions = Omit<
+  NativeGazeStartOptions,
+  'mode' | 'androidDelegate'
+> & {
+  mode?: GazeMode;
+  /** Android: 'gpu' (default, falls back to the CPU) or 'cpu'. */
+  androidDelegate?: 'gpu' | 'cpu';
+};
+export type GazeStats = NativeGazeStats;
+export type GazeDeviceInfo = NativeGazeDeviceInfo;
 export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
 
 const LINKING_ERROR =
@@ -83,6 +105,27 @@ export const Gaze = {
         }
       },
     };
+  },
+
+  /**
+   * Cumulative native counters (frames, CPU, memory). Read twice and diff, or
+   * pass both reads to `computePerformance`. Null when not linked.
+   */
+  getStats(): GazeStats | null {
+    return NativeGaze?.getStats() ?? null;
+  },
+
+  /**
+   * The native clock of sample timestamps, ms. Null when not linked.
+   * `Gaze.now() - sample.timestamp` is the sample's age on arrival in JS.
+   */
+  now(): number | null {
+    return NativeGaze?.now() ?? null;
+  },
+
+  /** Screen size and density, for converting errors to cm. Null when not linked. */
+  getDeviceInfo(): GazeDeviceInfo | null {
+    return NativeGaze?.getDeviceInfo() ?? null;
   },
 
   addSampleListener(listener: (sample: GazeSample) => void): EventSubscription {

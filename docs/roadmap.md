@@ -5,11 +5,12 @@ This is the plan, not a promise. Ideas and pull requests are welcome in [GitHub 
 ## Before 1.0
 
 - [x] iOS example builds with SwiftPM (Xcode 26) and runs on an iPhone 17
-- [ ] Measure iOS accuracy on devices, and confirm the axis directions
+- [x] Measure iOS accuracy on a device (iPhone 17: 1.5–2.1 cm uncalibrated)
+- [ ] Measure iOS accuracy for more people, and refit the model on their data
 - [ ] Build and run the Android example; confirm the head-pose signs
 - [ ] Build with CocoaPods in CI
-- [ ] Publish to npm
-- [ ] CI: build the example apps for iOS (CocoaPods and SwiftPM) and Android
+- [x] Publish to npm
+- [ ] CI: build the example apps for iOS with CocoaPods (SwiftPM and Android build in CI)
 
 ## Next
 
@@ -17,11 +18,11 @@ This is the plan, not a promise. Ideas and pull requests are welcome in [GitHub 
 - **Blink and long-blink events** as first-class callbacks, for confirming a selection.
 - **A built-in `useDwell` hook** with hit areas measured from views.
 - **Validation after calibration:** show a few test points and report the real-world error.
-- **Android GPU delegate** for MediaPipe, made optional for devices where it's faster.
+- **A calibration-free model for Android**, like the iOS head + eye model.
 - **iPhones without TrueDepth** (SE): a MediaPipe-based tracker on iOS, behind the same API.
 
 ## Later
 
-- On-device personalization that keeps adapting after calibration
+- ~~On-device personalization that keeps adapting~~: `ImplicitCalibration` (0.2.0)
 - Heatmap utilities for UX research, computed on the device
 - An Expo config plugin

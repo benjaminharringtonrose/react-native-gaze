@@ -4,7 +4,7 @@ Everyone's eyes, glasses and posture are different, and every phone model puts i
 
 | Platform | Without calibration | With calibration |
 |---|---|---|
-| iOS | A usable geometric estimate | Corrects device- and user-specific offsets |
+| iOS | Usable: 1.5–2 cm on an iPhone 17 in our tests | Corrects user-specific offsets |
 | Android | A rough guess | Required for useful accuracy |
 
 ## The calibration screen

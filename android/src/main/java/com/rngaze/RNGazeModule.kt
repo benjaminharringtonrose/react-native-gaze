@@ -2,6 +2,11 @@ package com.rngaze
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.Display
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.facebook.react.bridge.Arguments
@@ -9,6 +14,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
 
@@ -75,8 +81,11 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
       } else {
         30.0
       }
+    // 'gpu' (default) tries MediaPipe's GPU delegate and falls back to the CPU.
+    val preferGpu =
+      !(options.hasKey("androidDelegate") && options.getString("androidDelegate") == "cpu")
     UiThreadUtil.runOnUiThread {
-      tracker.start(owner, maxFrameRate)
+      tracker.start(owner, maxFrameRate, preferGpu)
       promise.resolve(null)
     }
   }
@@ -110,6 +119,7 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
       putDouble("leftEyeBlink", sample.leftEyeBlink)
       putDouble("rightEyeBlink", sample.rightEyeBlink)
       putDouble("faceDistance", -1.0)
+      putDouble("latencyMs", sample.latencyMs)
     }
     emitOnGazeSample(map)
   }
@@ -121,6 +131,46 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
         putString("message", message)
       },
     )
+  }
+
+  override fun getStats(): WritableMap {
+    val stats = tracker.stats()
+    return Arguments.createMap().apply {
+      putDouble("uptimeMs", stats.uptimeMs)
+      putDouble("cameraFrames", stats.cameraFrames.toDouble())
+      putDouble("processedFrames", stats.processedFrames.toDouble())
+      putDouble("emittedSamples", stats.emittedSamples.toDouble())
+      putDouble("faceSamples", stats.faceSamples.toDouble())
+      putDouble("cpuTimeMs", stats.cpuTimeMs)
+      putDouble("memoryBytes", stats.memoryBytes)
+      putString("backend", stats.backend)
+      putString("videoFormat", stats.videoFormat)
+      putDouble("deliveryMsSum", stats.deliveryMsSum)
+      putDouble("processingMsSum", stats.processingMsSum)
+    }
+  }
+
+  override fun now(): Double = SystemClock.uptimeMillis().toDouble()
+
+  override fun getDeviceInfo(): WritableMap {
+    val metrics = DisplayMetrics()
+    val display = reactApplicationContext.getSystemService(DisplayManager::class.java)
+      ?.getDisplay(Display.DEFAULT_DISPLAY)
+    @Suppress("DEPRECATION")
+    if (display != null) display.getRealMetrics(metrics) else metrics.setTo(reactApplicationContext.resources.displayMetrics)
+    val density = metrics.density.toDouble()
+    val widthDp = metrics.widthPixels / density
+    val heightDp = metrics.heightPixels / density
+    // xdpi/ydpi are physical pixels per inch as reported by the OEM.
+    val dpPerInch = (metrics.xdpi + metrics.ydpi) / 2.0 / density
+    return Arguments.createMap().apply {
+      putString("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+      putDouble("screenWidth", minOf(widthDp, heightDp))
+      putDouble("screenHeight", maxOf(widthDp, heightDp))
+      putDouble("pointsPerInch", dpPerInch)
+      putString("pointsPerInchSource", "display")
+      putString("videoFormats", "")
+    }
   }
 
   private fun hasCameraPermission(): Boolean =

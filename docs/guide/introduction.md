@@ -35,4 +35,4 @@ react-native-gaze fills that gap with a native implementation per platform and o
 
 ## Status
 
-This is a **0.1.1 pre-release**. The JavaScript layer is unit-tested. The iOS module builds with React Native's Swift Package Manager integration and runs on an iPhone 17. The Android module has not yet been built or run on a device. [Platform support](/guide/platform-support) lists exactly what has been verified.
+This is a **0.2.0 pre-release**. The JavaScript layer is unit-tested. The iOS module builds with React Native's Swift Package Manager integration and runs on an iPhone 17. The Android module compiles in CI but has not yet been run on a device. [Platform support](/guide/platform-support) lists exactly what has been verified.

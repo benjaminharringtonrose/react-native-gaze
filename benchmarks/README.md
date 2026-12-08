@@ -1,0 +1,325 @@
+# Benchmarks
+
+Every accuracy or performance claim in this repo comes from a run of the
+benchmark harness in the example app, saved here. See
+[RFC 0001](../rfcs/0001-calibration-free-gaze.md), milestone 0.
+
+## Running
+
+Run each test **at least three times** and compare medians: single runs can
+be off by a whole frame of latency (see Findings).
+
+Build the example app in **Release** (Debug numbers are meaningless for
+performance) and install it on a physical device. Then tap **Benchmark**.
+
+- **Accuracy test:** 13 dots appear in turn. Each is shown for 0.7 s to let the
+  eyes settle, then recorded for 1.2 s. Hold the phone as you normally would.
+  If a calibration is loaded, it is scored from the same samples as the
+  uncalibrated estimate.
+- **Performance test (30 or 60 fps):** 5 s with the tracker off to measure the
+  app's idle CPU, 3 s warm-up, then 20 s of tracking with the screen static.
+  Keep your face in view.
+
+When a run finishes, tap **Share JSON** and save the file as
+`results/<device>-<platform>-<kind>-<short commit>.json`, for example
+`results/iphone17-ios-accuracy-440ee5a.json`. The same JSON is logged on one
+line prefixed with `BENCHMARK_RESULT`.
+
+## What the numbers mean
+
+### Accuracy (per estimator)
+
+| Metric | Meaning |
+|---|---|
+| Mean / median / p95 error (cm) | Distance on the screen from the target to each estimate. |
+| Mean error (°) | The same as a visual angle, from the measured face distance (iOS) or an assumed 30 cm (Android, for now). |
+| Bias (cm) | Distance from the target to the *average* estimate. The systematic part of the error, which personalization can remove. |
+| Precision (RMS cm) | Sample-to-sample jitter while the eyes are still. Smoothing reduces it. |
+| Face in view | Fraction of samples with a face detected. |
+
+Estimators: `uncalibrated` (the native estimate as-is), `uncalibrated+filter`
+(with the default One Euro filter), and `calibrated` / `calibrated+filter`
+when a calibration was loaded.
+
+### Performance
+
+| Metric | Meaning |
+|---|---|
+| Camera / analyzed / emitted fps | Frames from the camera, frames that passed the frame-rate cap and were analyzed, samples sent to JS. |
+| CPU | Process CPU time over wall time, as % of one core (can exceed 100). |
+| CPU added by tracking | CPU minus the idle baseline measured with the tracker off. |
+| Memory | iOS: physical footprint. Android: resident set size. |
+| Native latency | iOS: camera capture → sample sent to JS. Android: frame reaching the analyzer → sample sent to JS. |
+| JS interval / stutters | Time between samples as JS receives them; a stutter is an interval over 1.5× the median. |
+
+## Results
+
+| Date | Device | Commit | Kind | Headline |
+|---|---|---|---|---|
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps (repeat) | 12.5 % CPU added, latency p50 38.0 ms ([json](results/iphone17-ios-performance30-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps (repeat) | 13.4 % CPU added, latency p50 37.5 ms ([json](results/iphone17-ios-performance60-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 30 fps | camera 1440x1080@30: 7.6 % CPU added (−39 %), latency p50 66 ms / p95 100 ms ([json](results/iphone17-ios-performance30-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 60 fps | camera 1440x1080@60: 13.5 % CPU added, latency p50 57 ms; ARKit delivery 57 ms, our code 0.02 ms, JS hop 0.2 ms ([json](results/iphone17-ios-performance60-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGaze state | 43.0 % CPU added, 56 MB ([json](results/iphone17-ios-render-state-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGazeAnimated | 19.8 % CPU added, 60 MB ([json](results/iphone17-ios-render-animated-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, Reanimated | 17.7 % CPU added, 68 MB ([json](results/iphone17-ios-render-reanimated-d81c55e.json)) |
+
+## Findings
+
+### Baseline, iPhone 17, uncalibrated (`25a2b64`)
+
+- **The error is almost all bias.** Mean error 8.9 cm, bias 8.9 cm, while
+  sample-to-sample jitter is only 0.06 cm (0.02 cm smoothed). The signal is
+  stable; the mapping from it to the screen is wrong. Smoothing can't help
+  here and didn't (8.88 vs 8.86 cm).
+- **The estimate is compressed and shifted up.** Across targets spanning 80 %
+  of the screen, estimates spanned only 20 % horizontally and 30 %
+  vertically, centered near the top edge (mean y ≈ −0.08, i.e. above the
+  screen). An affine fit would need gains of ×4.2 (x) and ×1.7 (y).
+- **Looking down is lost.** The bottom row (y = 0.9) produced *higher*
+  estimates than the row at y = 0.7. When looking down, the eyelids cover
+  much of the eye, and ARKit's `lookAtPoint` stops following.
+- **Even a per-user affine correction would not be enough.** Fitted on these
+  13 targets it leaves 2.9 cm mean error (4.0 cm leave-one-out), mostly from
+  the bottom row. The input signal itself needs to improve, not just the
+  mapping.
+
+### Baseline, iPhone 17, performance at 30 fps (`25a2b64`)
+
+- **Delivery is clean:** exactly 30.0 samples/s, JS intervals p95 36.6 ms,
+  no stutters, the face found in every frame.
+- **ARKit runs at 60 fps and we throw half away.** The camera delivered
+  60 fps, and the 30 fps cap drops every other frame *after* ARKit has
+  already done its face tracking on it. Picking a 30 fps
+  `ARFaceTrackingConfiguration` video format (where one exists) should cut
+  ARKit's share of the work roughly in half.
+- **CPU: 12.5 % of one core added by tracking** (13.3 % total, 0.8 % idle).
+  This counts the app process only; ARKit work done on the GPU / Neural
+  Engine or in system daemons is not included.
+- **Latency 38 ms (p50) from capture to JS hand-off,** most of it inside
+  ARKit before the frame reaches our delegate (our own per-frame work is
+  small). Over 1 frame at 30 fps, so worth tracking as M1 changes land.
+- **Memory 40 MB** for the whole process.
+
+### Baseline, iPhone 17, performance at 60 fps (`25a2b64`)
+
+- **60 fps costs almost nothing more in CPU: 13.0 % vs 12.5 % at 30 fps.**
+  That confirms the cost is ARKit tracking every camera frame at 60 fps
+  either way; our own per-frame work (projection, dictionary, emit to JS)
+  is small. So the 30 fps video format is the lever for CPU, not our code.
+- **Delivery is clean at 60 too:** 16.7 ms intervals, p95 16.9 ms, no
+  stutters. Memory 45 MB.
+- ~~Latency is one frame worse at 60 fps (55 ms vs 38 ms).~~ **Did not
+  reproduce.** A repeat run of the same build gave 37.5 ms at 60 fps, the
+  same as at 30 fps. The first 60 fps run was an outlier.
+
+### Run-to-run variation (`25a2b64`, two runs each)
+
+| Setting | CPU added | Latency p50 |
+|---|---|---|
+| 30 fps | 12.5 %, 12.5 % | 38.2, 38.0 ms |
+| 60 fps | 13.0 %, 13.4 % | 54.7, 37.5 ms |
+
+CPU repeats within about half a point; latency usually within a millisecond
+but can jump by a frame. **Compare medians of at least three runs per
+setting**, not single runs.
+
+### M1 part 1, iPhone 17 (`8649c08`, one run each)
+
+- **Available formats:** 1440x1080, 1280x720 and 1920x1080 at 60 and 30 fps,
+  and 1920x1440 at 30. ARKit's default is 1440x1080@60; the 30 fps cap now
+  picks 1440x1080@30.
+- **CPU at 30 fps fell from 12.5 % to 7.6 % added (−39 %).** The camera now
+  delivers 30 fps and nothing is tracked only to be dropped.
+- **But latency at 30 fps rose from 38 ms to 66 ms (p50), p95 100 ms.** With
+  frames 33 ms apart instead of 17, ARKit's pipeline holds each frame
+  longer. The 60 fps camera with half the frames dropped was the
+  lower-latency setup.
+- **All the latency is inside ARKit.** Capture → our delegate averages
+  57–69 ms; our own per-frame code takes 0.02 ms, and the hop from native to
+  the JS listener 0.2 ms. Nothing in our code or the bridge is worth
+  optimizing for latency.
+- **60 fps latency is bimodal across sessions:** 55, 38 and now 57 ms
+  (p50) for the same configuration, each run tight around its own value.
+  ARKit seems to settle into one of two pipeline depths per session. Not
+  under our control as far as we can tell; more runs needed to know the
+  odds.
+
+So the 30 fps format is a **trade-off, not a free win**: about 40 % less
+CPU for about one extra frame (≈28 ms) of latency.
+
+### Rendering, iPhone 17 (`d81c55e`, one run each, 30 fps, efficient)
+
+Same session as the 30 fps test (7.6 % CPU with a static screen), plus a
+120-row screen and a gaze pointer:
+
+| How the pointer is drawn | CPU added | Memory |
+|---|---|---|
+| Nothing drawn (M1 part 1) | 7.6 % | 45 MB |
+| `useGaze` state (screen re-renders per sample) | **43.0 %** | 56 MB |
+| `useGazeAnimated` (built-in Animated) | **19.8 %** | 60 MB |
+| `useGazeSharedValue` (Reanimated, UI thread) | **17.7 %** | 68 MB |
+
+- **Re-rendering the screen per sample costs ~35 % of a core** — 4.5× the
+  tracking itself. Either non-re-rendering hook cuts that by more than half.
+- **Reanimated is slightly cheaper than Animated** (17.7 vs 19.8 %) and
+  costs ~8 MB more memory. With one run each the 2-point gap is within
+  noise; the big gap is state vs either.
+- What remains (~10–12 % over the static screen) is moving a view 30 times
+  a second plus rendering the screen; no further JS savings to find here.
+- **The JS timer-lag probe is not informative:** p50 ≈ 16.7 ms in all three,
+  because React Native fires timers on the next frame. It can't resolve
+  less than a frame of load. Kept in the report, but don't read it as JS
+  thread load.
+
+What this means for milestone 2: use ARKit's eye blend shapes
+(`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
+and the per-eye transforms alongside `lookAtPoint`, and fix the projection
+gain and offset with real screen and camera geometry.
+
+## Gaze-model data (M2)
+
+The example app's **Collect gaze data** run shows 35 dots (5x7 grid, shuffled)
+and shares a JSON file with every sample's raw ARKit signals
+(`includeRaw: true`, names in `RAW_FEATURE_NAMES`). Put the files in
+`benchmarks/data/` and compare models leave-one-session-out:
+
+    python3 benchmarks/analysis/fit_gaze.py benchmarks/data/*.json
+
+Collect several sessions in different postures and distances; one session
+cannot show whether a model generalizes.
+
+### First data: iPhone 17, one person, 4 sessions (2026-12-08)
+
+Sessions: sitting with the phone at chest height (face 36 cm away), sitting
+with the phone at the face (24 cm), standing (36 cm), lying down (28 cm).
+Leave-one-session-out error, mean over the 35 targets:
+
+| model | lying | sit, chest | sit, face | standing | mean |
+| --- | --- | --- | --- | --- | --- |
+| native (shipped) | 7.5 | 10.4 | 4.7 | 9.1 | **7.9 cm** |
+| eyes (per-eye rays) | 7.5 | 10.4 | 4.7 | 9.1 | 7.9 cm |
+| head+eye | 2.1 | 2.7 | 4.2 | 2.2 | **2.8 cm** |
+| ridge (all signals) | 7.9 | 2.6 | 11.6 | 2.5 | 6.2 cm |
+
+Findings:
+
+- ARKit's eye direction mostly follows the head: it reports the eye's
+  rotation in the head at about 1/2 to 1/3 of the true angle, and a pitch
+  offset that tracks head pitch (offset ≈ head pitch + 4°). Per-eye rays
+  carry the same error as `lookAtPoint`.
+- Modeling gaze as head angle + scaled eye-in-head angle + eye blendshapes
+  (13 parameters per eye) gets 2.1–2.7 cm on sessions it never saw, except
+  the phone-at-face session (4.2 cm). That session is the only one with the
+  head tilted down toward the phone (−4° vs +18–30°) and the only one with
+  `eyeLookUp` active: it is outside what the other three cover. Fitting
+  inside each session gives 1.1–1.6 cm, so the signal is there; more varied
+  sessions should close the gap.
+- Free-form ridge regression overfits badly (11.6 cm on the out-of-range
+  session). Keep the model geometric.
+- A per-session constant offset (what one implicit calibration point could
+  fix) is small for most sessions (≤ 2 cm) and does not rescue the
+  out-of-range one: coverage, not calibration, is the next lever.
+
+Raw session files are not committed (they are face-tracking data of a real
+person); `benchmarks/data/` is git-ignored.
+
+### Eight sessions; model shipped in the iOS tracker (2026-12-08)
+
+Four more sessions (same person, same postures, one at arm's length and one
+with the phone moving a lot). Leave-one-session-out, cm:
+
+| session | native (old) | head+eye | head+eye fitted in-session |
+| --- | --- | --- | --- |
+| lying 1 / 2 | 7.5 / 6.2 | 1.9 / 2.0 | 1.2 / 0.9 |
+| sit, chest 1 / 2 | 10.4 / 10.3 | 2.5 / 2.3 | 1.5 / 1.7 |
+| sit, face 1 / 2 (24 / 47 cm) | 4.7 / 6.3 | 2.3 / 3.0 | 1.1 / 1.7 |
+| standing 1 / 2 | 9.1 / 10.4 | 2.2 / 4.4 | 1.6 / 2.6 |
+| **mean / median** | **8.1 / 8.3** | **2.6 / 2.3** | 1.5 / 1.5 |
+
+- More sessions fixed the phone-at-face case (4.2 -> 2.3 cm): coverage was
+  the problem, as suspected.
+- Standing 2 is the hard one: the phone tilted 18-48° relative to the head
+  and its distance varied ±9 cm during the run; the worst targets are where
+  the tilt went past anything in the other sessions.
+- Extra nonlinear terms (head pitch², head x eye, eye², distance) did not
+  help (2.54-2.67 cm mean); the 11-term linear model stays.
+- The in-session fit, ~1.5 cm, is roughly the floor of what these ARKit
+  signals carry; per-user (implicit) calibration can at best get there.
+
+The model, fitted on all 8 sessions (`fit_gaze.py --export`), is now the iOS
+tracker's `estimateX/Y`. Its C++ port matches the Python model to < 0.001 mm
+on all recorded samples. Next: confirm on the device with the accuracy test
+(new data, not used for fitting), then more people.
+
+### On-device check of the shipped model (17d84ef)
+
+Accuracy test (13 targets, fresh data not used for fitting), face at 33 cm:
+
+| | baseline (25a2b64) | head+eye (17d84ef) |
+| --- | --- | --- |
+| mean error | 8.9 cm (16.3°) | **2.1 cm (3.6°)** |
+| median / p95 | | 2.3 / 3.2 cm |
+| precision (RMS) | 0.06 cm | 0.15 cm (0.06 filtered) |
+| bottom row | lost | tracked (2.1-3.1 cm) |
+
+Remaining error is still mostly bias. The pattern: the top row is accurate
+(0.3-0.6 cm at the top center and left), but lower on the screen the x
+estimates pull toward the center (targets at x = 0.1 read as x ≈ 0.5 in the
+middle and bottom rows), and the bottom row reads ~13% of the screen high.
+
+## Implicit calibration (M3)
+
+Simulated on the 8 sessions: the leave-one-session-out model, corrected with
+taps on k random targets of the held-out session (estimate = mean of the
+first 300 ms of each fixation), scored on the other targets.
+
+- Correcting the screen point (per-axis scale + offset, ridge prior toward
+  no change) does as well as re-fitting the eye model, and it is much
+  simpler and works on Android too. Tuned priors: scale 0.1 (raw Σp² units;
+  0.4 "edge taps" in the API), offset 2 taps.
+- Even with 30 of 35 targets known, held-out error is ~2.0 cm (median
+  1.7). The earlier "1.5 cm in-session floor" was scored on the targets it
+  was fitted to; this is the real ceiling for per-session calibration here.
+- With 20% bad taps (user looking elsewhere) across changing postures,
+  rejecting taps > 250 pt off and decay 0.9 per tap gave 2.1-2.4 cm vs
+  2.6-2.7 cm without them.
+
+The shipped `ImplicitCalibration` (defaults above) on the same sessions:
+0 / 1 / 3 / 5 / 12 / 25 taps -> 2.58 / 2.54 / 2.44 / 2.38 / 2.24 / 2.19 cm.
+This person trained the built-in model, so this is the least it can help;
+the benefit for other people is not measured yet.
+
+### On-device: implicit calibration, first run (18cb308)
+
+Tap training (12 taps, all accepted), then the 13-target accuracy test, face
+at 29 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.55 cm | 1.46 | 2.77 |
+| implicit | 1.57 cm | 1.36 | 2.53 |
+
+Neutral. The uncalibrated model alone was under 2 cm in this run. The
+correction moved estimates right by ~7% of the width: better on the right
+column, worse on the left. Suspected cause: the harness learned from the
+touch point, and a right thumb lands right of the dot. The harness now
+learns from the dot center and reports the mean touch offset.
+
+### On-device: implicit calibration, second run (4bd3274)
+
+Learning from dot centers; face at 32 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.53 cm | 1.53 | 3.19 |
+| implicit (12 taps) | **0.98 cm** | 0.82 | 2.05 |
+
+The finger landed only 3.7 pt right and 0.4 pt below the dot centers on
+average (< 1 mm), so the thumb-offset explanation for the first run is
+wrong; touch points are fine to learn from and `observeTouch` stays as is.
+Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
+quoting a typical gain.

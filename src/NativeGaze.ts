@@ -16,7 +16,8 @@ export type NativeGazeSample = {
   /**
    * Native best guess of the gaze point, normalized to the screen
    * (0,0 = top-left, 1,1 = bottom-right, portrait). Usable without calibration
-   * on iOS (geometric projection of the ARKit gaze ray); rough on Android.
+   * on iOS (a head + eye model fitted to recorded sessions; see
+   * benchmarks/README.md); rough on Android.
    */
   estimateX: number;
   estimateY: number;
@@ -34,6 +35,62 @@ export type NativeGazeSample = {
   rightEyeBlink: number;
   /** Distance from the camera to the face in meters, or -1 when unknown. */
   faceDistance: number;
+  /**
+   * Milliseconds the native pipeline spent on this frame, up to the moment it
+   * was handed to JS. iOS: from camera capture (ARKit frame timestamp).
+   * Android: from the frame reaching the analyzer.
+   */
+  latencyMs: number;
+  /**
+   * Research data, present only when started with `includeRaw: true` (iOS).
+   * Raw tracker signals in a fixed order; see `RAW_FEATURE_NAMES`.
+   */
+  raw?: ReadonlyArray<number>;
+};
+
+/** Cumulative counters since the module loaded. Diff two reads for rates. */
+export type NativeGazeStats = {
+  /** Native monotonic clock, milliseconds. */
+  uptimeMs: number;
+  /** Frames delivered by the camera / ARKit. */
+  cameraFrames: number;
+  /** Frames that passed the frame-rate cap and were analyzed. */
+  processedFrames: number;
+  /** Samples sent to JS. */
+  emittedSamples: number;
+  /** Emitted samples with a face. */
+  faceSamples: number;
+  /** CPU time used by the whole process (all threads), milliseconds. */
+  cpuTimeMs: number;
+  /** Process memory (iOS: physical footprint, Android: resident set), bytes. */
+  memoryBytes: number;
+  /** What runs the face model: 'arkit', 'mediapipe-cpu' or 'mediapipe-gpu'. */
+  backend: string;
+  /** Camera format in use, e.g. "1280x720@30", or "" when not running. */
+  videoFormat: string;
+  /**
+   * Sum over analyzed frames of the time from capture (iOS) / analyzer
+   * receipt (Android) until our per-frame code starts, ms. Divide the change
+   * by the change in processedFrames for a mean.
+   */
+  deliveryMsSum: number;
+  /** Sum over analyzed frames of our own per-frame processing time, ms. */
+  processingMsSum: number;
+};
+
+/** Facts about the device the benchmark needs to report errors in cm. */
+export type NativeGazeDeviceInfo = {
+  /** Hardware model identifier, e.g. "iPhone18,1" or "Google Pixel 7a". */
+  model: string;
+  /** Portrait screen size in points (iOS) / dp (Android). */
+  screenWidth: number;
+  screenHeight: number;
+  /** Physical density of the screen in points (dp) per inch. */
+  pointsPerInch: number;
+  /** Where pointsPerInch came from: 'display' (OS-reported) or 'estimate'. */
+  pointsPerInchSource: string;
+  /** Camera formats the tracker can use, comma-separated (iOS), or "". */
+  videoFormats: string;
 };
 
 export type NativeGazeError = {
@@ -44,6 +101,22 @@ export type NativeGazeError = {
 export type NativeGazeStartOptions = {
   /** Upper bound on emitted samples per second. Default 30. */
   maxFrameRate?: number;
+  /**
+   * 'efficient' (default) or 'responsive'. See `GazeStartOptions` in Gaze.ts.
+   */
+  mode?: string;
+  /**
+   * Android only: 'gpu' (default) runs MediaPipe on the GPU when the device
+   * supports it, falling back to the CPU; 'cpu' forces the CPU.
+   * `Gaze.getStats().backend` reports which one is running.
+   */
+  androidDelegate?: string;
+  /**
+   * Attach raw tracker signals to every sample (`NativeGazeSample.raw`).
+   * For collecting data to develop gaze models; costs an extra array per
+   * sample. iOS only for now. Default false.
+   */
+  includeRaw?: boolean;
 };
 
 export interface Spec extends TurboModule {
@@ -55,6 +128,13 @@ export interface Spec extends TurboModule {
   requestCameraPermission(): Promise<string>;
   start(options: NativeGazeStartOptions): Promise<void>;
   stop(): Promise<void>;
+  getStats(): NativeGazeStats;
+  /**
+   * The native monotonic clock in ms: the clock of `timestamp`. With
+   * `timestamp + latencyMs` it gives the time a sample spent reaching JS.
+   */
+  now(): number;
+  getDeviceInfo(): NativeGazeDeviceInfo;
 
   readonly onGazeSample: CodegenTypes.EventEmitter<NativeGazeSample>;
   readonly onGazeError: CodegenTypes.EventEmitter<NativeGazeError>;
