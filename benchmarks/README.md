@@ -179,3 +179,147 @@ What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
 and the per-eye transforms alongside `lookAtPoint`, and fix the projection
 gain and offset with real screen and camera geometry.
+
+## Gaze-model data (M2)
+
+The example app's **Collect gaze data** run shows 35 dots (5x7 grid, shuffled)
+and shares a JSON file with every sample's raw ARKit signals
+(`includeRaw: true`, names in `RAW_FEATURE_NAMES`). Put the files in
+`benchmarks/data/` and compare models leave-one-session-out:
+
+    python3 benchmarks/analysis/fit_gaze.py benchmarks/data/*.json
+
+Collect several sessions in different postures and distances; one session
+cannot show whether a model generalizes.
+
+### First data: iPhone 17, one person, 4 sessions (2026-12-08)
+
+Sessions: sitting with the phone at chest height (face 36 cm away), sitting
+with the phone at the face (24 cm), standing (36 cm), lying down (28 cm).
+Leave-one-session-out error, mean over the 35 targets:
+
+| model | lying | sit, chest | sit, face | standing | mean |
+| --- | --- | --- | --- | --- | --- |
+| native (shipped) | 7.5 | 10.4 | 4.7 | 9.1 | **7.9 cm** |
+| eyes (per-eye rays) | 7.5 | 10.4 | 4.7 | 9.1 | 7.9 cm |
+| head+eye | 2.1 | 2.7 | 4.2 | 2.2 | **2.8 cm** |
+| ridge (all signals) | 7.9 | 2.6 | 11.6 | 2.5 | 6.2 cm |
+
+Findings:
+
+- ARKit's eye direction mostly follows the head: it reports the eye's
+  rotation in the head at about 1/2 to 1/3 of the true angle, and a pitch
+  offset that tracks head pitch (offset ≈ head pitch + 4°). Per-eye rays
+  carry the same error as `lookAtPoint`.
+- Modeling gaze as head angle + scaled eye-in-head angle + eye blendshapes
+  (13 parameters per eye) gets 2.1–2.7 cm on sessions it never saw, except
+  the phone-at-face session (4.2 cm). That session is the only one with the
+  head tilted down toward the phone (−4° vs +18–30°) and the only one with
+  `eyeLookUp` active: it is outside what the other three cover. Fitting
+  inside each session gives 1.1–1.6 cm, so the signal is there; more varied
+  sessions should close the gap.
+- Free-form ridge regression overfits badly (11.6 cm on the out-of-range
+  session). Keep the model geometric.
+- A per-session constant offset (what one implicit calibration point could
+  fix) is small for most sessions (≤ 2 cm) and does not rescue the
+  out-of-range one: coverage, not calibration, is the next lever.
+
+Raw session files are not committed (they are face-tracking data of a real
+person); `benchmarks/data/` is git-ignored.
+
+### Eight sessions; model shipped in the iOS tracker (2026-12-08)
+
+Four more sessions (same person, same postures, one at arm's length and one
+with the phone moving a lot). Leave-one-session-out, cm:
+
+| session | native (old) | head+eye | head+eye fitted in-session |
+| --- | --- | --- | --- |
+| lying 1 / 2 | 7.5 / 6.2 | 1.9 / 2.0 | 1.2 / 0.9 |
+| sit, chest 1 / 2 | 10.4 / 10.3 | 2.5 / 2.3 | 1.5 / 1.7 |
+| sit, face 1 / 2 (24 / 47 cm) | 4.7 / 6.3 | 2.3 / 3.0 | 1.1 / 1.7 |
+| standing 1 / 2 | 9.1 / 10.4 | 2.2 / 4.4 | 1.6 / 2.6 |
+| **mean / median** | **8.1 / 8.3** | **2.6 / 2.3** | 1.5 / 1.5 |
+
+- More sessions fixed the phone-at-face case (4.2 -> 2.3 cm): coverage was
+  the problem, as suspected.
+- Standing 2 is the hard one: the phone tilted 18-48° relative to the head
+  and its distance varied ±9 cm during the run; the worst targets are where
+  the tilt went past anything in the other sessions.
+- Extra nonlinear terms (head pitch², head x eye, eye², distance) did not
+  help (2.54-2.67 cm mean); the 11-term linear model stays.
+- The in-session fit, ~1.5 cm, is roughly the floor of what these ARKit
+  signals carry; per-user (implicit) calibration can at best get there.
+
+The model, fitted on all 8 sessions (`fit_gaze.py --export`), is now the iOS
+tracker's `estimateX/Y`. Its C++ port matches the Python model to < 0.001 mm
+on all recorded samples. Next: confirm on the device with the accuracy test
+(new data, not used for fitting), then more people.
+
+### On-device check of the shipped model (17d84ef)
+
+Accuracy test (13 targets, fresh data not used for fitting), face at 33 cm:
+
+| | baseline (25a2b64) | head+eye (17d84ef) |
+| --- | --- | --- |
+| mean error | 8.9 cm (16.3°) | **2.1 cm (3.6°)** |
+| median / p95 | | 2.3 / 3.2 cm |
+| precision (RMS) | 0.06 cm | 0.15 cm (0.06 filtered) |
+| bottom row | lost | tracked (2.1-3.1 cm) |
+
+Remaining error is still mostly bias. The pattern: the top row is accurate
+(0.3-0.6 cm at the top center and left), but lower on the screen the x
+estimates pull toward the center (targets at x = 0.1 read as x ≈ 0.5 in the
+middle and bottom rows), and the bottom row reads ~13% of the screen high.
+
+## Implicit calibration (M3)
+
+Simulated on the 8 sessions: the leave-one-session-out model, corrected with
+taps on k random targets of the held-out session (estimate = mean of the
+first 300 ms of each fixation), scored on the other targets.
+
+- Correcting the screen point (per-axis scale + offset, ridge prior toward
+  no change) does as well as re-fitting the eye model, and it is much
+  simpler and works on Android too. Tuned priors: scale 0.1 (raw Σp² units;
+  0.4 "edge taps" in the API), offset 2 taps.
+- Even with 30 of 35 targets known, held-out error is ~2.0 cm (median
+  1.7). The earlier "1.5 cm in-session floor" was scored on the targets it
+  was fitted to; this is the real ceiling for per-session calibration here.
+- With 20% bad taps (user looking elsewhere) across changing postures,
+  rejecting taps > 250 pt off and decay 0.9 per tap gave 2.1-2.4 cm vs
+  2.6-2.7 cm without them.
+
+The shipped `ImplicitCalibration` (defaults above) on the same sessions:
+0 / 1 / 3 / 5 / 12 / 25 taps -> 2.58 / 2.54 / 2.44 / 2.38 / 2.24 / 2.19 cm.
+This person trained the built-in model, so this is the least it can help;
+the benefit for other people is not measured yet.
+
+### On-device: implicit calibration, first run (18cb308)
+
+Tap training (12 taps, all accepted), then the 13-target accuracy test, face
+at 29 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.55 cm | 1.46 | 2.77 |
+| implicit | 1.57 cm | 1.36 | 2.53 |
+
+Neutral. The uncalibrated model alone was under 2 cm in this run. The
+correction moved estimates right by ~7% of the width: better on the right
+column, worse on the left. Suspected cause: the harness learned from the
+touch point, and a right thumb lands right of the dot. The harness now
+learns from the dot center and reports the mean touch offset.
+
+### On-device: implicit calibration, second run (4bd3274)
+
+Learning from dot centers; face at 32 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.53 cm | 1.53 | 3.19 |
+| implicit (12 taps) | **0.98 cm** | 0.82 | 2.05 |
+
+The finger landed only 3.7 pt right and 0.4 pt below the dot centers on
+average (< 1 mm), so the thumb-offset explanation for the first run is
+wrong; touch points are fine to learn from and `observeTouch` stays as is.
+Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
+quoting a typical gain.

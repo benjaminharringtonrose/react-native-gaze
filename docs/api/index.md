@@ -8,6 +8,7 @@ import {
   useGazeAnimated,
   GazeCalibrationView,
   GazeCalibration,
+  ImplicitCalibration,
   Gaze,
   GazeFilter,
   GazePointer,
@@ -22,6 +23,7 @@ import {
 | [`useGazeSharedValue`, `ReanimatedGazePointer`](/api/reanimated) | Hook, component | The same with Reanimated shared values, on the UI thread. From `react-native-gaze/reanimated`; needs `react-native-reanimated` (optional). |
 | [`GazeCalibrationView`](/api/gaze-calibration-view) | Component | Calibrate the current user. |
 | [`GazeCalibration`](/api/gaze-calibration) | Class | Fit, apply, save and restore calibration models. |
+| [`ImplicitCalibration`](/api/implicit-calibration) | Class | Opt-in: refine the estimate from taps, with no calibration screen. |
 | [`Gaze`](/api/gaze) | Object | Control permissions, the tracker's lifecycle and raw sample listeners. |
 | [`GazeFilter`](/api/gaze-filter) | Class | Smooth any 2D signal with the One Euro filter. |
 | [`GazePointer`](/api/gaze-pointer) | Component | Draw a debug dot at the gaze point. |

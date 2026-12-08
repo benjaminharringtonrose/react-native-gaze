@@ -29,6 +29,70 @@ export const BENCHMARK_TARGETS: ReadonlyArray<NormalizedPoint> = [
 ];
 
 /** One recorded gaze estimate while the user looked at a known target. */
+/**
+ * Names of `GazeSample.raw` entries (iOS, `includeRaw: true`), in order.
+ * Positions and directions are in portrait view space: meters, x right,
+ * y up, z toward the user, the front camera at the origin, the screen in the
+ * z = 0 plane. Eye directions are each eye's +z axis (ARKit: out of the eye).
+ */
+export const RAW_FEATURE_NAMES = [
+  ...xyz('leftEyePos'),
+  ...xyz('rightEyePos'),
+  ...xyz('leftEyeDir'),
+  ...xyz('rightEyeDir'),
+  ...xyz('lookAtView'),
+  ...xyz('lookAtFace'),
+  ...xyz('faceAxisX'),
+  ...xyz('faceAxisY'),
+  ...xyz('faceAxisZ'),
+  'eyeLookUpLeft',
+  'eyeLookUpRight',
+  'eyeLookDownLeft',
+  'eyeLookDownRight',
+  'eyeLookInLeft',
+  'eyeLookInRight',
+  'eyeLookOutLeft',
+  'eyeLookOutRight',
+  'eyeSquintLeft',
+  'eyeSquintRight',
+  'eyeWideLeft',
+  'eyeWideRight',
+  'browInnerUp',
+  'eyeBlinkLeft',
+  'eyeBlinkRight',
+] as const;
+
+function xyz<P extends string>(p: P): [`${P}.x`, `${P}.y`, `${P}.z`] {
+  return [`${p}.x`, `${p}.y`, `${p}.z`];
+}
+
+/**
+ * A grid of targets for collecting model-fitting data: `cols` x `rows`
+ * points inset `margin` from the edges, in a shuffled order so a slow drift
+ * (posture, fatigue) does not line up with screen position.
+ */
+export function dataCollectionTargets(
+  cols = 5,
+  rows = 7,
+  margin = 0.06,
+  random: () => number = Math.random
+): NormalizedPoint[] {
+  const points: NormalizedPoint[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      points.push({
+        x: margin + ((1 - 2 * margin) * c) / (cols - 1),
+        y: margin + ((1 - 2 * margin) * r) / (rows - 1),
+      });
+    }
+  }
+  for (let i = points.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [points[i], points[j]] = [points[j]!, points[i]!];
+  }
+  return points;
+}
+
 export type AccuracySample = {
   targetIndex: number;
   target: NormalizedPoint;

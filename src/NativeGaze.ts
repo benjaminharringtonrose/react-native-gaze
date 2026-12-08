@@ -16,7 +16,8 @@ export type NativeGazeSample = {
   /**
    * Native best guess of the gaze point, normalized to the screen
    * (0,0 = top-left, 1,1 = bottom-right, portrait). Usable without calibration
-   * on iOS (geometric projection of the ARKit gaze ray); rough on Android.
+   * on iOS (a head + eye model fitted to recorded sessions; see
+   * benchmarks/README.md); rough on Android.
    */
   estimateX: number;
   estimateY: number;
@@ -40,6 +41,11 @@ export type NativeGazeSample = {
    * Android: from the frame reaching the analyzer.
    */
   latencyMs: number;
+  /**
+   * Research data, present only when started with `includeRaw: true` (iOS).
+   * Raw tracker signals in a fixed order; see `RAW_FEATURE_NAMES`.
+   */
+  raw?: ReadonlyArray<number>;
 };
 
 /** Cumulative counters since the module loaded. Diff two reads for rates. */
@@ -105,6 +111,12 @@ export type NativeGazeStartOptions = {
    * `Gaze.getStats().backend` reports which one is running.
    */
   androidDelegate?: string;
+  /**
+   * Attach raw tracker signals to every sample (`NativeGazeSample.raw`).
+   * For collecting data to develop gaze models; costs an extra array per
+   * sample. iOS only for now. Default false.
+   */
+  includeRaw?: boolean;
 };
 
 export interface Spec extends TurboModule {

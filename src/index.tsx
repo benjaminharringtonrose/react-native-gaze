@@ -36,6 +36,8 @@ export {
 export { GazePointer, type GazePointerProps } from './GazePointer';
 export {
   BENCHMARK_TARGETS,
+  RAW_FEATURE_NAMES,
+  dataCollectionTargets,
   computeAccuracy,
   computePerformance,
   cpuPercent,
@@ -50,3 +52,10 @@ export {
   type ScreenGeometry,
   type TargetAccuracy,
 } from './benchmark';
+export {
+  ImplicitCalibration,
+  observeTouch,
+  type ImplicitCalibrationOptions,
+  type ImplicitObservationResult,
+  type SerializedImplicitCalibration,
+} from './implicitCalibration';

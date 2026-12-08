@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-08T13:31:04.754Z",
+  "commit": "17d84ef",
+  "platform": "ios",
+  "osVersion": "27.2",
+  "device": {
+    "model": "iPhone18,3",
+    "screenWidth": 402,
+    "screenHeight": 874,
+    "pointsPerInch": 153,
+    "pointsPerInchSource": "estimate"
+  },
+  "kind": "accuracy",
+  "settings": {
+    "settleMs": 700,
+    "recordMs": 1200,
+    "maxFrameRate": 30
+  },
+  "note": "Abridged from the shared report: overall rows plus per-target mean points (uncalibrated).",
+  "results": {
+    "uncalibrated": {
+      "overall": {
+        "samples": 464,
+        "faceRate": 0.9936,
+        "meanCm": 2.063,
+        "medianCm": 2.329,
+        "p95Cm": 3.186,
+        "meanDeg": 3.624,
+        "biasCm": 2.026,
+        "precisionRmsCm": 0.149
+      },
+      "distanceCm": 32.58,
+      "targets": [
+        {
+          "targetIndex": 0,
+          "target": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "meanPoint": {
+            "x": 0.4939,
+            "y": 0.3145
+          },
+          "meanCm": 2.73
+        },
+        {
+          "targetIndex": 1,
+          "target": {
+            "x": 0.1,
+            "y": 0.1
+          },
+          "meanPoint": {
+            "x": 0.1778,
+            "y": 0.0997
+          },
+          "meanCm": 0.58
+        },
+        {
+          "targetIndex": 2,
+          "target": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "meanPoint": {
+            "x": 0.4877,
+            "y": 0.0959
+          },
+          "meanCm": 0.32
+        },
+        {
+          "targetIndex": 3,
+          "target": {
+            "x": 0.9,
+            "y": 0.1
+          },
+          "meanPoint": {
+            "x": 0.6301,
+            "y": -0.0081
+          },
+          "meanCm": 2.53
+        },
+        {
+          "targetIndex": 4,
+          "target": {
+            "x": 0.9,
+            "y": 0.5
+          },
+          "meanPoint": {
+            "x": 0.6845,
+            "y": 0.4967
+          },
+          "meanCm": 1.49
+        },
+        {
+          "targetIndex": 5,
+          "target": {
+            "x": 0.9,
+            "y": 0.9
+          },
+          "meanPoint": {
+            "x": 0.6784,
+            "y": 0.7307
+          },
+          "meanCm": 2.87
+        },
+        {
+          "targetIndex": 6,
+          "target": {
+            "x": 0.5,
+            "y": 0.9
+          },
+          "meanPoint": {
+            "x": 0.5943,
+            "y": 0.7644
+          },
+          "meanCm": 2.07
+        },
+        {
+          "targetIndex": 7,
+          "target": {
+            "x": 0.1,
+            "y": 0.9
+          },
+          "meanPoint": {
+            "x": 0.491,
+            "y": 0.7894
+          },
+          "meanCm": 3.07
+        },
+        {
+          "targetIndex": 8,
+          "target": {
+            "x": 0.1,
+            "y": 0.5
+          },
+          "meanPoint": {
+            "x": 0.5073,
+            "y": 0.5693
+          },
+          "meanCm": 2.92
+        },
+        {
+          "targetIndex": 9,
+          "target": {
+            "x": 0.3,
+            "y": 0.3
+          },
+          "meanPoint": {
+            "x": 0.527,
+            "y": 0.4704
+          },
+          "meanCm": 2.9
+        },
+        {
+          "targetIndex": 10,
+          "target": {
+            "x": 0.7,
+            "y": 0.3
+          },
+          "meanPoint": {
+            "x": 0.6711,
+            "y": 0.4715
+          },
+          "meanCm": 2.5
+        },
+        {
+          "targetIndex": 11,
+          "target": {
+            "x": 0.7,
+            "y": 0.7
+          },
+          "meanPoint": {
+            "x": 0.7016,
+            "y": 0.6385
+          },
+          "meanCm": 0.9
+        },
+        {
+          "targetIndex": 12,
+          "target": {
+            "x": 0.3,
+            "y": 0.7
+          },
+          "meanPoint": {
+            "x": 0.5513,
+            "y": 0.6234
+          },
+          "meanCm": 2.02
+        }
+      ]
+    },
+    "uncalibrated+filter": {
+      "overall": {
+        "samples": 464,
+        "faceRate": 0.9936,
+        "meanCm": 2.051,
+        "medianCm": 2.359,
+        "p95Cm": 3.183,
+        "meanDeg": 3.603,
+        "biasCm": 2.022,
+        "precisionRmsCm": 0.064
+      }
+    }
+  }
+}

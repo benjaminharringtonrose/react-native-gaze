@@ -71,6 +71,7 @@ type GazeStartOptions = {
   maxFrameRate?: number;
   mode?: GazeMode; // default 'efficient'
   androidDelegate?: 'gpu' | 'cpu'; // default 'gpu', falls back to the CPU
+  includeRaw?: boolean; // iOS: attach raw ARKit signals as `sample.raw` (research)
 };
 type SmoothingOptions = { minCutoff?: number; beta?: number; derivativeCutoff?: number };
 type CalibrationFitOptions = { degree?: 'linear' | 'quadratic'; regularization?: number };

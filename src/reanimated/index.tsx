@@ -39,7 +39,7 @@ export function useGazeSharedValue(
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const onGaze = options.onGaze;
-  const { faceDetected, status, error } = useGaze({
+  const { faceDetected, status, error, observeTouch } = useGaze({
     ...options,
     trackState: false,
     onGaze: (point: GazePoint) => {
@@ -48,7 +48,7 @@ export function useGazeSharedValue(
       onGaze?.(point);
     },
   });
-  return { x, y, faceDetected, status, error };
+  return { x, y, faceDetected, status, error, observeTouch };
 }
 
 export type ReanimatedGazePointerProps = {
