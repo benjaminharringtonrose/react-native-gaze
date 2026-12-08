@@ -82,6 +82,7 @@ export default defineConfig({
             { text: 'Overview', link: '/api/' },
             { text: 'useGaze', link: '/api/use-gaze' },
             { text: 'useGazeAnimated', link: '/api/use-gaze-animated' },
+            { text: 'Reanimated', link: '/api/reanimated' },
             { text: 'GazeCalibrationView', link: '/api/gaze-calibration-view' },
             { text: 'GazeCalibration', link: '/api/gaze-calibration' },
             { text: 'Gaze', link: '/api/gaze' },

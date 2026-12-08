@@ -40,6 +40,10 @@ import {
   useGaze,
   useGazeAnimated,
 } from 'react-native-gaze';
+import {
+  ReanimatedGazePointer,
+  useGazeSharedValue,
+} from 'react-native-gaze/reanimated';
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
 
@@ -52,7 +56,7 @@ const LAG_PROBE_MS = 50;
 const WARMUP_MS = 3000;
 const PERF_MS = 20000;
 
-type Scene = 'none' | 'state' | 'animated';
+type Scene = 'none' | 'state' | 'animated' | 'reanimated';
 
 type Estimator =
   'uncalibrated' | 'uncalibrated+filter' | 'calibrated' | 'calibrated+filter';
@@ -406,6 +410,12 @@ export function Benchmark({
               runPerformance({ maxFrameRate: 30, scene: 'animated' })
             }
           />
+          <Button
+            label="Rendering test: Reanimated"
+            onPress={() =>
+              runPerformance({ maxFrameRate: 30, scene: 'reanimated' })
+            }
+          />
         </Page>
       );
 
@@ -447,6 +457,7 @@ export function Benchmark({
         <View style={[styles.page, styles.centered]}>
           {phase.scene === 'state' ? <StateScene /> : null}
           {phase.scene === 'animated' ? <AnimatedScene /> : null}
+          {phase.scene === 'reanimated' ? <ReanimatedScene /> : null}
           <Text style={styles.title}>{phase.step}</Text>
           <Text style={styles.big}>{phase.secondsLeft}</Text>
           <Button
@@ -566,6 +577,17 @@ function AnimatedScene() {
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Rows />
       <GazePointer position={position} visible={faceDetected} />
+    </View>
+  );
+}
+
+/** Moves the pointer on the UI thread through Reanimated shared values. */
+function ReanimatedScene() {
+  const { x, y, faceDetected } = useGazeSharedValue();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rows />
+      <ReanimatedGazePointer x={x} y={y} visible={faceDetected} />
     </View>
   );
 }

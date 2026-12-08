@@ -29,6 +29,10 @@ pnpm add react-native-gaze
 
 To try unreleased changes, install from GitHub instead: `npm install github:benjaminharringtonrose/react-native-gaze`. The package builds its JavaScript output (`lib/`) through its `prepare` script when installed from git.
 
+### Optional: Reanimated
+
+To move gaze-driven UI on the UI thread, also install [`react-native-reanimated`](https://docs.swmansion.com/react-native-reanimated/) (3 or later) and use [`react-native-gaze/reanimated`](/api/reanimated). It's an optional peer dependency: skip it and everything else works, including [`useGazeAnimated`](/api/use-gaze-animated) with the built-in `Animated`.
+
 ## iOS
 
 ### Camera usage description
