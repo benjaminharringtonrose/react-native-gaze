@@ -46,39 +46,40 @@ inline simd_float3 xyz(simd_float4 v) {
 // head angles, ARKit's eye-in-head angles and the eye blendshapes linearly to
 // the gaze angle of each eye, then casts each eye's ray onto the screen.
 // Fitted by benchmarks/analysis/fit_gaze.py --export on 8 sessions, then
-// corrected for eyelid shape by benchmarks/analysis/fit_lids.py on an
-// eye-openness session: in the 8 sessions the eyes were wider when looking
-// up, so the fit read eyelid shape as gaze. The squint, wide and blink terms
-// are refitted so that changing only the eyelids does not move the estimate.
+// refitted by `benchmarks/analysis/fit_lids.py --refit 0.003` on an
+// eye-openness session (each dot held relaxed, wide, narrow), pulled toward
+// that fit. In the 8 sessions the eyes were wider when looking up, so the
+// first fit read eyelid shape as gaze; the refit places all three eyelid
+// states on the dot.
 // Rows: 1, headYaw, headPitch, eyeYaw, eyePitch, lookUp, lookDown, lookIn,
 // lookOut, squint, wide, blink. Columns: yaw, pitch (radians).
 constexpr double kLeftEyeModel[12][2] = {
-    {-0.081969, -0.212733},  // 1
-    { 1.151876, -0.101866},  // headYaw
-    { 0.021971,  1.014686},  // headPitch
-    { 1.642835, -0.267185},  // eyeYaw
-    { 0.129222,  0.411767},  // eyePitch
+    {-0.021550, -0.070756},  // 1
+    { 1.428910, -0.001124},  // headYaw
+    {-0.002705,  0.880033},  // headPitch
+    { 1.475388, -0.418764},  // eyeYaw
+    { 0.141411,  0.580692},  // eyePitch
     { 0.088251,  0.145844},  // lookUp
-    { 0.090207, -0.887574},  // lookDown
-    { 0.261719,  0.169938},  // lookIn
-    { 0.227626,  0.390424},  // lookOut
-    { 0.072902, -0.021756},  // squint
-    {-0.077655,  0.165633},  // wide
-    {-0.022982,  0.373838},  // blink
+    { 0.046888, -1.173843},  // lookDown
+    { 0.259875,  0.174215},  // lookIn
+    { 0.064132,  0.187245},  // lookOut
+    { 0.076208,  0.163104},  // squint
+    {-0.064194,  0.191176},  // wide
+    {-0.034249,  0.294770},  // blink
 };
 constexpr double kRightEyeModel[12][2] = {
-    {-0.022757, -0.228452},  // 1
-    { 1.203232, -0.064032},  // headYaw
-    { 0.069748,  0.990869},  // headPitch
-    { 1.639166,  0.074186},  // eyeYaw
-    { 0.236096,  0.679370},  // eyePitch
+    { 0.049682, -0.047499},  // 1
+    { 1.435450,  0.022443},  // headYaw
+    { 0.053995,  0.857169},  // headPitch
+    { 1.515046, -0.081148},  // eyeYaw
+    { 0.210009,  0.845022},  // eyePitch
     {-0.081169,  0.016191},  // lookUp
-    { 0.132369, -0.727896},  // lookDown
-    { 0.046621,  0.193649},  // lookIn
+    { 0.128032, -1.011528},  // lookDown
+    {-0.060353, -0.025110},  // lookIn
     { 0.161606,  0.046609},  // lookOut
-    { 0.162935, -0.025509},  // squint
-    {-0.067536,  0.164781},  // wide
-    {-0.035637,  0.375760},  // blink
+    { 0.229118,  0.135340},  // squint
+    {-0.054267,  0.187048},  // wide
+    {-0.060972,  0.296344},  // blink
 };
 
 struct Angles {

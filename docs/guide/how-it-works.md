@@ -80,7 +80,7 @@ hit = eye − eye.z · d          (meters, relative to the camera)
 point = mean of the two eyes' hits
 ```
 
-The 12 × 2 coefficients per eye (`W`) were fitted to recorded sessions in which the user looked at known targets, by `benchmarks/analysis/fit_gaze.py`. The eyelid terms (squint, wide, blink) were then refitted by `benchmarks/analysis/fit_lids.py` on sessions where only the eyelids changed: otherwise the model reads wide eyes as looking up and narrowed eyes as looking down, because the eyelids naturally follow vertical gaze. The model was fitted to one person so far.
+The 12 × 2 coefficients per eye (`W`) were fitted to recorded sessions in which the user looked at known targets, by `benchmarks/analysis/fit_gaze.py`. The model was then refitted by `benchmarks/analysis/fit_lids.py --refit` on sessions where each target is held with relaxed, wide and narrowed eyes, pulled toward the first fit: otherwise the model reads wide eyes as looking up and narrowed eyes as looking down, because the eyelids naturally follow vertical gaze. The model was fitted to one person so far.
 
 The hit point is converted from meters to points using the screen density: about 163 points per inch on 2× screens and about 153 on 3× screens. The TrueDepth camera's position at the top center of the display is accounted for. The result is normalized to the screen.
 

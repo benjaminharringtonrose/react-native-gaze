@@ -347,3 +347,23 @@ likely because natural lid movement with vertical gaze was a useful cue. The
 original 8 sessions are no longer available, so ordinary-use accuracy was not
 re-scored offline; re-run the on-device accuracy test.
 
+### Refit (shipped)
+
+The lid-only correction kept the first fit's vertical bias and removed the
+natural lid drop that comes with looking down, so the estimate fell short at
+the bottom of the screen (relaxed eyes, bottom row: 3.0 cm too high before,
+4.5 cm after). `fit_lids.py --refit 0.003` instead refits all 12 terms per
+eye against the dot positions, pulled toward the first fit (same session,
+in-sample):
+
+| eyes | shipped before | lid-only | refit (shipped) |
+|---|---|---|---|
+| relaxed | 2.07 cm | 2.57 cm | 1.34 cm |
+| wide | 9.14 cm | 2.55 cm | 1.80 cm |
+| narrow | 4.43 cm | 3.13 cm | 2.25 cm |
+
+Eyelid shift 1.24 / 1.35 cm. Relaxed vertical bias by row, top to bottom:
+-0.98, -0.69, -0.16, +0.52, +1.41 cm (was +0.86 ... +2.98). Ridge 0.001
+fits this session closer (relaxed 1.18 cm; 1.60 cm on dot positions held
+out within the session) but leans harder on one sitting posture.
+

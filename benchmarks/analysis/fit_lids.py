@@ -2,6 +2,7 @@
 """Eyelid correction for the head+eye gaze model.
 
 Usage: python3 benchmarks/analysis/fit_lids.py benchmarks/data/openness-*.json
+       python3 benchmarks/analysis/fit_lids.py --refit 0.003 benchmarks/data/openness-*.json
 
 The base model (BASE_LEFT/BASE_RIGHT, fitted by fit_gaze.py --export on 8
 ordinary sessions) learned eyelid shape as a vertical gaze cue: in those
@@ -13,6 +14,14 @@ relaxed eyelids: a relaxed estimate is unchanged.
 
 Prints per-session results (held out when there are several sessions) and
 the 12-term C++ tables for ios/RNGazeTracker.mm.
+
+--refit LAM instead refits all 12 terms per eye against the dot positions of
+the eye-openness sessions (every dot is held with three eyelid states, so the
+fit must place all three on the dot), pulled toward the base model with ridge
+strength LAM (larger: closer to the base model). The lid-only correction
+above keeps the base model's vertical bias and removes the natural lid drop
+that comes with looking down, so the estimate falls short at the bottom of
+the screen; the refit fixes both.
 """
 import sys
 from pathlib import Path
@@ -95,6 +104,76 @@ def fit(train, lam=1e-3):
     return D, C
 
 
+def design12(s, side):
+    return np.concatenate([fg.head_eye_design(s, side),
+                           lid_feats(s, side)[:, 2:3]], 1)
+
+
+def target_angles(s, side):
+    tgt = np.concatenate([s["target"], np.zeros((len(s["ti"]), 1))], 1)
+    return fg.angles(tgt - fg.v3(s["raw"], f"{side}EyePos"))
+
+
+def refit(train, lam):
+    """All 12 terms, ridge toward the base model (blink term toward 0)."""
+    M = {}
+    for side in ("left", "right"):
+        base = np.vstack([W[side], np.zeros((1, 2))])
+        X = np.concatenate([design12(s, side) for s in train])
+        Y = np.concatenate([target_angles(s, side) for s in train])
+        R = lam * len(X) * np.eye(12)
+        R[0, 0] = 0  # the constant is free
+        M[side] = np.linalg.solve(X.T @ X + R, X.T @ Y + R @ base)
+    return M
+
+
+def predict12(s, M):
+    hits = [fg.hit(fg.v3(s["raw"], f"{side}EyePos"),
+                   fg.from_angles(design12(s, side) @ M[side]))
+            for side in ("left", "right")]
+    return (hits[0] + hits[1]) / 2
+
+
+def print_tables(M, note):
+    print(f"\n// {note}")
+    for side in ("left", "right"):
+        print(f"constexpr double k{side.capitalize()}EyeModel[12][2] = {{")
+        for t, (a, b) in zip(TERMS, M[side]):
+            print(f"    {{{a: .6f}, {b: .6f}}},  // {t}")
+        print("};")
+
+
+def report(s, p0, p1):
+    print("  eyelid shift wide/narrow, cm: before %.2f / %.2f, after "
+          "%.2f / %.2f" % (*fg.lid_shift(s, p0), *fg.lid_shift(s, p1)))
+    for k, lab in enumerate(["relaxed", "wide", "narrow"]):
+        m = s["openness"] == k
+        e0 = np.linalg.norm(p0[m] - s["target"][m], axis=1).mean() * 100
+        e1 = np.linalg.norm(p1[m] - s["target"][m], axis=1).mean() * 100
+        print(f"  {lab:8s} error {e0:5.2f} -> {e1:5.2f} cm")
+    ty = np.round(s["target"][:, 1], 4)
+    rows = []
+    for y in np.unique(ty)[::-1]:
+        m = (ty == y) & (s["openness"] == 0)
+        rows.append("%+.2f/%+.2f" % ((p0[m, 1] - s["target"][m, 1]).mean() * 100,
+                                     (p1[m, 1] - s["target"][m, 1]).mean() * 100))
+    print("  relaxed vertical bias by row, top to bottom (cm, + too high), "
+          "before/after: " + "  ".join(rows))
+
+
+def main_refit(lam, paths):
+    sessions = [s for s in (fg.load(p) for p in paths) if s["varied"]]
+    if not sessions:
+        raise SystemExit("no eye-openness sessions")
+    for s in sessions:
+        train = [t for t in sessions if t is not s]
+        print(f"{s['name']} ({'held out' if train else 'in-sample (only one session)'})")
+        report(s, predict(s), predict12(s, refit(train or [s], lam)))
+    print_tables(refit(sessions, lam),
+                 f"Base model refitted (ridge {lam:g} toward it) on "
+                 f"{len(sessions)} eye-openness session(s).")
+
+
 def main(paths):
     sessions = [fg.load(p) for p in paths]
     sessions = [s for s in sessions if s["varied"]]
@@ -127,4 +206,7 @@ def main(paths):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if sys.argv[1:2] == ["--refit"]:
+        main_refit(float(sys.argv[2]), sys.argv[3:])
+    else:
+        main(sys.argv[1:])

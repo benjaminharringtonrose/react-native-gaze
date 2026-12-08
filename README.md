@@ -170,7 +170,7 @@ Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`
 
 ## How it works
 
-**iOS.** ARKit's own eye directions under-report how far the eyes turn in the head (by about 2–3×), so the tracker uses a small **head + eye model**. For each eye it computes the gaze angles as a linear function of the head's angles, ARKit's eye-in-head angles and the eye blend shapes (look up/down/in/out, squint, wide, blink). Then it casts each eye's ray onto the screen plane (portrait view space, screen at z = 0) and averages the two hits. The coefficients were fitted to recorded sessions with `benchmarks/analysis/fit_gaze.py`, with the eyelid terms refitted so that widening or narrowing the eyes doesn't move the point (`fit_lids.py`).
+**iOS.** ARKit's own eye directions under-report how far the eyes turn in the head (by about 2–3×), so the tracker uses a small **head + eye model**. For each eye it computes the gaze angles as a linear function of the head's angles, ARKit's eye-in-head angles and the eye blend shapes (look up/down/in/out, squint, wide, blink). Then it casts each eye's ray onto the screen plane (portrait view space, screen at z = 0) and averages the two hits. The coefficients were fitted to recorded sessions with `benchmarks/analysis/fit_gaze.py`, then refitted on sessions with varied eye openness so that widening or narrowing the eyes doesn't move the point (`fit_lids.py --refit`).
 
 **Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker (on the GPU when available), which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
 - the iris position within each eye, along and across the eye

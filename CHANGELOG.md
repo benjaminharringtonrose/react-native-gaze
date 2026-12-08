@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- iOS: widening or narrowing the eyes no longer moves the gaze point much.
-  The model had learned eyelid shape as a vertical gaze cue (wide eyes read
-  as looking up). On an eye-openness session the shift fell from 7.7 cm
-  (wide) and 4.8 cm (narrow) to 0.5 cm and 1.1 cm; relaxed-eye error went
-  from 2.1 to 2.6 cm. Fitted on one session (in-sample).
+- iOS: widening or narrowing the eyes no longer moves the gaze point much,
+  and the point reaches further down the screen. The model had learned
+  eyelid shape as a vertical gaze cue (wide eyes read as looking up). It is
+  refitted on an eye-openness session: the eyelid shift fell from 7.7 cm
+  (wide) and 4.8 cm (narrow) to 1.2 and 1.4 cm; relaxed-eye error from 2.1
+  to 1.3 cm; the bottom-row shortfall from 3.0 to 1.4 cm. Fitted on one
+  session (in-sample).
 - Example app: implicit calibration switch, a gaze-pressed buttons screen,
   an eye-openness data collection run; the iOS example builds with Swift
   Package Manager only.
