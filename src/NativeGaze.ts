@@ -40,6 +40,11 @@ export type NativeGazeSample = {
    * Android: from the frame reaching the analyzer.
    */
   latencyMs: number;
+  /**
+   * Research data, present only when started with `includeRaw: true` (iOS).
+   * Raw tracker signals in a fixed order; see `RAW_FEATURE_NAMES`.
+   */
+  raw?: ReadonlyArray<number>;
 };
 
 /** Cumulative counters since the module loaded. Diff two reads for rates. */
@@ -105,6 +110,12 @@ export type NativeGazeStartOptions = {
    * `Gaze.getStats().backend` reports which one is running.
    */
   androidDelegate?: string;
+  /**
+   * Attach raw tracker signals to every sample (`NativeGazeSample.raw`).
+   * For collecting data to develop gaze models; costs an extra array per
+   * sample. iOS only for now. Default false.
+   */
+  includeRaw?: boolean;
 };
 
 export interface Spec extends TurboModule {

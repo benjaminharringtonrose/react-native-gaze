@@ -26,6 +26,8 @@ import {
 } from 'react-native';
 import {
   BENCHMARK_TARGETS,
+  RAW_FEATURE_NAMES,
+  dataCollectionTargets,
   Gaze,
   GazeFilter,
   GazePointer,
@@ -50,11 +52,23 @@ const libraryVersion: string = require('../../package.json').version;
 const SETTLE_MS = 700;
 const RECORD_MS = 1200;
 const ACCURACY_FPS = 30;
+// Data collection: shorter dwell, more targets. Samples during the settle
+// time are kept too (flagged), so the offline analysis can pick its window.
+const COLLECT_SETTLE_MS = 600;
+const COLLECT_RECORD_MS = 1000;
 
 const IDLE_MS = 5000;
 const LAG_PROBE_MS = 50;
 const WARMUP_MS = 3000;
 const PERF_MS = 20000;
+
+const COLLECT_LABELS = [
+  'Sitting, phone at chest',
+  'Sitting, phone at face',
+  'Standing',
+  'Lying down',
+  'Phone on table (propped)',
+];
 
 type Scene = 'none' | 'state' | 'animated' | 'reanimated';
 
@@ -64,7 +78,14 @@ type Estimator =
 type Phase =
   | { kind: 'menu' }
   | { kind: 'accuracy-intro' }
-  | { kind: 'accuracy-run'; targetIndex: number }
+  | {
+      kind: 'target-run';
+      target: { x: number; y: number };
+      index: number;
+      total: number;
+    }
+  | { kind: 'collect-intro' }
+  | { kind: 'collect-done'; data: CollectRun }
   | { kind: 'accuracy-done'; report: AccuracyRun }
   | { kind: 'perf-run'; step: string; secondsLeft: number; scene: Scene }
   | { kind: 'perf-done'; report: PerformanceRun }
@@ -84,6 +105,22 @@ type AccuracyRun = Meta & {
   settings: { settleMs: number; recordMs: number; maxFrameRate: number };
   results: Partial<Record<Estimator, AccuracyReport>>;
   calibrationTrainingError: number | null;
+};
+
+/**
+ * Raw data for fitting gaze models offline. `samples` rows are
+ * [targetIndex, timestampMs, recording (0 settling / 1 fixating),
+ *  faceDetected, estimateX, estimateY, faceDistance, ...raw], where raw
+ * follows `rawFeatureNames` (empty without a face).
+ */
+type CollectRun = Meta & {
+  kind: 'collect';
+  settings: { settleMs: number; recordMs: number; maxFrameRate: number };
+  label: string;
+  targets: { x: number; y: number }[];
+  columns: string[];
+  rawFeatureNames: readonly string[];
+  samples: number[][];
 };
 
 type PerformanceRun = Meta & {
@@ -207,7 +244,12 @@ export function Benchmark({
         if (cancelled.current) return;
         current.targetIndex = i;
         current.recording = false;
-        setPhase({ kind: 'accuracy-run', targetIndex: i });
+        setPhase({
+          kind: 'target-run',
+          target: BENCHMARK_TARGETS[i]!,
+          index: i,
+          total: BENCHMARK_TARGETS.length,
+        });
         await sleep(SETTLE_MS);
         current.recording = true;
         await sleep(RECORD_MS);
@@ -238,6 +280,85 @@ export function Benchmark({
     };
     logResult(report);
     setPhase({ kind: 'accuracy-done', report });
+  }
+
+  async function runCollect(label: string) {
+    cancelled.current = false;
+    if (!Gaze.getDeviceInfo()) {
+      setPhase({ kind: 'error', message: 'Native module not linked.' });
+      return;
+    }
+    const targets = dataCollectionTargets();
+    const samples: number[][] = [];
+    const current = { targetIndex: -1, recording: false };
+    const round = (v: number) => Math.round(v * 1e5) / 1e5;
+
+    const sub = Gaze.addSampleListener((s) => {
+      if (current.targetIndex < 0) return;
+      samples.push([
+        current.targetIndex,
+        round(s.timestamp),
+        current.recording ? 1 : 0,
+        s.faceDetected ? 1 : 0,
+        round(s.estimateX),
+        round(s.estimateY),
+        round(s.faceDistance),
+        ...(s.faceDetected && s.raw ? s.raw.map(round) : []),
+      ]);
+    });
+    const handle = Gaze.acquire({
+      maxFrameRate: ACCURACY_FPS,
+      includeRaw: true,
+    });
+
+    try {
+      await handle.ready;
+      for (let i = 0; i < targets.length; i++) {
+        if (cancelled.current) return;
+        current.recording = false;
+        current.targetIndex = i;
+        setPhase({
+          kind: 'target-run',
+          target: targets[i]!,
+          index: i,
+          total: targets.length,
+        });
+        await sleep(COLLECT_SETTLE_MS);
+        current.recording = true;
+        await sleep(COLLECT_RECORD_MS);
+      }
+      current.targetIndex = -1;
+    } catch (e) {
+      setPhase({ kind: 'error', message: String((e as Error)?.message ?? e) });
+      return;
+    } finally {
+      sub.remove();
+      handle.release();
+    }
+
+    const data: CollectRun = {
+      ...meta(),
+      kind: 'collect',
+      settings: {
+        settleMs: COLLECT_SETTLE_MS,
+        recordMs: COLLECT_RECORD_MS,
+        maxFrameRate: ACCURACY_FPS,
+      },
+      label,
+      targets,
+      columns: [
+        'targetIndex',
+        'timestamp',
+        'recording',
+        'faceDetected',
+        'estimateX',
+        'estimateY',
+        'faceDistance',
+      ],
+      rawFeatureNames: RAW_FEATURE_NAMES,
+      samples,
+    };
+    setPhase({ kind: 'collect-done', data });
   }
 
   async function runPerformance({
@@ -370,6 +491,15 @@ export function Benchmark({
             onPress={() => setPhase({ kind: 'accuracy-intro' })}
           />
           <Text style={[styles.body, styles.gap]}>
+            Data collection (for gaze-model development): look at 35 dots (about
+            1 min) and share the raw tracker data. Pick the posture that matches
+            how you hold the phone.
+          </Text>
+          <Button
+            label="Collect gaze data"
+            onPress={() => setPhase({ kind: 'collect-intro' })}
+          />
+          <Text style={[styles.body, styles.gap]}>
             Performance: 5 s idle, then 20 s of tracking with the screen static.
             Keep your face in view.
           </Text>
@@ -430,10 +560,54 @@ export function Benchmark({
         </Page>
       );
 
-    case 'accuracy-run':
+    case 'collect-intro':
+      return (
+        <Page
+          title="Collect gaze data"
+          onClose={() => setPhase({ kind: 'menu' })}
+        >
+          <Text style={styles.body}>
+            A dot appears 35 times. Look straight at its center until it moves.
+            Move your eyes, not your head. Then share the file (AirDrop to your
+            Mac works well; it is about 1 MB).
+          </Text>
+          {COLLECT_LABELS.map((label) => (
+            <Button
+              key={label}
+              label={label}
+              onPress={() => runCollect(label)}
+            />
+          ))}
+        </Page>
+      );
+
+    case 'collect-done': {
+      const { data } = phase;
+      const withFace = data.samples.filter((r) => r[3] === 1).length;
+      return (
+        <Page title="Data collected" onClose={() => setPhase({ kind: 'menu' })}>
+          <Text style={styles.body}>
+            {data.label}: {data.samples.length} samples, {withFace} with a face.
+          </Text>
+          <Button
+            label="Share data"
+            onPress={() =>
+              Share.share({
+                title: `gaze-data-${data.createdAt}.json`,
+                message: JSON.stringify(data),
+              })
+            }
+          />
+        </Page>
+      );
+    }
+
+    case 'target-run':
       return (
         <TargetScreen
-          targetIndex={phase.targetIndex}
+          target={phase.target}
+          index={phase.index}
+          total={phase.total}
           onCancel={() => {
             cancelled.current = true;
             setPhase({ kind: 'menu' });
@@ -593,14 +767,17 @@ function ReanimatedScene() {
 }
 
 function TargetScreen({
-  targetIndex,
+  target,
+  index,
+  total,
   onCancel,
 }: {
-  targetIndex: number;
+  target: { x: number; y: number };
+  index: number;
+  total: number;
   onCancel: () => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const target = BENCHMARK_TARGETS[targetIndex]!;
   const size = 28;
   return (
     <View style={styles.targetScreen}>
@@ -619,7 +796,7 @@ function TargetScreen({
         <View style={styles.targetCenter} />
       </View>
       <Text style={styles.progress}>
-        {targetIndex + 1} / {BENCHMARK_TARGETS.length}
+        {index + 1} / {total}
       </Text>
       <Pressable style={styles.cancel} onPress={onCancel}>
         <Text style={styles.cancelText}>Cancel</Text>

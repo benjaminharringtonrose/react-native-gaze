@@ -180,3 +180,26 @@ describe('computePerformance', () => {
     expect(report.trackerCpuPercent).toBeNull();
   });
 });
+
+describe('dataCollectionTargets', () => {
+  it('covers the grid once, inset by the margin', () => {
+    const { dataCollectionTargets } = require('../benchmark');
+    const pts = dataCollectionTargets(5, 7, 0.06, () => 0.5);
+    expect(pts).toHaveLength(35);
+    const keys = new Set(
+      pts.map((p: any) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
+    );
+    expect(keys.size).toBe(35);
+    for (const p of pts) {
+      expect(p.x).toBeGreaterThanOrEqual(0.06 - 1e-9);
+      expect(p.x).toBeLessThanOrEqual(0.94 + 1e-9);
+      expect(p.y).toBeGreaterThanOrEqual(0.06 - 1e-9);
+      expect(p.y).toBeLessThanOrEqual(0.94 + 1e-9);
+    }
+  });
+
+  it('names 42 raw features', () => {
+    const { RAW_FEATURE_NAMES } = require('../benchmark');
+    expect(RAW_FEATURE_NAMES).toHaveLength(9 * 3 + 15);
+  });
+});

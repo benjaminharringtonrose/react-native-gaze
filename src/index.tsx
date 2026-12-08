@@ -36,6 +36,8 @@ export {
 export { GazePointer, type GazePointerProps } from './GazePointer';
 export {
   BENCHMARK_TARGETS,
+  RAW_FEATURE_NAMES,
+  dataCollectionTargets,
   computeAccuracy,
   computePerformance,
   cpuPercent,

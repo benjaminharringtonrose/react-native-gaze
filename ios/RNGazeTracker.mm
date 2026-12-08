@@ -373,8 +373,7 @@ double pointsPerInchForScreen(UIScreen *screen) {
 
   double distance = simd_length(eyeMid);
 
-  [delegate gazeTracker:self
-        didOutputSample:@{
+  NSMutableDictionary *sample = [@{
           @"timestamp" : @(timestampMs),
           @"faceDetected" : @YES,
           @"estimateX" : @(estimateX),
@@ -394,8 +393,52 @@ double pointsPerInchForScreen(UIScreen *screen) {
           @"leftEyeBlink" : @(leftBlink),
           @"rightEyeBlink" : @(rightBlink),
           @"faceDistance" : @(std::isfinite(distance) ? distance : -1.0),
-          @"latencyMs" : @([self finishFrame:frame entry:entry face:YES]),
-        }];
+  } mutableCopy];
+
+  if (self.includeRaw) {
+    // Order must match RAW_FEATURE_NAMES in src/benchmark.ts. View space:
+    // meters, x right, y up, z toward the user, camera at the origin.
+    simd_float3 leftDir =
+        simd_normalize(xyz(simd_mul(faceToView, face.leftEyeTransform.columns[2])));
+    simd_float3 rightDir =
+        simd_normalize(xyz(simd_mul(faceToView, face.rightEyeTransform.columns[2])));
+    simd_float3 faceY = simd_normalize(xyz(faceToView.columns[1]));
+    auto b = ^double(ARBlendShapeLocation key) {
+      return [blend[key] doubleValue];
+    };
+    NSMutableArray<NSNumber *> *raw = [NSMutableArray arrayWithCapacity:48];
+    auto push3 = ^(simd_float3 v) {
+      [raw addObject:@(v.x)];
+      [raw addObject:@(v.y)];
+      [raw addObject:@(v.z)];
+    };
+    push3(leftEye);
+    push3(rightEye);
+    push3(leftDir);
+    push3(rightDir);
+    push3(target);
+    push3(lookAt);
+    push3(faceX);
+    push3(faceY);
+    push3(faceZ);
+    for (ARBlendShapeLocation key in @[
+           ARBlendShapeLocationEyeLookUpLeft, ARBlendShapeLocationEyeLookUpRight,
+           ARBlendShapeLocationEyeLookDownLeft, ARBlendShapeLocationEyeLookDownRight,
+           ARBlendShapeLocationEyeLookInLeft, ARBlendShapeLocationEyeLookInRight,
+           ARBlendShapeLocationEyeLookOutLeft, ARBlendShapeLocationEyeLookOutRight,
+           ARBlendShapeLocationEyeSquintLeft, ARBlendShapeLocationEyeSquintRight,
+           ARBlendShapeLocationEyeWideLeft, ARBlendShapeLocationEyeWideRight,
+           ARBlendShapeLocationBrowInnerUp,
+         ]) {
+      [raw addObject:@(b(key))];
+    }
+    [raw addObject:@(leftBlink)];
+    [raw addObject:@(rightBlink)];
+    sample[@"raw"] = raw;
+  }
+
+  sample[@"latencyMs"] = @([self finishFrame:frame entry:entry face:YES]);
+  [delegate gazeTracker:self didOutputSample:sample];
 }
 
 - (void)session:(ARSession *)session didFailWithError:(NSError *)error
