@@ -226,3 +226,31 @@ Findings:
 
 Raw session files are not committed (they are face-tracking data of a real
 person); `benchmarks/data/` is git-ignored.
+
+### Eight sessions; model shipped in the iOS tracker (2026-12-08)
+
+Four more sessions (same person, same postures, one at arm's length and one
+with the phone moving a lot). Leave-one-session-out, cm:
+
+| session | native (old) | head+eye | head+eye fitted in-session |
+| --- | --- | --- | --- |
+| lying 1 / 2 | 7.5 / 6.2 | 1.9 / 2.0 | 1.2 / 0.9 |
+| sit, chest 1 / 2 | 10.4 / 10.3 | 2.5 / 2.3 | 1.5 / 1.7 |
+| sit, face 1 / 2 (24 / 47 cm) | 4.7 / 6.3 | 2.3 / 3.0 | 1.1 / 1.7 |
+| standing 1 / 2 | 9.1 / 10.4 | 2.2 / 4.4 | 1.6 / 2.6 |
+| **mean / median** | **8.1 / 8.3** | **2.6 / 2.3** | 1.5 / 1.5 |
+
+- More sessions fixed the phone-at-face case (4.2 -> 2.3 cm): coverage was
+  the problem, as suspected.
+- Standing 2 is the hard one: the phone tilted 18-48° relative to the head
+  and its distance varied ±9 cm during the run; the worst targets are where
+  the tilt went past anything in the other sessions.
+- Extra nonlinear terms (head pitch², head x eye, eye², distance) did not
+  help (2.54-2.67 cm mean); the 11-term linear model stays.
+- The in-session fit, ~1.5 cm, is roughly the floor of what these ARKit
+  signals carry; per-user (implicit) calibration can at best get there.
+
+The model, fitted on all 8 sessions (`fit_gaze.py --export`), is now the iOS
+tracker's `estimateX/Y`. Its C++ port matches the Python model to < 0.001 mm
+on all recorded samples. Next: confirm on the device with the accuracy test
+(new data, not used for fitting), then more people.
