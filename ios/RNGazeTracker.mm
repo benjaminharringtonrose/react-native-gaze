@@ -69,6 +69,51 @@ NSString *hardwareModel() {
   return [NSString stringWithUTF8String:buffer.c_str()] ?: @"unknown";
 }
 
+// The slowest format that still meets maxFrameRate, keeping the default
+// format's resolution when it can (resolution changes tracking quality, which
+// the benchmark should measure separately). nil keeps ARKit's default.
+ARVideoFormat *chooseVideoFormat(double maxFrameRate) {
+  NSArray<ARVideoFormat *> *formats =
+      ARFaceTrackingConfiguration.supportedVideoFormats;
+  ARVideoFormat *preferred = formats.firstObject;
+  if (preferred == nil || maxFrameRate <= 0) {
+    return nil;
+  }
+  ARVideoFormat *best = nil;
+  for (ARVideoFormat *format in formats) {
+    if (format.framesPerSecond + 0.5 < maxFrameRate) {
+      continue;
+    }
+    if (best == nil || format.framesPerSecond < best.framesPerSecond) {
+      best = format;
+    } else if (
+        format.framesPerSecond == best.framesPerSecond &&
+        CGSizeEqualToSize(format.imageResolution, preferred.imageResolution) &&
+        !CGSizeEqualToSize(best.imageResolution, preferred.imageResolution)) {
+      best = format;
+    }
+  }
+  return best;
+}
+
+NSString *describeFormat(ARVideoFormat *format) {
+  if (format == nil) {
+    return @"";
+  }
+  return [NSString stringWithFormat:@"%.0fx%.0f@%ld",
+                                    format.imageResolution.width,
+                                    format.imageResolution.height,
+                                    (long)format.framesPerSecond];
+}
+
+NSString *describeFormats(NSArray<ARVideoFormat *> *formats) {
+  NSMutableArray<NSString *> *parts = [NSMutableArray array];
+  for (ARVideoFormat *format in formats) {
+    [parts addObject:describeFormat(format)];
+  }
+  return [parts componentsJoinedByString:@","];
+}
+
 double pointsPerInchForScreen(UIScreen *screen) {
   return screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
 }
@@ -76,6 +121,8 @@ double pointsPerInchForScreen(UIScreen *screen) {
 } // namespace
 
 @interface RNGazeTracker () <ARSessionDelegate>
+// Set on the main thread at start, read from the JS thread.
+@property (atomic, copy) NSString *videoFormatDescription;
 @end
 
 @implementation RNGazeTracker {
@@ -94,6 +141,9 @@ double pointsPerInchForScreen(UIScreen *screen) {
   std::atomic<uint64_t> _processedFrames;
   std::atomic<uint64_t> _emittedSamples;
   std::atomic<uint64_t> _faceSamples;
+  // Written only on _queue; atomic so the JS thread can read them.
+  std::atomic<double> _deliveryMsSum;
+  std::atomic<double> _processingMsSum;
 }
 
 + (BOOL)isSupported
@@ -141,6 +191,13 @@ double pointsPerInchForScreen(UIScreen *screen) {
         [ARFaceTrackingConfiguration new];
     configuration.lightEstimationEnabled = NO;
     configuration.maximumNumberOfTrackedFaces = 1;
+    // ARKit tracks every camera frame, so a 60 fps format at a 30 fps cap
+    // does twice the work for frames we then drop.
+    ARVideoFormat *format = chooseVideoFormat(self.maxFrameRate);
+    if (format != nil) {
+      configuration.videoFormat = format;
+    }
+    self.videoFormatDescription = describeFormat(configuration.videoFormat);
 
     ARSession *session = [ARSession new];
     session.delegate = self;
@@ -160,6 +217,7 @@ double pointsPerInchForScreen(UIScreen *screen) {
       return;
     }
     self->_isRunning = NO;
+    self.videoFormatDescription = @"";
     [self->_session pause];
     self->_session.delegate = nil;
     self->_session = nil;
@@ -179,6 +237,9 @@ double pointsPerInchForScreen(UIScreen *screen) {
     @"cpuTimeMs" : @(processCpuTimeMs()),
     @"memoryBytes" : @(processMemoryBytes()),
     @"backend" : @"arkit",
+    @"videoFormat" : self.videoFormatDescription ?: @"",
+    @"deliveryMsSum" : @(_deliveryMsSum.load()),
+    @"processingMsSum" : @(_processingMsSum.load()),
   };
 }
 
@@ -193,18 +254,34 @@ double pointsPerInchForScreen(UIScreen *screen) {
     @"pointsPerInch" : @(pointsPerInchForScreen(screen)),
     // iOS has no API for physical density; this is a per-scale estimate.
     @"pointsPerInchSource" : @"estimate",
+    @"videoFormats" : describeFormats(ARFaceTrackingConfiguration.supportedVideoFormats),
   };
 }
 
-// Milliseconds from the frame's capture to now. ARKit timestamps use the same
-// clock as systemUptime.
-static double latencySince(NSTimeInterval captureTimestamp)
++ (double)nowMs
 {
-  return ([NSProcessInfo processInfo].systemUptime - captureTimestamp) * 1000.0;
+  return [NSProcessInfo processInfo].systemUptime * 1000.0;
+}
+
+// Records stage timings and counts for one emitted sample and returns its
+// latency (capture -> now) in ms. ARKit timestamps use the systemUptime clock.
+- (double)finishFrame:(ARFrame *)frame
+                entry:(NSTimeInterval)entry
+                 face:(BOOL)face
+{
+  NSTimeInterval now = [NSProcessInfo processInfo].systemUptime;
+  _deliveryMsSum.store(_deliveryMsSum.load() + (entry - frame.timestamp) * 1000.0);
+  _processingMsSum.store(_processingMsSum.load() + (now - entry) * 1000.0);
+  _emittedSamples.fetch_add(1, std::memory_order_relaxed);
+  if (face) {
+    _faceSamples.fetch_add(1, std::memory_order_relaxed);
+  }
+  return (now - frame.timestamp) * 1000.0;
 }
 
 - (void)session:(ARSession *)session didUpdateFrame:(ARFrame *)frame
 {
+  NSTimeInterval entry = [NSProcessInfo processInfo].systemUptime;
   _cameraFrames.fetch_add(1, std::memory_order_relaxed);
   double maxFrameRate = self.maxFrameRate > 0 ? self.maxFrameRate : 30.0;
   // Small tolerance so a 30 fps cap on a 60 fps stream does not drop to 20.
@@ -226,7 +303,6 @@ static double latencySince(NSTimeInterval captureTimestamp)
   id<RNGazeTrackerDelegate> delegate = self.delegate;
 
   if (face == nil || !face.isTracked) {
-    _emittedSamples.fetch_add(1, std::memory_order_relaxed);
     [delegate gazeTracker:self
           didOutputSample:@{
             @"timestamp" : @(timestampMs),
@@ -240,7 +316,7 @@ static double latencySince(NSTimeInterval captureTimestamp)
             @"leftEyeBlink" : @0,
             @"rightEyeBlink" : @0,
             @"faceDistance" : @(-1),
-            @"latencyMs" : @(latencySince(frame.timestamp)),
+            @"latencyMs" : @([self finishFrame:frame entry:entry face:NO]),
           }];
     return;
   }
@@ -294,8 +370,6 @@ static double latencySince(NSTimeInterval captureTimestamp)
 
   double distance = simd_length(eyeMid);
 
-  _emittedSamples.fetch_add(1, std::memory_order_relaxed);
-  _faceSamples.fetch_add(1, std::memory_order_relaxed);
   [delegate gazeTracker:self
         didOutputSample:@{
           @"timestamp" : @(timestampMs),
@@ -317,7 +391,7 @@ static double latencySince(NSTimeInterval captureTimestamp)
           @"leftEyeBlink" : @(leftBlink),
           @"rightEyeBlink" : @(rightBlink),
           @"faceDistance" : @(std::isfinite(distance) ? distance : -1.0),
-          @"latencyMs" : @(latencySince(frame.timestamp)),
+          @"latencyMs" : @([self finishFrame:frame entry:entry face:YES]),
         }];
 }
 

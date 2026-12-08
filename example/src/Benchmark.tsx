@@ -80,6 +80,7 @@ type PerformanceRun = Meta & {
   kind: 'performance';
   settings: {
     maxFrameRate: number;
+    androidDelegate: string;
     idleMs: number;
     warmupMs: number;
     durationMs: number;
@@ -227,7 +228,10 @@ export function Benchmark({
     setPhase({ kind: 'accuracy-done', report });
   }
 
-  async function runPerformance(maxFrameRate: number) {
+  async function runPerformance(
+    maxFrameRate: number,
+    androidDelegate?: 'gpu' | 'cpu'
+  ) {
     cancelled.current = false;
     const countdown = async (step: string, ms: number) => {
       const end = Date.now() + ms;
@@ -244,12 +248,15 @@ export function Benchmark({
 
     const latencies: number[] = [];
     const arrivals: number[] = [];
+    const jsHops: number[] = [];
     let collecting = false;
     let handle: ReturnType<typeof Gaze.acquire> | null = null;
     const sub = Gaze.addSampleListener((s) => {
       if (!collecting) return;
       arrivals.push(nowMs());
       latencies.push(s.latencyMs);
+      const native = Gaze.now();
+      if (native != null) jsHops.push(native - (s.timestamp + s.latencyMs));
     });
 
     try {
@@ -259,7 +266,9 @@ export function Benchmark({
       if (!idleStart || !idleEnd) throw new Error('Native module not linked.');
       const idleCpuPercent = cpuPercent(idleStart, idleEnd);
 
-      handle = Gaze.acquire({ maxFrameRate });
+      handle = Gaze.acquire(
+        androidDelegate ? { maxFrameRate, androidDelegate } : { maxFrameRate }
+      );
       await handle.ready;
       await countdown('Warming up', WARMUP_MS);
 
@@ -274,6 +283,7 @@ export function Benchmark({
         kind: 'performance',
         settings: {
           maxFrameRate,
+          androidDelegate: androidDelegate ?? 'default',
           idleMs: IDLE_MS,
           warmupMs: WARMUP_MS,
           durationMs: PERF_MS,
@@ -284,6 +294,7 @@ export function Benchmark({
           end,
           latenciesMs: latencies,
           arrivalsMs: arrivals,
+          jsHopMs: jsHops.length === latencies.length ? jsHops : undefined,
           idleCpuPercent,
         }),
       };
@@ -329,6 +340,12 @@ export function Benchmark({
             label="Performance test (60 fps)"
             onPress={() => runPerformance(60)}
           />
+          {Platform.OS === 'android' ? (
+            <Button
+              label="Performance test (30 fps, CPU only)"
+              onPress={() => runPerformance(30, 'cpu')}
+            />
+          ) : null}
         </Page>
       );
 
@@ -386,6 +403,7 @@ export function Benchmark({
         <Page title="Performance" onClose={() => setPhase({ kind: 'menu' })}>
           <DeviceLine report={phase.report} />
           <Metric label="Backend" value={r.backend} />
+          <Metric label="Camera format" value={r.videoFormat || '—'} />
           <Metric
             label="Camera / analyzed / emitted fps"
             value={`${f(r.cameraFps, 1)} / ${f(r.processedFps, 1)} / ${f(r.emittedFps, 1)}`}
@@ -409,6 +427,18 @@ export function Benchmark({
           <Metric
             label="Native latency p50 / p95 / max"
             value={`${f(r.latencyP50Ms, 1)} / ${f(r.latencyP95Ms, 1)} / ${f(r.latencyMaxMs, 1)} ms`}
+          />
+          <Metric
+            label="Stages: delivery / our code (mean)"
+            value={`${f(r.deliveryMeanMs, 1)} / ${f(r.processingMeanMs, 2)} ms`}
+          />
+          <Metric
+            label="Native → JS hop p50 / p95"
+            value={`${f(r.jsHopP50Ms, 1)} / ${f(r.jsHopP95Ms, 1)} ms`}
+          />
+          <Metric
+            label="End to end p50 / p95"
+            value={`${f(r.endToEndP50Ms, 1)} / ${f(r.endToEndP95Ms, 1)} ms`}
           />
           <Metric
             label="JS interval p50 / p95"

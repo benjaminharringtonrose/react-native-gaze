@@ -97,6 +97,14 @@ export const Gaze = {
     return NativeGaze?.getStats() ?? null;
   },
 
+  /**
+   * The native clock of sample timestamps, ms. Null when not linked.
+   * `Gaze.now() - sample.timestamp` is the sample's age on arrival in JS.
+   */
+  now(): number | null {
+    return NativeGaze?.now() ?? null;
+  },
+
   /** Screen size and density, for converting errors to cm. Null when not linked. */
   getDeviceInfo(): GazeDeviceInfo | null {
     return NativeGaze?.getDeviceInfo() ?? null;

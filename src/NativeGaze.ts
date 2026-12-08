@@ -60,6 +60,16 @@ export type NativeGazeStats = {
   memoryBytes: number;
   /** What runs the face model: 'arkit', 'mediapipe-cpu' or 'mediapipe-gpu'. */
   backend: string;
+  /** Camera format in use, e.g. "1280x720@30", or "" when not running. */
+  videoFormat: string;
+  /**
+   * Sum over analyzed frames of the time from capture (iOS) / analyzer
+   * receipt (Android) until our per-frame code starts, ms. Divide the change
+   * by the change in processedFrames for a mean.
+   */
+  deliveryMsSum: number;
+  /** Sum over analyzed frames of our own per-frame processing time, ms. */
+  processingMsSum: number;
 };
 
 /** Facts about the device the benchmark needs to report errors in cm. */
@@ -73,6 +83,8 @@ export type NativeGazeDeviceInfo = {
   pointsPerInch: number;
   /** Where pointsPerInch came from: 'display' (OS-reported) or 'estimate'. */
   pointsPerInchSource: string;
+  /** Camera formats the tracker can use, comma-separated (iOS), or "". */
+  videoFormats: string;
 };
 
 export type NativeGazeError = {
@@ -83,6 +95,12 @@ export type NativeGazeError = {
 export type NativeGazeStartOptions = {
   /** Upper bound on emitted samples per second. Default 30. */
   maxFrameRate?: number;
+  /**
+   * Android only: 'gpu' (default) runs MediaPipe on the GPU when the device
+   * supports it, falling back to the CPU; 'cpu' forces the CPU.
+   * `Gaze.getStats().backend` reports which one is running.
+   */
+  androidDelegate?: string;
 };
 
 export interface Spec extends TurboModule {
@@ -95,6 +113,11 @@ export interface Spec extends TurboModule {
   start(options: NativeGazeStartOptions): Promise<void>;
   stop(): Promise<void>;
   getStats(): NativeGazeStats;
+  /**
+   * The native monotonic clock in ms: the clock of `timestamp`. With
+   * `timestamp + latencyMs` it gives the time a sample spent reaching JS.
+   */
+  now(): number;
   getDeviceInfo(): NativeGazeDeviceInfo;
 
   readonly onGazeSample: CodegenTypes.EventEmitter<NativeGazeSample>;

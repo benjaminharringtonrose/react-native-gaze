@@ -43,6 +43,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Call on the main thread (reads UIScreen).
 + (NSDictionary *)deviceInfo;
 
+/// The clock of sample timestamps (systemUptime), in ms.
++ (double)nowMs;
+
 @end
 
 NS_ASSUME_NONNULL_END

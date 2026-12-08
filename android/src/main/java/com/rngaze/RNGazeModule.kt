@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import androidx.core.content.ContextCompat
@@ -80,8 +81,11 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
       } else {
         30.0
       }
+    // 'gpu' (default) tries MediaPipe's GPU delegate and falls back to the CPU.
+    val preferGpu =
+      !(options.hasKey("androidDelegate") && options.getString("androidDelegate") == "cpu")
     UiThreadUtil.runOnUiThread {
-      tracker.start(owner, maxFrameRate)
+      tracker.start(owner, maxFrameRate, preferGpu)
       promise.resolve(null)
     }
   }
@@ -140,8 +144,13 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
       putDouble("cpuTimeMs", stats.cpuTimeMs)
       putDouble("memoryBytes", stats.memoryBytes)
       putString("backend", stats.backend)
+      putString("videoFormat", stats.videoFormat)
+      putDouble("deliveryMsSum", stats.deliveryMsSum)
+      putDouble("processingMsSum", stats.processingMsSum)
     }
   }
+
+  override fun now(): Double = SystemClock.uptimeMillis().toDouble()
 
   override fun getDeviceInfo(): WritableMap {
     val metrics = DisplayMetrics()
@@ -160,6 +169,7 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
       putDouble("screenHeight", maxOf(widthDp, heightDp))
       putDouble("pointsPerInch", dpPerInch)
       putString("pointsPerInchSource", "display")
+      putString("videoFormats", "")
     }
   }
 
