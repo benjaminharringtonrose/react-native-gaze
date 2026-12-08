@@ -53,4 +53,29 @@ when a calibration was loaded.
 
 | Date | Device | Commit | Kind | Headline |
 |---|---|---|---|---|
-| _none yet_ | | | | |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
+
+## Findings
+
+### Baseline, iPhone 17, uncalibrated (`25a2b64`)
+
+- **The error is almost all bias.** Mean error 8.9 cm, bias 8.9 cm, while
+  sample-to-sample jitter is only 0.06 cm (0.02 cm smoothed). The signal is
+  stable; the mapping from it to the screen is wrong. Smoothing can't help
+  here and didn't (8.88 vs 8.86 cm).
+- **The estimate is compressed and shifted up.** Across targets spanning 80 %
+  of the screen, estimates spanned only 20 % horizontally and 30 %
+  vertically, centered near the top edge (mean y ≈ −0.08, i.e. above the
+  screen). An affine fit would need gains of ×4.2 (x) and ×1.7 (y).
+- **Looking down is lost.** The bottom row (y = 0.9) produced *higher*
+  estimates than the row at y = 0.7. When looking down, the eyelids cover
+  much of the eye, and ARKit's `lookAtPoint` stops following.
+- **Even a per-user affine correction would not be enough.** Fitted on these
+  13 targets it leaves 2.9 cm mean error (4.0 cm leave-one-out), mostly from
+  the bottom row. The input signal itself needs to improve, not just the
+  mapping.
+
+What this means for milestone 2: use ARKit's eye blend shapes
+(`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
+and the per-eye transforms alongside `lookAtPoint`, and fix the projection
+gain and offset with real screen and camera geometry.
