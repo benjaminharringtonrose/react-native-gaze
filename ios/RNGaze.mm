@@ -101,6 +101,7 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
     return;
   }
   _tracker.maxFrameRate = options.maxFrameRate().value_or(30.0);
+  _tracker.responsive = [options.mode() isEqualToString:@"responsive"];
   [_tracker start];
   resolve(nil);
 }
@@ -115,6 +116,11 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
 - (NSDictionary *)getStats
 {
   return [_tracker stats];
+}
+
+- (NSNumber *)now
+{
+  return @([RNGazeTracker nowMs]);
 }
 
 - (NSDictionary *)getDeviceInfo

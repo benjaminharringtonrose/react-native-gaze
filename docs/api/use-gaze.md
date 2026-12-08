@@ -14,10 +14,11 @@ Runs the tracker while the component is mounted and `enabled` is true, and retur
 | `calibration` | `GazeCalibration \| null` | `null` | A model to map samples to the screen. Without one, the native estimate is used. |
 | `smoothing` | `SmoothingOptions \| false` | `{}` | [One Euro filter](/api/gaze-filter) settings, or `false` to turn smoothing off. |
 | `maxFrameRate` | `number` | `30` | Upper limit on samples per second. |
+| `mode` | `'efficient' \| 'responsive'` | `'efficient'` | `efficient` uses the least CPU; `responsive` has the lowest latency, for a live pointer. See [Battery and latency](/guide/performance#battery-and-latency). iOS only for now. |
 | `onGaze` | `(point: GazePoint) => void` | — | Called for every sample with a face in view. It doesn't cause a re-render. |
 | `trackState` | `boolean` | `true` | Keep the latest point in React state. Set `false` when you only use `onGaze`. |
 
-Changing `enabled` or `maxFrameRate` restarts the subscription. Changing `calibration`, `onGaze` or `trackState` takes effect from the next sample, without restarting. Changing `smoothing` creates a new filter.
+Changing `enabled`, `maxFrameRate` or `mode` restarts the subscription. Changing `calibration`, `onGaze` or `trackState` takes effect from the next sample, without restarting. Changing `smoothing` creates a new filter.
 
 ## Result
 

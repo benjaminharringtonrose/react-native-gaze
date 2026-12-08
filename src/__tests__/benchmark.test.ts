@@ -121,6 +121,9 @@ describe('computePerformance', () => {
     cpuTimeMs: 0,
     memoryBytes: 0,
     backend: 'arkit',
+    videoFormat: '1280x720@30',
+    deliveryMsSum: 0,
+    processingMsSum: 0,
   };
 
   it('computes rates, CPU and latency percentiles', () => {
@@ -133,6 +136,8 @@ describe('computePerformance', () => {
       faceSamples: 270,
       cpuTimeMs: 2500, // 25 % of one core
       memoryBytes: 64 * 1024 * 1024,
+      deliveryMsSum: 300 * 20, // 20 ms per analyzed frame
+      processingMsSum: 300 * 0.5,
     };
     const arrivals = Array.from({ length: 11 }, (_, i) => i * 33.3);
     arrivals[10] = arrivals[9]! + 100; // one stutter
@@ -140,6 +145,8 @@ describe('computePerformance', () => {
       start: base,
       end,
       latenciesMs: [10, 12, 14, 16, 18],
+      jsHopMs: [1, 1, 2, 2, 3],
+      jsTimerLagMs: [0, 1, 2, 3, 40],
       arrivalsMs: arrivals,
       idleCpuPercent: 5,
     });
@@ -153,6 +160,13 @@ describe('computePerformance', () => {
     expect(report.latencyP50Ms).toBe(14);
     expect(report.latencyMaxMs).toBe(18);
     expect(report.stutterRate).toBeCloseTo(0.1, 6);
+    expect(report.deliveryMeanMs).toBe(20);
+    expect(report.processingMeanMs).toBe(0.5);
+    expect(report.jsHopP50Ms).toBe(2);
+    // 11, 13, 16, 18, 21
+    expect(report.endToEndP50Ms).toBe(16);
+    expect(report.videoFormat).toBe('1280x720@30');
+    expect(report.jsTimerLagP50Ms).toBe(2);
   });
 
   it('reports NaN CPU when the platform could not read it', () => {

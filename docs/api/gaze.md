@@ -29,7 +29,7 @@ Shows the system prompt if needed. Resolves immediately when the outcome is alre
 ## acquire
 
 ```ts
-Gaze.acquire(options?: { maxFrameRate?: number }): {
+Gaze.acquire(options?: GazeStartOptions): {
   ready: Promise<void>;
   release: () => void;
 }
@@ -40,9 +40,11 @@ A reference-counted start. The tracker starts with the first holder and stops wh
 ## start / stop
 
 ```ts
-Gaze.start(options?: { maxFrameRate?: number }): Promise<void>
+Gaze.start(options?: GazeStartOptions): Promise<void>
 Gaze.stop(): Promise<void>
 ```
+
+See [`GazeStartOptions`](/api/types#other-types) for `maxFrameRate`, `mode` and `androidDelegate`.
 
 Direct control, without reference counting. Prefer `acquire` when anything else in the app might also use the tracker.
 

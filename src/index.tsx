@@ -3,6 +3,7 @@ export {
   type CameraPermissionStatus,
   type GazeDeviceInfo,
   type GazeError,
+  type GazeMode,
   type GazeSample,
   type GazeStats,
   type GazeStartOptions,
@@ -14,6 +15,11 @@ export {
   type UseGazeOptions,
   type UseGazeResult,
 } from './useGaze';
+export {
+  useGazeAnimated,
+  type UseGazeAnimatedOptions,
+  type UseGazeAnimatedResult,
+} from './useGazeAnimated';
 export {
   GazeCalibration,
   type CalibrationFitOptions,

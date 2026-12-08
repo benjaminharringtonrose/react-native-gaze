@@ -224,6 +224,16 @@ export type PerformanceInput = {
   /** JS arrival times of samples (performance.now()), ms. */
   arrivalsMs: ReadonlyArray<number>;
   /**
+   * Per-sample time from the native hand-off to the JS listener, ms:
+   * `Gaze.now() - (sample.timestamp + sample.latencyMs)`. Optional.
+   */
+  jsHopMs?: ReadonlyArray<number>;
+  /**
+   * How late a 50 ms JS timer fired, sampled during the window, ms. A busy JS
+   * thread (re-renders) shows up here. Optional.
+   */
+  jsTimerLagMs?: ReadonlyArray<number>;
+  /**
    * Process CPU while the tracker was stopped, as a percentage of one core,
    * so the tracker's own share can be separated from the app's.
    */
@@ -232,6 +242,7 @@ export type PerformanceInput = {
 
 export type PerformanceReport = {
   backend: string;
+  videoFormat: string;
   durationS: number;
   cameraFps: number;
   processedFps: number;
@@ -245,6 +256,22 @@ export type PerformanceReport = {
   latencyP50Ms: number;
   latencyP95Ms: number;
   latencyMaxMs: number;
+  /**
+   * Mean time per analyzed frame before our code ran (iOS: capture → ARKit
+   * delegate; Android: analyzer → MediaPipe result), ms.
+   */
+  deliveryMeanMs: number;
+  /** Mean time per analyzed frame in our own native code, ms. */
+  processingMeanMs: number;
+  /** Native hand-off → JS listener, ms (NaN when not measured). */
+  jsHopP50Ms: number;
+  jsHopP95Ms: number;
+  /** Capture (iOS) / analyzer (Android) → JS listener: latency + JS hop. */
+  endToEndP50Ms: number;
+  endToEndP95Ms: number;
+  /** JS timer lateness p50 / p95, ms (NaN when not measured). */
+  jsTimerLagP50Ms: number;
+  jsTimerLagP95Ms: number;
   /** Time between samples as JS received them. */
   intervalP50Ms: number;
   intervalP95Ms: number;
@@ -273,9 +300,18 @@ export function computePerformance(input: PerformanceInput): PerformanceReport {
   }
   const medianInterval = percentile(intervals, 50);
   const stutters = intervals.filter((d) => d > medianInterval * 1.5).length;
+  const analyzed = end.processedFrames - start.processedFrames;
+  const perFrame = (a: number, b: number) =>
+    analyzed > 0 ? (b - a) / analyzed : NaN;
+  const hops = input.jsHopMs ?? [];
+  const endToEnd =
+    hops.length === input.latenciesMs.length
+      ? input.latenciesMs.map((l, i) => l + hops[i]!)
+      : [];
 
   return {
     backend: end.backend,
+    videoFormat: end.videoFormat,
     durationS,
     cameraFps: rate(start.cameraFrames, end.cameraFrames),
     processedFps: rate(start.processedFrames, end.processedFrames),
@@ -289,6 +325,14 @@ export function computePerformance(input: PerformanceInput): PerformanceReport {
     latencyP95Ms: percentile(input.latenciesMs, 95),
     latencyMaxMs:
       input.latenciesMs.length > 0 ? Math.max(...input.latenciesMs) : NaN,
+    deliveryMeanMs: perFrame(start.deliveryMsSum, end.deliveryMsSum),
+    processingMeanMs: perFrame(start.processingMsSum, end.processingMsSum),
+    jsHopP50Ms: percentile(hops, 50),
+    jsHopP95Ms: percentile(hops, 95),
+    endToEndP50Ms: percentile(endToEnd, 50),
+    endToEndP95Ms: percentile(endToEnd, 95),
+    jsTimerLagP50Ms: percentile(input.jsTimerLagMs ?? [], 50),
+    jsTimerLagP95Ms: percentile(input.jsTimerLagMs ?? [], 95),
     intervalP50Ms: medianInterval,
     intervalP95Ms: percentile(intervals, 95),
     stutterRate: intervals.length > 0 ? stutters / intervals.length : 0,

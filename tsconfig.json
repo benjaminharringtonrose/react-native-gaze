@@ -4,6 +4,9 @@
     "paths": {
       "react-native-gaze": [
         "./src/index"
+      ],
+      "react-native-gaze/reanimated": [
+        "./src/reanimated/index"
       ]
     },
     "allowUnreachableCode": false,

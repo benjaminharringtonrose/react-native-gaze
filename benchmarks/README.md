@@ -6,6 +6,9 @@ benchmark harness in the example app, saved here. See
 
 ## Running
 
+Run each test **at least three times** and compare medians: single runs can
+be off by a whole frame of latency (see Findings).
+
 Build the example app in **Release** (Debug numbers are meaningless for
 performance) and install it on a physical device. Then tap **Benchmark**.
 
@@ -56,6 +59,13 @@ when a calibration was loaded.
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps (repeat) | 12.5 % CPU added, latency p50 38.0 ms ([json](results/iphone17-ios-performance30-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps (repeat) | 13.4 % CPU added, latency p50 37.5 ms ([json](results/iphone17-ios-performance60-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 30 fps | camera 1440x1080@30: 7.6 % CPU added (−39 %), latency p50 66 ms / p95 100 ms ([json](results/iphone17-ios-performance30-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `8649c08` | Performance, 60 fps | camera 1440x1080@60: 13.5 % CPU added, latency p50 57 ms; ARKit delivery 57 ms, our code 0.02 ms, JS hop 0.2 ms ([json](results/iphone17-ios-performance60-8649c08.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGaze state | 43.0 % CPU added, 56 MB ([json](results/iphone17-ios-render-state-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, useGazeAnimated | 19.8 % CPU added, 60 MB ([json](results/iphone17-ios-render-animated-d81c55e.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `d81c55e` | Rendering, Reanimated | 17.7 % CPU added, 68 MB ([json](results/iphone17-ios-render-reanimated-d81c55e.json)) |
 
 ## Findings
 
@@ -102,11 +112,68 @@ when a calibration was loaded.
   is small. So the 30 fps video format is the lever for CPU, not our code.
 - **Delivery is clean at 60 too:** 16.7 ms intervals, p95 16.9 ms, no
   stutters. Memory 45 MB.
-- **Latency is one frame *worse* at 60 fps: 55 ms vs 38 ms (p50), with
-  little spread.** Unexplained so far. The extra ~17 ms is exactly one frame
-  at 60 fps, which suggests a frame of extra queueing somewhere between
-  capture and our delegate when every frame is processed. To investigate in
-  M1: time each stage (ARKit delivery, our processing, emit) separately.
+- ~~Latency is one frame worse at 60 fps (55 ms vs 38 ms).~~ **Did not
+  reproduce.** A repeat run of the same build gave 37.5 ms at 60 fps, the
+  same as at 30 fps. The first 60 fps run was an outlier.
+
+### Run-to-run variation (`25a2b64`, two runs each)
+
+| Setting | CPU added | Latency p50 |
+|---|---|---|
+| 30 fps | 12.5 %, 12.5 % | 38.2, 38.0 ms |
+| 60 fps | 13.0 %, 13.4 % | 54.7, 37.5 ms |
+
+CPU repeats within about half a point; latency usually within a millisecond
+but can jump by a frame. **Compare medians of at least three runs per
+setting**, not single runs.
+
+### M1 part 1, iPhone 17 (`8649c08`, one run each)
+
+- **Available formats:** 1440x1080, 1280x720 and 1920x1080 at 60 and 30 fps,
+  and 1920x1440 at 30. ARKit's default is 1440x1080@60; the 30 fps cap now
+  picks 1440x1080@30.
+- **CPU at 30 fps fell from 12.5 % to 7.6 % added (−39 %).** The camera now
+  delivers 30 fps and nothing is tracked only to be dropped.
+- **But latency at 30 fps rose from 38 ms to 66 ms (p50), p95 100 ms.** With
+  frames 33 ms apart instead of 17, ARKit's pipeline holds each frame
+  longer. The 60 fps camera with half the frames dropped was the
+  lower-latency setup.
+- **All the latency is inside ARKit.** Capture → our delegate averages
+  57–69 ms; our own per-frame code takes 0.02 ms, and the hop from native to
+  the JS listener 0.2 ms. Nothing in our code or the bridge is worth
+  optimizing for latency.
+- **60 fps latency is bimodal across sessions:** 55, 38 and now 57 ms
+  (p50) for the same configuration, each run tight around its own value.
+  ARKit seems to settle into one of two pipeline depths per session. Not
+  under our control as far as we can tell; more runs needed to know the
+  odds.
+
+So the 30 fps format is a **trade-off, not a free win**: about 40 % less
+CPU for about one extra frame (≈28 ms) of latency.
+
+### Rendering, iPhone 17 (`d81c55e`, one run each, 30 fps, efficient)
+
+Same session as the 30 fps test (7.6 % CPU with a static screen), plus a
+120-row screen and a gaze pointer:
+
+| How the pointer is drawn | CPU added | Memory |
+|---|---|---|
+| Nothing drawn (M1 part 1) | 7.6 % | 45 MB |
+| `useGaze` state (screen re-renders per sample) | **43.0 %** | 56 MB |
+| `useGazeAnimated` (built-in Animated) | **19.8 %** | 60 MB |
+| `useGazeSharedValue` (Reanimated, UI thread) | **17.7 %** | 68 MB |
+
+- **Re-rendering the screen per sample costs ~35 % of a core** — 4.5× the
+  tracking itself. Either non-re-rendering hook cuts that by more than half.
+- **Reanimated is slightly cheaper than Animated** (17.7 vs 19.8 %) and
+  costs ~8 MB more memory. With one run each the 2-point gap is within
+  noise; the big gap is state vs either.
+- What remains (~10–12 % over the static screen) is moving a view 30 times
+  a second plus rendering the screen; no further JS savings to find here.
+- **The JS timer-lag probe is not informative:** p50 ≈ 16.7 ms in all three,
+  because React Native fires timers on the next frame. It can't resolve
+  less than a frame of load. Kept in the report, but don't read it as JS
+  thread load.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)

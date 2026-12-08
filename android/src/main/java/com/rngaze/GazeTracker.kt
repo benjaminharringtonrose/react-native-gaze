@@ -2,7 +2,9 @@ package com.rngaze
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.RectF
 import android.os.Process
 import android.os.SystemClock
 import android.system.Os
@@ -28,6 +30,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.DoubleAdder
 
 /**
  * Front camera (CameraX) -> MediaPipe Face Landmarker -> gaze features.
@@ -69,12 +72,21 @@ internal class GazeTracker(
     val cpuTimeMs: Double,
     val memoryBytes: Double,
     val backend: String,
+    val videoFormat: String,
+    val deliveryMsSum: Double,
+    val processingMsSum: Double,
   )
 
   private val cameraFrames = AtomicLong()
   private val processedFrames = AtomicLong()
   private val emittedSamples = AtomicLong()
   private val faceSamples = AtomicLong()
+  // Analyzer receipt -> MediaPipe result (our frame conversion + inference).
+  private val deliveryMsSum = DoubleAdder()
+  // MediaPipe result -> sample handed to the module.
+  private val processingMsSum = DoubleAdder()
+  @Volatile private var backend = ""
+  @Volatile private var videoFormat = ""
 
   /** Safe to call from any thread. */
   fun stats() = Stats(
@@ -85,7 +97,10 @@ internal class GazeTracker(
     faceSamples = faceSamples.get(),
     cpuTimeMs = Process.getElapsedCpuTime().toDouble(),
     memoryBytes = residentBytes(),
-    backend = BACKEND,
+    backend = backend,
+    videoFormat = videoFormat,
+    deliveryMsSum = deliveryMsSum.sum(),
+    processingMsSum = processingMsSum.sum(),
   )
 
   private var analysisExecutor: ExecutorService? = null
@@ -102,7 +117,7 @@ internal class GazeTracker(
   @Volatile private var frameHeight = 0
 
   /** Must be called on the main thread. */
-  fun start(lifecycleOwner: LifecycleOwner, maxFrameRate: Double) {
+  fun start(lifecycleOwner: LifecycleOwner, maxFrameRate: Double, preferGpu: Boolean) {
     if (running) return
     running = true
     minFrameIntervalMs = 1000.0 / (if (maxFrameRate > 0) maxFrameRate else 30.0)
@@ -114,7 +129,7 @@ internal class GazeTracker(
     // Creating the landmarker loads a ~4 MB model; keep it off the main thread.
     executor.execute {
       try {
-        val created = createLandmarker()
+        val created = createLandmarker(preferGpu)
         if (!running) {
           // stop() ran while the model was loading.
           created.close()
@@ -134,6 +149,7 @@ internal class GazeTracker(
   fun stop() {
     if (!running) return
     running = false
+    videoFormat = ""
     cameraProvider?.unbindAll()
     cameraProvider = null
     val executor = analysisExecutor
@@ -141,6 +157,9 @@ internal class GazeTracker(
     executor?.execute {
       landmarker?.close()
       landmarker = null
+      rawBitmap = null
+      uprightBitmap = null
+      uprightCanvas = null
     }
     executor?.shutdown()
   }
@@ -150,10 +169,24 @@ internal class GazeTracker(
     listener.onError(code, message)
   }
 
-  private fun createLandmarker(): FaceLandmarker {
+  /** Tries the GPU delegate first when asked, and falls back to the CPU. */
+  private fun createLandmarker(preferGpu: Boolean): FaceLandmarker {
+    val model = loadModel()
+    if (preferGpu) {
+      try {
+        return createLandmarker(model, Delegate.GPU).also { backend = "mediapipe-gpu" }
+      } catch (e: Exception) {
+        Log.w(TAG, "GPU delegate unavailable, using the CPU", e)
+        model.rewind()
+      }
+    }
+    return createLandmarker(model, Delegate.CPU).also { backend = "mediapipe-cpu" }
+  }
+
+  private fun createLandmarker(model: ByteBuffer, delegate: Delegate): FaceLandmarker {
     val base = BaseOptions.builder()
-      .setModelAssetBuffer(loadModel())
-      .setDelegate(Delegate.CPU) // keep BACKEND in sync
+      .setModelAssetBuffer(model)
+      .setDelegate(delegate)
       .build()
     val options = FaceLandmarker.FaceLandmarkerOptions.builder()
       .setBaseOptions(base)
@@ -211,6 +244,7 @@ internal class GazeTracker(
         }
         provider.unbindAll()
         provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+        videoFormat = analysis.resolutionInfo?.resolution?.let { "${it.width}x${it.height}" } ?: ""
       } catch (e: Exception) {
         Log.e(TAG, "Failed to bind the camera", e)
         fail("camera_failed", e.message ?: "Failed to open the front camera.")
@@ -232,15 +266,7 @@ internal class GazeTracker(
 
     val upright: Bitmap
     try {
-      val raw = image.toBitmap()
-      // Rotate upright and mirror horizontally, so landmarks come back in the
-      // space of a selfie preview (+x = the user's right).
-      val matrix = Matrix().apply {
-        postRotate(image.imageInfo.rotationDegrees.toFloat())
-        postScale(-1f, 1f)
-      }
-      upright = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, false)
-      if (upright !== raw) raw.recycle()
+      upright = toUprightMirrored(image)
     } finally {
       image.close()
     }
@@ -255,14 +281,73 @@ internal class GazeTracker(
     }
   }
 
+  // Reused across frames, so the analyzer allocates nothing per frame.
+  // Only touched on the analysis thread. MediaPipe copies the bitmap's pixels
+  // inside detectAsync, so overwriting them on the next frame is safe.
+  private var rawBitmap: Bitmap? = null
+  private var uprightBitmap: Bitmap? = null
+  private var uprightCanvas: Canvas? = null
+  private val transform = Matrix()
+  private val bounds = RectF()
+
+  /**
+   * Rotates the camera frame upright and mirrors it horizontally, so
+   * landmarks come back in the space of a selfie preview (+x = the user's
+   * right). Same result as Bitmap.createBitmap with a rotate+mirror matrix,
+   * without allocating.
+   */
+  private fun toUprightMirrored(image: ImageProxy): Bitmap {
+    val width = image.width
+    val height = image.height
+    val plane = image.planes[0]
+    val buffer = plane.buffer
+    // RGBA_8888 rows can be padded: copy rows as they are into a bitmap as
+    // wide as the stride. The padding lands outside the output and is clipped.
+    val strideWidth = plane.rowStride / 4
+    val raw: Bitmap
+    if (plane.pixelStride == 4 && plane.rowStride % 4 == 0 &&
+      buffer.capacity() >= plane.rowStride * height
+    ) {
+      raw = rawBitmap?.takeIf { it.width == strideWidth && it.height == height }
+        ?: Bitmap.createBitmap(strideWidth, height, Bitmap.Config.ARGB_8888).also { rawBitmap = it }
+      buffer.rewind()
+      raw.copyPixelsFromBuffer(buffer)
+    } else {
+      raw = image.toBitmap()
+    }
+
+    val rotation = image.imageInfo.rotationDegrees
+    val outWidth = if (rotation % 180 == 0) width else height
+    val outHeight = if (rotation % 180 == 0) height else width
+    var out = uprightBitmap
+    var canvas = uprightCanvas
+    if (out == null || canvas == null || out.width != outWidth || out.height != outHeight) {
+      out = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+      canvas = Canvas(out)
+      uprightBitmap = out
+      uprightCanvas = canvas
+    }
+    transform.reset()
+    transform.postRotate(rotation.toFloat())
+    transform.postScale(-1f, 1f)
+    bounds.set(0f, 0f, width.toFloat(), height.toFloat())
+    transform.mapRect(bounds)
+    transform.postTranslate(-bounds.left, -bounds.top)
+    canvas.drawBitmap(raw, transform, null)
+    if (raw !== rawBitmap) raw.recycle()
+    return out
+  }
+
   private fun handleResult(result: FaceLandmarkerResult) {
     if (!running) return
     val timestamp = result.timestampMs().toDouble()
+    val resultAt = SystemClock.uptimeMillis().toDouble()
+    deliveryMsSum.add(resultAt - timestamp)
     val faces = result.faceLandmarks()
     val width = frameWidth.toDouble()
     val height = frameHeight.toDouble()
     if (faces.isEmpty() || width <= 0 || height <= 0) {
-      emit(noFace(timestamp))
+      emit(noFace(timestamp), resultAt)
       return
     }
 
@@ -275,7 +360,7 @@ internal class GazeTracker(
     val pose = GazeFeatures.headPose(matrix)
     val features = GazeFeatures.compute(xs, ys, width, height, pose)
     if (features == null) {
-      emit(noFace(timestamp))
+      emit(noFace(timestamp), resultAt)
       return
     }
 
@@ -302,10 +387,12 @@ internal class GazeTracker(
         rightEyeBlink = rightBlink,
         latencyMs = latencySince(timestamp),
       ),
+      resultAt,
     )
   }
 
-  private fun emit(sample: Sample) {
+  private fun emit(sample: Sample, resultAt: Double) {
+    processingMsSum.add(SystemClock.uptimeMillis() - resultAt)
     emittedSamples.incrementAndGet()
     if (sample.faceDetected) faceSamples.incrementAndGet()
     listener.onSample(sample)
@@ -332,7 +419,6 @@ internal class GazeTracker(
   companion object {
     private const val TAG = "RNGaze"
     private const val MODEL_ASSET = "face_landmarker.task"
-    private const val BACKEND = "mediapipe-cpu"
 
     /** Resident set size from /proc/self/statm (second field, in pages). */
     private fun residentBytes(): Double =
