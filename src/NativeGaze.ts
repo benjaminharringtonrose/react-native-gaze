@@ -16,7 +16,8 @@ export type NativeGazeSample = {
   /**
    * Native best guess of the gaze point, normalized to the screen
    * (0,0 = top-left, 1,1 = bottom-right, portrait). Usable without calibration
-   * on iOS (geometric projection of the ARKit gaze ray); rough on Android.
+   * on iOS (a head + eye model fitted to recorded sessions; see
+   * benchmarks/README.md); rough on Android.
    */
   estimateX: number;
   estimateY: number;
