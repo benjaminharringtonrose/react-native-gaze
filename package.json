@@ -55,14 +55,14 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TODO/react-native-gaze.git"
+    "url": "git+https://github.com/benjaminharringtonrose/react-native-gaze.git"
   },
-  "author": "TODO <todo@example.com> (https://example.com)",
+  "author": "benjaminharringtonrose (https://github.com/benjaminharringtonrose)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/TODO/react-native-gaze/issues"
+    "url": "https://github.com/benjaminharringtonrose/react-native-gaze/issues"
   },
-  "homepage": "https://github.com/TODO/react-native-gaze#readme",
+  "homepage": "https://github.com/benjaminharringtonrose/react-native-gaze#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
