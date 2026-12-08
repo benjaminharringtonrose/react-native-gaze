@@ -6,6 +6,9 @@ benchmark harness in the example app, saved here. See
 
 ## Running
 
+Run each test **at least three times** and compare medians: single runs can
+be off by a whole frame of latency (see Findings).
+
 Build the example app in **Release** (Debug numbers are meaningless for
 performance) and install it on a physical device. Then tap **Benchmark**.
 
@@ -56,6 +59,8 @@ when a calibration was loaded.
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps (repeat) | 12.5 % CPU added, latency p50 38.0 ms ([json](results/iphone17-ios-performance30-25a2b64-run2.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps (repeat) | 13.4 % CPU added, latency p50 37.5 ms ([json](results/iphone17-ios-performance60-25a2b64-run2.json)) |
 
 ## Findings
 
@@ -102,11 +107,20 @@ when a calibration was loaded.
   is small. So the 30 fps video format is the lever for CPU, not our code.
 - **Delivery is clean at 60 too:** 16.7 ms intervals, p95 16.9 ms, no
   stutters. Memory 45 MB.
-- **Latency is one frame *worse* at 60 fps: 55 ms vs 38 ms (p50), with
-  little spread.** Unexplained so far. The extra ~17 ms is exactly one frame
-  at 60 fps, which suggests a frame of extra queueing somewhere between
-  capture and our delegate when every frame is processed. To investigate in
-  M1: time each stage (ARKit delivery, our processing, emit) separately.
+- ~~Latency is one frame worse at 60 fps (55 ms vs 38 ms).~~ **Did not
+  reproduce.** A repeat run of the same build gave 37.5 ms at 60 fps, the
+  same as at 30 fps. The first 60 fps run was an outlier.
+
+### Run-to-run variation (`25a2b64`, two runs each)
+
+| Setting | CPU added | Latency p50 |
+|---|---|---|
+| 30 fps | 12.5 %, 12.5 % | 38.2, 38.0 ms |
+| 60 fps | 13.0 %, 13.4 % | 54.7, 37.5 ms |
+
+CPU repeats within about half a point; latency usually within a millisecond
+but can jump by a frame. **Compare medians of at least three runs per
+setting**, not single runs.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
