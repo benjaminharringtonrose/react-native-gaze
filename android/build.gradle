@@ -1,14 +1,20 @@
-ext.Gaze = [
+ext.RNGaze = [
   minSdkVersion: 24,
-  compileSdkVersion: 36
+  compileSdkVersion: 36,
+  // Override from the app with `RNGaze_mediapipeVersion=...` / `RNGaze_cameraxVersion=...`
+  // in android/gradle.properties.
+  mediapipeVersion: "0.10.21",
+  cameraxVersion: "1.4.2",
 ]
 
 ext.getExtOrDefault = { prop ->
   if (rootProject.ext.has(prop)) {
     return rootProject.ext.get(prop)
   }
-
-  return Gaze[prop]
+  if (project.hasProperty("RNGaze_" + prop)) {
+    return project.property("RNGaze_" + prop)
+  }
+  return RNGaze[prop]
 }
 
 
@@ -22,7 +28,7 @@ if (project.extensions.findByName("kotlin") == null) {
 apply plugin: "com.facebook.react"
 
 android {
-  namespace "com.gaze"
+  namespace "com.rngaze"
 
   compileSdkVersion getExtOrDefault("compileSdkVersion")
 
@@ -33,4 +39,11 @@ android {
 
 dependencies {
   implementation "com.facebook.react:react-android"
+
+  def cameraxVersion = getExtOrDefault("cameraxVersion")
+  implementation "androidx.camera:camera-core:${cameraxVersion}"
+  implementation "androidx.camera:camera-camera2:${cameraxVersion}"
+  implementation "androidx.camera:camera-lifecycle:${cameraxVersion}"
+
+  implementation "com.google.mediapipe:tasks-vision:${getExtOrDefault("mediapipeVersion")}"
 }

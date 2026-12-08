@@ -1,4 +1,4 @@
-package com.gaze
+package com.rngaze
 
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.NativeModule
@@ -6,10 +6,10 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
-class GazePackage : BaseReactPackage() {
+class RNGazePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
-    return if (name == GazeModule.NAME) {
-      GazeModule(reactContext)
+    return if (name == RNGazeModule.NAME) {
+      RNGazeModule(reactContext)
     } else {
       null
     }
@@ -17,9 +17,9 @@ class GazePackage : BaseReactPackage() {
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
-      GazeModule.NAME to ReactModuleInfo(
-        name = GazeModule.NAME,
-        className = GazeModule.NAME,
+      RNGazeModule.NAME to ReactModuleInfo(
+        name = RNGazeModule.NAME,
+        className = RNGazeModule.NAME,
         canOverrideExistingModule = false,
         needsEagerInit = false,
         isCxxModule = false,
