@@ -270,3 +270,25 @@ Remaining error is still mostly bias. The pattern: the top row is accurate
 (0.3-0.6 cm at the top center and left), but lower on the screen the x
 estimates pull toward the center (targets at x = 0.1 read as x ≈ 0.5 in the
 middle and bottom rows), and the bottom row reads ~13% of the screen high.
+
+## Implicit calibration (M3)
+
+Simulated on the 8 sessions: the leave-one-session-out model, corrected with
+taps on k random targets of the held-out session (estimate = mean of the
+first 300 ms of each fixation), scored on the other targets.
+
+- Correcting the screen point (per-axis scale + offset, ridge prior toward
+  no change) does as well as re-fitting the eye model, and it is much
+  simpler and works on Android too. Tuned priors: scale 0.1 (raw Σp² units;
+  0.4 "edge taps" in the API), offset 2 taps.
+- Even with 30 of 35 targets known, held-out error is ~2.0 cm (median
+  1.7). The earlier "1.5 cm in-session floor" was scored on the targets it
+  was fitted to; this is the real ceiling for per-session calibration here.
+- With 20% bad taps (user looking elsewhere) across changing postures,
+  rejecting taps > 250 pt off and decay 0.9 per tap gave 2.1-2.4 cm vs
+  2.6-2.7 cm without them.
+
+The shipped `ImplicitCalibration` (defaults above) on the same sessions:
+0 / 1 / 3 / 5 / 12 / 25 taps -> 2.58 / 2.54 / 2.44 / 2.38 / 2.24 / 2.19 cm.
+This person trained the built-in model, so this is the least it can help;
+the benefit for other people is not measured yet.

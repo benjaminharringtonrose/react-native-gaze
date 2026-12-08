@@ -52,3 +52,10 @@ export {
   type ScreenGeometry,
   type TargetAccuracy,
 } from './benchmark';
+export {
+  ImplicitCalibration,
+  observeTouch,
+  type ImplicitCalibrationOptions,
+  type ImplicitObservationResult,
+  type SerializedImplicitCalibration,
+} from './implicitCalibration';

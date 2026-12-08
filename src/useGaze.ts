@@ -9,6 +9,11 @@ import {
 } from './Gaze';
 import type { GazeCalibration } from './calibration';
 import { GazeFilter, type SmoothingOptions } from './filter';
+import {
+  observeTouch,
+  type ImplicitCalibration,
+  type ImplicitObservationResult,
+} from './implicitCalibration';
 
 export type GazePoint = {
   /** Gaze position in window coordinates (dp / points). */
@@ -31,6 +36,13 @@ export type UseGazeOptions = {
   enabled?: boolean;
   /** Model from `<GazeCalibrationView>` / `GazeCalibration.fit`. */
   calibration?: GazeCalibration | null;
+  /**
+   * Opt-in implicit calibration: refines the uncalibrated estimate from
+   * taps (see `observe` in the result). Ignored while `calibration` is set.
+   * Keep the same instance across renders (useMemo / useRef) and persist it
+   * with `toJSON()` / `ImplicitCalibration.fromJSON()`.
+   */
+  implicitCalibration?: ImplicitCalibration | null;
   /** One Euro filter settings, or false to disable smoothing. */
   smoothing?: SmoothingOptions | false;
   /** Upper bound on samples per second. Default 30. */
@@ -57,6 +69,14 @@ export type UseGazeResult = {
   faceDetected: boolean;
   status: GazeStatus;
   error: GazeError | null;
+  /**
+   * Reports that the user is looking at a touched point, for
+   * `implicitCalibration`; use it as (or in) a Pressable's `onPressIn`.
+   * Returns null without an implicit calibration.
+   */
+  observeTouch: (event: {
+    nativeEvent: { pageX: number; pageY: number };
+  }) => ImplicitObservationResult | null;
 };
 
 /**
@@ -66,6 +86,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
   const {
     enabled = true,
     calibration = null,
+    implicitCalibration = null,
     smoothing,
     maxFrameRate,
     mode,
@@ -81,6 +102,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
   // Latest values for the event handler, without resubscribing.
   const latest = useRef({
     calibration,
+    implicitCalibration,
     width,
     height,
     trackState,
@@ -88,6 +110,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
   });
   latest.current = {
     calibration,
+    implicitCalibration,
     width,
     height,
     trackState,
@@ -105,7 +128,18 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
 
   useEffect(() => {
     filterRef.current?.reset();
-  }, [calibration]);
+  }, [calibration, implicitCalibration]);
+
+  const observe = useRef<UseGazeResult['observeTouch']>((event) => {
+    const l = latest.current;
+    if (!l.implicitCalibration) return null;
+    return observeTouch(
+      l.implicitCalibration,
+      event,
+      { width: l.width, height: l.height },
+      Gaze.now() ?? undefined
+    );
+  }).current;
 
   useEffect(() => {
     if (!enabled) {
@@ -122,13 +156,24 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
       if (sample.faceDetected !== lastFace) {
         lastFace = sample.faceDetected;
         setFaceDetected(sample.faceDetected);
-        if (!sample.faceDetected) filterRef.current?.reset();
+        if (!sample.faceDetected) {
+          filterRef.current?.reset();
+          latest.current.implicitCalibration?.clearSamples();
+        }
       }
       if (!sample.faceDetected) return;
 
       const l = latest.current;
       const calibrated = l.calibration?.predict(sample.features) ?? null;
-      const raw = calibrated ?? { x: sample.estimateX, y: sample.estimateY };
+      let raw = calibrated;
+      if (!raw) {
+        raw = { x: sample.estimateX, y: sample.estimateY };
+        const implicit = l.implicitCalibration;
+        if (implicit) {
+          implicit.addSample(sample.timestamp, raw);
+          raw = implicit.apply(raw);
+        }
+      }
       const smoothed = filterRef.current
         ? filterRef.current.next(raw.x, raw.y, sample.timestamp)
         : raw;
@@ -175,5 +220,5 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
     };
   }, [enabled, maxFrameRate, mode]);
 
-  return { point, faceDetected, status, error };
+  return { point, faceDetected, status, error, observeTouch: observe };
 }

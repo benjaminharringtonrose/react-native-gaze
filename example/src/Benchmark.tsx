@@ -30,6 +30,7 @@ import {
   dataCollectionTargets,
   Gaze,
   GazeFilter,
+  ImplicitCalibration,
   GazePointer,
   computeAccuracy,
   computePerformance,
@@ -73,7 +74,12 @@ const COLLECT_LABELS = [
 type Scene = 'none' | 'state' | 'animated' | 'reanimated';
 
 type Estimator =
-  'uncalibrated' | 'uncalibrated+filter' | 'calibrated' | 'calibrated+filter';
+  | 'uncalibrated'
+  | 'uncalibrated+filter'
+  | 'implicit'
+  | 'implicit+filter'
+  | 'calibrated'
+  | 'calibrated+filter';
 
 type Phase =
   | { kind: 'menu' }
@@ -85,6 +91,13 @@ type Phase =
       total: number;
     }
   | { kind: 'collect-intro' }
+  | {
+      kind: 'tap-run';
+      target: { x: number; y: number };
+      index: number;
+      total: number;
+    }
+  | { kind: 'tap-done'; accepted: number; rejected: number }
   | { kind: 'collect-done'; data: CollectRun }
   | { kind: 'accuracy-done'; report: AccuracyRun }
   | { kind: 'perf-run'; step: string; secondsLeft: number; scene: Scene }
@@ -105,6 +118,8 @@ type AccuracyRun = Meta & {
   settings: { settleMs: number; recordMs: number; maxFrameRate: number };
   results: Partial<Record<Estimator, AccuracyReport>>;
   calibrationTrainingError: number | null;
+  /** Taps the implicit calibration had accepted when the test ran. */
+  implicitObservations: number;
 };
 
 /**
@@ -171,6 +186,13 @@ export function Benchmark({
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
   const cancelled = useRef(false);
+  // Implicit calibration trained by the tap test; lives while this screen is
+  // open and is scored by the accuracy test.
+  const implicitRef = useRef(new ImplicitCalibration());
+  const tapResolve = useRef<
+    ((e: { pageX: number; pageY: number }) => void) | null
+  >(null);
+  const { width: winW, height: winH } = useWindowDimensions();
   useEffect(
     () => () => {
       cancelled.current = true;
@@ -186,22 +208,21 @@ export function Benchmark({
       return;
     }
 
-    const estimators: Estimator[] = calibration
-      ? [
-          'uncalibrated',
-          'uncalibrated+filter',
-          'calibrated',
-          'calibrated+filter',
-        ]
-      : ['uncalibrated', 'uncalibrated+filter'];
+    const implicit = implicitRef.current.count > 0 ? implicitRef.current : null;
+    const estimators: Estimator[] = ['uncalibrated', 'uncalibrated+filter'];
+    if (implicit) estimators.push('implicit', 'implicit+filter');
+    if (calibration) estimators.push('calibrated', 'calibrated+filter');
     const recorded: Record<Estimator, AccuracySample[]> = {
       'uncalibrated': [],
       'uncalibrated+filter': [],
+      'implicit': [],
+      'implicit+filter': [],
       'calibrated': [],
       'calibrated+filter': [],
     };
     const filters = {
       uncalibrated: new GazeFilter(),
+      implicit: new GazeFilter(),
       calibrated: new GazeFilter(),
     };
     // Which target is shown, and whether we are past its settle time.
@@ -210,11 +231,17 @@ export function Benchmark({
     const sub = Gaze.addSampleListener((s) => {
       if (!s.faceDetected) {
         filters.uncalibrated.reset();
+        filters.implicit.reset();
         filters.calibrated.reset();
       }
       const raw = s.faceDetected ? { x: s.estimateX, y: s.estimateY } : null;
       const smoothed = raw
         ? filters.uncalibrated.next(raw.x, raw.y, s.timestamp)
+        : null;
+      // Scored only: the test itself does not feed the implicit calibration.
+      const imp = raw && implicit ? implicit.apply(raw) : null;
+      const impSmoothed = imp
+        ? filters.implicit.next(imp.x, imp.y, s.timestamp)
         : null;
       const cal = raw && calibration ? calibration.predict(s.features) : null;
       const calSmoothed = cal
@@ -231,6 +258,10 @@ export function Benchmark({
       };
       recorded.uncalibrated.push({ ...base, point: raw });
       recorded['uncalibrated+filter'].push({ ...base, point: smoothed });
+      if (implicit) {
+        recorded.implicit.push({ ...base, point: imp });
+        recorded['implicit+filter'].push({ ...base, point: impSmoothed });
+      }
       if (calibration) {
         recorded.calibrated.push({ ...base, point: cal });
         recorded['calibrated+filter'].push({ ...base, point: calSmoothed });
@@ -277,9 +308,61 @@ export function Benchmark({
       },
       results,
       calibrationTrainingError: calibration?.trainingError ?? null,
+      implicitObservations: implicit?.count ?? 0,
     };
     logResult(report);
     setPhase({ kind: 'accuracy-done', report });
+  }
+
+  async function runTapTraining() {
+    cancelled.current = false;
+    // 12 targets away from the accuracy test's, in a shuffled order.
+    const targets = dataCollectionTargets(3, 4, 0.2);
+    const implicit = implicitRef.current;
+    let accepted = 0;
+    let rejected = 0;
+    const sub = Gaze.addSampleListener((s) => {
+      if (s.faceDetected) {
+        implicit.addSample(s.timestamp, { x: s.estimateX, y: s.estimateY });
+      } else {
+        implicit.clearSamples();
+      }
+    });
+    const handle = Gaze.acquire({ maxFrameRate: ACCURACY_FPS });
+    try {
+      await handle.ready;
+      for (let i = 0; i < targets.length; i++) {
+        if (cancelled.current) return;
+        setPhase({
+          kind: 'tap-run',
+          target: targets[i]!,
+          index: i,
+          total: targets.length,
+        });
+        // Wait for the tap; it reports where the finger landed.
+        const touch = await new Promise<{ pageX: number; pageY: number }>(
+          (resolve) => {
+            tapResolve.current = resolve;
+          }
+        );
+        if (cancelled.current) return;
+        const result = implicit.observe(
+          { x: touch.pageX / winW, y: touch.pageY / winH },
+          { width: winW, height: winH },
+          Gaze.now() ?? undefined
+        );
+        if (result === 'accepted') accepted++;
+        else rejected++;
+      }
+    } catch (e) {
+      setPhase({ kind: 'error', message: String((e as Error)?.message ?? e) });
+      return;
+    } finally {
+      tapResolve.current = null;
+      sub.remove();
+      handle.release();
+    }
+    setPhase({ kind: 'tap-done', accepted, rejected });
   }
 
   async function runCollect(label: string) {
@@ -491,6 +574,19 @@ export function Benchmark({
             onPress={() => setPhase({ kind: 'accuracy-intro' })}
           />
           <Text style={[styles.body, styles.gap]}>
+            Implicit calibration: tap 12 dots, looking at each as you tap. The
+            next accuracy tests also score the corrected estimate (
+            {implicitRef.current.count} taps learned so far).
+          </Text>
+          <Button label="Tap training (12 taps)" onPress={runTapTraining} />
+          <Button
+            label="Reset implicit calibration"
+            onPress={() => {
+              implicitRef.current.reset();
+              setPhase({ kind: 'menu' });
+            }}
+          />
+          <Text style={[styles.body, styles.gap]}>
             Data collection (for gaze-model development): look at 35 dots (about
             1 min) and share the raw tracker data. Pick the posture that matches
             how you hold the phone.
@@ -597,6 +693,43 @@ export function Benchmark({
                 message: JSON.stringify(data),
               })
             }
+          />
+        </Page>
+      );
+    }
+
+    case 'tap-run':
+      return (
+        <TargetScreen
+          target={phase.target}
+          index={phase.index}
+          total={phase.total}
+          onPressTarget={(e) => tapResolve.current?.(e)}
+          onCancel={() => {
+            cancelled.current = true;
+            // Release the pending tap so the run ends and stops the camera.
+            tapResolve.current?.({ pageX: -1, pageY: -1 });
+            setPhase({ kind: 'menu' });
+          }}
+        />
+      );
+
+    case 'tap-done': {
+      const c = implicitRef.current.correction;
+      return (
+        <Page title="Tap training" onClose={() => setPhase({ kind: 'menu' })}>
+          <Text style={styles.body}>
+            {phase.accepted} taps used, {phase.rejected} ignored (too far from
+            the estimate, or no face). {implicitRef.current.count} in total.
+          </Text>
+          <Text style={styles.body}>
+            Correction: x scale {c.x.scale.toFixed(2)}, offset{' '}
+            {c.x.offset.toFixed(3)}; y scale {c.y.scale.toFixed(2)}, offset{' '}
+            {c.y.offset.toFixed(3)}.
+          </Text>
+          <Button
+            label="Run the accuracy test"
+            onPress={() => setPhase({ kind: 'accuracy-intro' })}
           />
         </Page>
       );
@@ -771,17 +904,28 @@ function TargetScreen({
   index,
   total,
   onCancel,
+  onPressTarget,
 }: {
   target: { x: number; y: number };
   index: number;
   total: number;
   onCancel: () => void;
+  /** Makes the dot tappable; reports where the finger landed. */
+  onPressTarget?: (touch: { pageX: number; pageY: number }) => void;
 }) {
   const { width, height } = useWindowDimensions();
   const size = 28;
   return (
     <View style={styles.targetScreen}>
-      <View
+      <Pressable
+        disabled={!onPressTarget}
+        hitSlop={24}
+        onPressIn={(e) =>
+          onPressTarget?.({
+            pageX: e.nativeEvent.pageX,
+            pageY: e.nativeEvent.pageY,
+          })
+        }
         style={[
           styles.target,
           {
@@ -794,7 +938,7 @@ function TargetScreen({
         ]}
       >
         <View style={styles.targetCenter} />
-      </View>
+      </Pressable>
       <Text style={styles.progress}>
         {index + 1} / {total}
       </Text>

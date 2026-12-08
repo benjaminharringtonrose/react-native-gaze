@@ -1,0 +1,68 @@
+# ImplicitCalibration
+
+Opt-in. Refines the uncalibrated gaze estimate from moments when your app knows where the user is looking, such as a tap on a button. There is no calibration screen.
+
+```tsx
+import { ImplicitCalibration, useGaze } from 'react-native-gaze';
+
+function Screen() {
+  const implicit = useMemo(() => new ImplicitCalibration(), []);
+  const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
+
+  return (
+    <Pressable onPressIn={observeTouch} onPress={openItem}>
+      <Text>Open</Text>
+    </Pressable>
+  );
+}
+```
+
+`observeTouch` takes the touch event, finds what the tracker estimated in the 400 ms before the touch, and learns the difference. Use `onPressIn`: the eyes are on a target when the finger lands, and they may already have moved on by `onPress`. `useGazeAnimated` and `useGazeSharedValue` return `observeTouch` too.
+
+## How it works
+
+The correction is a scale and an offset on each axis, about the screen center. It starts as "no change", and a prior keeps it close to that, so one or two taps move it only a little.
+
+- **Bad taps are ignored.** A tap more than `maxDistance` (250 pt, about 4 cm) from the current estimate doesn't count. The user was probably not looking at what they tapped.
+- **Old taps fade.** Each new tap keeps 90% of the weight of earlier ones, so roughly the last 10 taps count. The correction follows changes in posture.
+- **It applies only to the uncalibrated estimate.** It is ignored while a [`GazeCalibration`](/api/gaze-calibration) is in use.
+
+## What to expect
+
+On recorded sessions from one person on an iPhone 17, error on targets it never saw:
+
+| Taps | Error |
+|---|---|
+| 0 | 2.6 cm |
+| 3 | 2.4 cm |
+| 5 | 2.4 cm |
+| 12 | 2.2 cm |
+
+That person's data trained the built-in model, so this is the case where implicit calibration helps least. For other people it is expected to matter more, but that hasn't been measured yet.
+
+## Options
+
+```ts
+new ImplicitCalibration({
+  scalePrior: 0.4,   // resistance to stretching, in edge-of-screen taps
+  offsetPrior: 2,    // resistance to shifting, in taps
+  decay: 0.9,        // weight kept by earlier taps at each new one
+  maxDistance: 250,  // ignore taps farther than this from the estimate (pt)
+  windowMs: 400,     // gaze samples before the tap that are used
+});
+```
+
+## Methods
+
+| Method | Description |
+|---|---|
+| `observe(target, screen, now?)` | The user is looking at `target` (normalized 0..1). Returns `'accepted'`, `'too-far'` or `'no-data'`. `screen` is `{ width, height }` in points. |
+| `add(estimate, target)` | Adds a pair directly, without the distance check. |
+| `apply(point)` | The corrected point. |
+| `addSample(timestamp, point)` | Records an uncorrected estimate. `useGaze` does this for you. |
+| `reset()` | Back to no correction. |
+| `count` | Taps accepted so far. |
+| `correction` | `{ x: { scale, offset }, y: { scale, offset } }` |
+| `toJSON()` / `ImplicitCalibration.fromJSON(data)` | Save it between launches, for example with AsyncStorage or MMKV. |
+
+`observeTouch(calibration, event, screen, now?)` is also exported as a standalone function, for use outside `useGaze`.
