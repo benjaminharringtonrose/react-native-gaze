@@ -66,7 +66,12 @@ Errors reach you as `{ code: string, message: string }`. They come through `useG
 type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
 type GazeStatus = 'idle' | 'starting' | 'running' | 'error';
 type GazeError = { code: string; message: string };
-type GazeStartOptions = { maxFrameRate?: number };
+type GazeMode = 'efficient' | 'responsive';
+type GazeStartOptions = {
+  maxFrameRate?: number;
+  mode?: GazeMode; // default 'efficient'
+  androidDelegate?: 'gpu' | 'cpu'; // default 'gpu', falls back to the CPU
+};
 type SmoothingOptions = { minCutoff?: number; beta?: number; derivativeCutoff?: number };
 type CalibrationFitOptions = { degree?: 'linear' | 'quadratic'; regularization?: number };
 ```

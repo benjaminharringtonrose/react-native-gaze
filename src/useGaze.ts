@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
-import { Gaze, type GazeError, type GazeSample } from './Gaze';
+import {
+  Gaze,
+  type GazeError,
+  type GazeMode,
+  type GazeSample,
+  type GazeStartOptions,
+} from './Gaze';
 import type { GazeCalibration } from './calibration';
 import { GazeFilter, type SmoothingOptions } from './filter';
 
@@ -30,6 +36,11 @@ export type UseGazeOptions = {
   /** Upper bound on samples per second. Default 30. */
   maxFrameRate?: number;
   /**
+   * 'efficient' (default): least CPU. 'responsive': lowest latency, for a live
+   * pointer. See `GazeMode`.
+   */
+  mode?: GazeMode;
+  /**
    * Called for every sample (with the face in view), without re-rendering.
    * Use it to drive Animated / Reanimated values.
    */
@@ -57,6 +68,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
     calibration = null,
     smoothing,
     maxFrameRate,
+    mode,
     trackState = true,
   } = options;
   const { width, height } = useWindowDimensions();
@@ -138,7 +150,10 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
       setStatus('error');
     });
 
-    const handle = Gaze.acquire(maxFrameRate != null ? { maxFrameRate } : {});
+    const startOptions: GazeStartOptions = {};
+    if (maxFrameRate != null) startOptions.maxFrameRate = maxFrameRate;
+    if (mode != null) startOptions.mode = mode;
+    const handle = Gaze.acquire(startOptions);
     handle.ready.then(
       () => active && setStatus('running'),
       (e: unknown) => {
@@ -158,7 +173,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
       errorSub.remove();
       handle.release();
     };
-  }, [enabled, maxFrameRate]);
+  }, [enabled, maxFrameRate, mode]);
 
   return { point, faceDetected, status, error };
 }

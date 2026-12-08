@@ -3,6 +3,7 @@ export {
   type CameraPermissionStatus,
   type GazeDeviceInfo,
   type GazeError,
+  type GazeMode,
   type GazeSample,
   type GazeStats,
   type GazeStartOptions,

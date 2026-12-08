@@ -60,13 +60,26 @@ useGaze({
 });
 ```
 
-## Battery and heat
+## Battery and latency
 
-The camera and the face model are the main costs, not the JavaScript. To save power:
+The camera and the face model are the main costs, not the JavaScript. Our own native code takes about 0.02 ms per frame, and handing a sample to JavaScript about 0.2 ms (measured on an iPhone 17).
+
+The `mode` option picks between power and latency:
+
+| | `efficient` (default) | `responsive` |
+|---|---|---|
+| Camera | No faster than `maxFrameRate` | Fastest rate, frames dropped down to `maxFrameRate` |
+| iPhone 17, 30 samples/s: CPU added | 7.6 % of a core | 12.5 % of a core |
+| iPhone 17, 30 samples/s: latency, capture → JS (median) | ~66 ms | ~38 ms |
+| Use it for | Dwell selection, long sessions, accessibility | A pointer that follows the eyes on screen |
+
+Numbers come from the [benchmark harness](https://github.com/benjaminharringtonrose/react-native-gaze/tree/main/benchmarks); iOS only for now (Android ignores `mode`).
+
+To save more power:
 
 - **Run only when needed.** Pass `enabled: false` when the screen isn't visible.
 - **Lower the frame rate.** 15 samples per second is plenty for dwell selection.
-- **Android:** the analysis resolution is 640×480, and MediaPipe runs on the CPU.
+- **Android:** MediaPipe runs on the GPU when the device supports it (`androidDelegate: 'cpu'` forces the CPU). The analysis resolution is 640×480.
 
 ## Where the work happens
 

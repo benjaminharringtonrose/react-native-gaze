@@ -193,7 +193,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
     configuration.maximumNumberOfTrackedFaces = 1;
     // ARKit tracks every camera frame, so a 60 fps format at a 30 fps cap
     // does twice the work for frames we then drop.
-    ARVideoFormat *format = chooseVideoFormat(self.maxFrameRate);
+    // Responsive mode keeps ARKit's default format: at a 30 fps cap that is
+    // ~1 frame less latency for ~1.6x the CPU (see benchmarks/README.md).
+    ARVideoFormat *format =
+        self.responsive ? nil : chooseVideoFormat(self.maxFrameRate);
     if (format != nil) {
       configuration.videoFormat = format;
     }

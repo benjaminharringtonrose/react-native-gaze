@@ -81,6 +81,7 @@ type PerformanceRun = Meta & {
   settings: {
     maxFrameRate: number;
     androidDelegate: string;
+    mode: string;
     idleMs: number;
     warmupMs: number;
     durationMs: number;
@@ -230,7 +231,8 @@ export function Benchmark({
 
   async function runPerformance(
     maxFrameRate: number,
-    androidDelegate?: 'gpu' | 'cpu'
+    androidDelegate?: 'gpu' | 'cpu',
+    mode: 'efficient' | 'responsive' = 'efficient'
   ) {
     cancelled.current = false;
     const countdown = async (step: string, ms: number) => {
@@ -267,7 +269,9 @@ export function Benchmark({
       const idleCpuPercent = cpuPercent(idleStart, idleEnd);
 
       handle = Gaze.acquire(
-        androidDelegate ? { maxFrameRate, androidDelegate } : { maxFrameRate }
+        androidDelegate
+          ? { maxFrameRate, mode, androidDelegate }
+          : { maxFrameRate, mode }
       );
       await handle.ready;
       await countdown('Warming up', WARMUP_MS);
@@ -284,6 +288,7 @@ export function Benchmark({
         settings: {
           maxFrameRate,
           androidDelegate: androidDelegate ?? 'default',
+          mode,
           idleMs: IDLE_MS,
           warmupMs: WARMUP_MS,
           durationMs: PERF_MS,
@@ -339,6 +344,10 @@ export function Benchmark({
           <Button
             label="Performance test (60 fps)"
             onPress={() => runPerformance(60)}
+          />
+          <Button
+            label="Performance test (30 fps, responsive)"
+            onPress={() => runPerformance(30, undefined, 'responsive')}
           />
           {Platform.OS === 'android' ? (
             <Button

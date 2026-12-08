@@ -9,7 +9,25 @@ import NativeGaze, {
 
 export type GazeSample = NativeGazeSample;
 export type GazeError = NativeGazeError;
-export type GazeStartOptions = NativeGazeStartOptions;
+/**
+ * - `efficient` (default): run the camera no faster than `maxFrameRate`.
+ *   Least CPU and battery. On iOS at 30 fps this costs about one extra frame
+ *   of latency (measured on an iPhone 17: 7.6 % vs 12.5 % CPU, ~66 vs ~38 ms).
+ * - `responsive`: keep the camera at its fastest rate and drop frames down to
+ *   `maxFrameRate`. Lowest latency, for apps that draw a live pointer.
+ *
+ * iOS only for now; Android ignores it.
+ */
+export type GazeMode = 'efficient' | 'responsive';
+
+export type GazeStartOptions = Omit<
+  NativeGazeStartOptions,
+  'mode' | 'androidDelegate'
+> & {
+  mode?: GazeMode;
+  /** Android: 'gpu' (default, falls back to the CPU) or 'cpu'. */
+  androidDelegate?: 'gpu' | 'cpu';
+};
 export type GazeStats = NativeGazeStats;
 export type GazeDeviceInfo = NativeGazeDeviceInfo;
 export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';

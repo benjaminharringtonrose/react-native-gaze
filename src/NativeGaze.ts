@@ -96,6 +96,10 @@ export type NativeGazeStartOptions = {
   /** Upper bound on emitted samples per second. Default 30. */
   maxFrameRate?: number;
   /**
+   * 'efficient' (default) or 'responsive'. See `GazeStartOptions` in Gaze.ts.
+   */
+  mode?: string;
+  /**
    * Android only: 'gpu' (default) runs MediaPipe on the GPU when the device
    * supports it, falling back to the CPU; 'cpu' forces the CPU.
    * `Gaze.getStats().backend` reports which one is running.
