@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitepress';
+
+// The library's version, for the nav bar; read so it never goes stale.
+const { version } = JSON.parse(
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+) as { version: string };
 
 const repo = 'https://github.com/benjaminharringtonrose/react-native-gaze';
 
@@ -35,7 +41,7 @@ export default defineConfig({
       { text: 'API', link: '/api/', activeMatch: '/api/' },
       { text: 'How it works', link: '/guide/how-it-works' },
       {
-        text: '0.1.0',
+        text: version,
         items: [
           { text: 'Roadmap', link: '/roadmap' },
           { text: 'Contributing', link: '/contributing' },
