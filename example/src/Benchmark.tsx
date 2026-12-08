@@ -97,7 +97,12 @@ type Phase =
       index: number;
       total: number;
     }
-  | { kind: 'tap-done'; accepted: number; rejected: number }
+  | {
+      kind: 'tap-done';
+      accepted: number;
+      rejected: number;
+      touchOffset: { x: number; y: number };
+    }
   | { kind: 'collect-done'; data: CollectRun }
   | { kind: 'accuracy-done'; report: AccuracyRun }
   | { kind: 'perf-run'; step: string; secondsLeft: number; scene: Scene }
@@ -120,6 +125,8 @@ type AccuracyRun = Meta & {
   calibrationTrainingError: number | null;
   /** Taps the implicit calibration had accepted when the test ran. */
   implicitObservations: number;
+  /** Mean touch position relative to the dot centers in tap training, pt. */
+  implicitTapOffsetPt: { x: number; y: number } | null;
 };
 
 /**
@@ -189,6 +196,7 @@ export function Benchmark({
   // Implicit calibration trained by the tap test; lives while this screen is
   // open and is scored by the accuracy test.
   const implicitRef = useRef(new ImplicitCalibration());
+  const tapOffsetRef = useRef<{ x: number; y: number } | null>(null);
   const tapResolve = useRef<
     ((e: { pageX: number; pageY: number }) => void) | null
   >(null);
@@ -309,6 +317,7 @@ export function Benchmark({
       results,
       calibrationTrainingError: calibration?.trainingError ?? null,
       implicitObservations: implicit?.count ?? 0,
+      implicitTapOffsetPt: implicit ? tapOffsetRef.current : null,
     };
     logResult(report);
     setPhase({ kind: 'accuracy-done', report });
@@ -321,6 +330,8 @@ export function Benchmark({
     const implicit = implicitRef.current;
     let accepted = 0;
     let rejected = 0;
+    // Where the finger landed relative to the dot center, in points.
+    const offsets: { x: number; y: number }[] = [];
     const sub = Gaze.addSampleListener((s) => {
       if (s.faceDetected) {
         implicit.addSample(s.timestamp, { x: s.estimateX, y: s.estimateY });
@@ -346,8 +357,15 @@ export function Benchmark({
           }
         );
         if (cancelled.current) return;
+        const target = targets[i]!;
+        offsets.push({
+          x: touch.pageX - target.x * winW,
+          y: touch.pageY - target.y * winH,
+        });
+        // Learn from the dot's center, not the touch point: a thumb lands
+        // off-center (see touchOffset), while the eyes are on the dot.
         const result = implicit.observe(
-          { x: touch.pageX / winW, y: touch.pageY / winH },
+          target,
           { width: winW, height: winH },
           Gaze.now() ?? undefined
         );
@@ -362,7 +380,15 @@ export function Benchmark({
       sub.remove();
       handle.release();
     }
-    setPhase({ kind: 'tap-done', accepted, rejected });
+    const mean = (k: 'x' | 'y') =>
+      offsets.reduce((a, o) => a + o[k], 0) / Math.max(1, offsets.length);
+    tapOffsetRef.current = { x: mean('x'), y: mean('y') };
+    setPhase({
+      kind: 'tap-done',
+      accepted,
+      rejected,
+      touchOffset: tapOffsetRef.current,
+    });
   }
 
   async function runCollect(label: string) {
@@ -583,6 +609,7 @@ export function Benchmark({
             label="Reset implicit calibration"
             onPress={() => {
               implicitRef.current.reset();
+              tapOffsetRef.current = null;
               setPhase({ kind: 'menu' });
             }}
           />
@@ -726,6 +753,11 @@ export function Benchmark({
             Correction: x scale {c.x.scale.toFixed(2)}, offset{' '}
             {c.x.offset.toFixed(3)}; y scale {c.y.scale.toFixed(2)}, offset{' '}
             {c.y.offset.toFixed(3)}.
+          </Text>
+          <Text style={styles.body}>
+            Your finger landed {phase.touchOffset.x.toFixed(0)} pt right and{' '}
+            {phase.touchOffset.y.toFixed(0)} pt below the dot centers on
+            average.
           </Text>
           <Button
             label="Run the accuracy test"

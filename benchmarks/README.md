@@ -292,3 +292,19 @@ The shipped `ImplicitCalibration` (defaults above) on the same sessions:
 0 / 1 / 3 / 5 / 12 / 25 taps -> 2.58 / 2.54 / 2.44 / 2.38 / 2.24 / 2.19 cm.
 This person trained the built-in model, so this is the least it can help;
 the benefit for other people is not measured yet.
+
+### On-device: implicit calibration, first run (18cb308)
+
+Tap training (12 taps, all accepted), then the 13-target accuracy test, face
+at 29 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.55 cm | 1.46 | 2.77 |
+| implicit | 1.57 cm | 1.36 | 2.53 |
+
+Neutral. The uncalibrated model alone was under 2 cm in this run. The
+correction moved estimates right by ~7% of the width: better on the right
+column, worse on the left. Suspected cause: the harness learned from the
+touch point, and a right thumb lands right of the dot. The harness now
+learns from the dot center and reports the mean touch offset.
