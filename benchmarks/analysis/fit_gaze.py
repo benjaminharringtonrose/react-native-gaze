@@ -11,8 +11,11 @@ never seen (the calibration-free case). Errors are in cm on the screen plane.
 Models
   native      the shipped estimate (ARKit lookAtPoint ray -> screen)
   eyes        mean of the two per-eye rays (leftEyeTransform/rightEyeTransform)
-  eyes+fit    per-eye rays with eye-in-head angles corrected by a linear model
-              of the eye blendshapes and head pitch (few parameters, geometric)
+  eyes+fit    per-eye rays with their angles corrected by a linear model of
+              the eye blendshapes and head direction
+  head+eye    gaze angle = linear in head angles, ARKit's eye-in-head angles
+              (which it under-reports ~2-3x), eye blendshapes, squint/wide;
+              per-eye rays from the eye positions to the screen. 13 params/eye.
   ridge       direct ridge regression from raw signals to the screen point
               (many parameters; most likely to overfit one person)
 """
@@ -123,6 +126,38 @@ def fit_eyes(train, lam=1e-3):
     return coef
 
 
+def head_eye_design(s, side):
+    r = s["raw"]
+    L = "Left" if side == "left" else "Right"
+    h = angles(v3(r, "faceAxisZ"))
+    e = angles(v3(r, f"{side}EyeDir")) - h
+    return np.stack([
+        np.ones(len(h)), h[:, 0], h[:, 1], e[:, 0], e[:, 1],
+        r[f"eyeLookUp{L}"], r[f"eyeLookDown{L}"],
+        r[f"eyeLookIn{L}"], r[f"eyeLookOut{L}"],
+        r[f"eyeSquint{L}"], r[f"eyeWide{L}"],
+    ], axis=1)
+
+
+def fit_head_eye(train, lam=1e-4):
+    W = {}
+    for side in ("left", "right"):
+        X = np.concatenate([head_eye_design(s, side) for s in train])
+        Y = np.concatenate([
+            angles(np.concatenate([s["target"], np.zeros((len(s["ti"]), 1))], 1)
+                   - v3(s["raw"], f"{side}EyePos")) for s in train])
+        R = lam * len(X) * np.eye(X.shape[1])
+        R[0, 0] = 0
+        W[side] = np.linalg.solve(X.T @ X + R, X.T @ Y)
+
+    def predict(s):
+        hits = [hit(v3(s["raw"], f"{side}EyePos"),
+                    from_angles(head_eye_design(s, side) @ W[side]))
+                for side in ("left", "right")]
+        return (hits[0] + hits[1]) / 2
+    return predict
+
+
 def ridge_design(s):
     r = s["raw"]
     cols = [np.ones(len(s["dist"]))] + [r[k] for k in sorted(r)]
@@ -156,7 +191,7 @@ def main(paths):
     for s in sessions:
         print(f"  {s['name']}: {s['label']!r}, {len(s['ti'])} samples, "
               f"face at {np.median(s['dist']) * 100:.0f} cm")
-    models = ["native", "eyes", "eyes+fit", "ridge"]
+    models = ["native", "eyes", "eyes+fit", "head+eye", "ridge"]
     table = {m: [] for m in models}
     for i, s in enumerate(sessions):
         train = sessions[:i] + sessions[i + 1:]
@@ -164,6 +199,7 @@ def main(paths):
         table["eyes"].append(score(s, eyes_hit(s)))
         if train:
             table["eyes+fit"].append(score(s, eyes_hit(s, fit_eyes(train))))
+            table["head+eye"].append(score(s, fit_head_eye(train)(s)))
             table["ridge"].append(score(s, fit_ridge(train)(s)))
     print("\nleave-one-session-out error, cm (mean / median over targets; bias)")
     print(f"{'model':10s}" + "".join(f"{s['name'][:14]:>22s}" for s in sessions)

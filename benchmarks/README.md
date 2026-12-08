@@ -191,3 +191,38 @@ and shares a JSON file with every sample's raw ARKit signals
 
 Collect several sessions in different postures and distances; one session
 cannot show whether a model generalizes.
+
+### First data: iPhone 17, one person, 4 sessions (2026-12-08)
+
+Sessions: sitting with the phone at chest height (face 36 cm away), sitting
+with the phone at the face (24 cm), standing (36 cm), lying down (28 cm).
+Leave-one-session-out error, mean over the 35 targets:
+
+| model | lying | sit, chest | sit, face | standing | mean |
+| --- | --- | --- | --- | --- | --- |
+| native (shipped) | 7.5 | 10.4 | 4.7 | 9.1 | **7.9 cm** |
+| eyes (per-eye rays) | 7.5 | 10.4 | 4.7 | 9.1 | 7.9 cm |
+| head+eye | 2.1 | 2.7 | 4.2 | 2.2 | **2.8 cm** |
+| ridge (all signals) | 7.9 | 2.6 | 11.6 | 2.5 | 6.2 cm |
+
+Findings:
+
+- ARKit's eye direction mostly follows the head: it reports the eye's
+  rotation in the head at about 1/2 to 1/3 of the true angle, and a pitch
+  offset that tracks head pitch (offset ≈ head pitch + 4°). Per-eye rays
+  carry the same error as `lookAtPoint`.
+- Modeling gaze as head angle + scaled eye-in-head angle + eye blendshapes
+  (13 parameters per eye) gets 2.1–2.7 cm on sessions it never saw, except
+  the phone-at-face session (4.2 cm). That session is the only one with the
+  head tilted down toward the phone (−4° vs +18–30°) and the only one with
+  `eyeLookUp` active: it is outside what the other three cover. Fitting
+  inside each session gives 1.1–1.6 cm, so the signal is there; more varied
+  sessions should close the gap.
+- Free-form ridge regression overfits badly (11.6 cm on the out-of-range
+  session). Keep the model geometric.
+- A per-session constant offset (what one implicit calibration point could
+  fix) is small for most sessions (≤ 2 cm) and does not rescue the
+  out-of-range one: coverage, not calibration, is the next lever.
+
+Raw session files are not committed (they are face-tracking data of a real
+person); `benchmarks/data/` is git-ignored.
