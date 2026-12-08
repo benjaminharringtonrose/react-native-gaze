@@ -11,25 +11,23 @@
 
 ## Install the package
 
-react-native-gaze is not published to npm yet. Install it from GitHub:
-
 ::: code-group
 
 ```sh [npm]
-npm install github:benjaminharringtonrose/react-native-gaze
+npm install react-native-gaze
 ```
 
 ```sh [yarn]
-yarn add react-native-gaze@github:benjaminharringtonrose/react-native-gaze
+yarn add react-native-gaze
 ```
 
 ```sh [pnpm]
-pnpm add github:benjaminharringtonrose/react-native-gaze
+pnpm add react-native-gaze
 ```
 
 :::
 
-The package builds its JavaScript output (`lib/`) when it is installed from git, through its `prepare` script.
+To try unreleased changes, install from GitHub instead: `npm install github:benjaminharringtonrose/react-native-gaze`. The package builds its JavaScript output (`lib/`) through its `prepare` script when installed from git.
 
 ## iOS
 

@@ -4,10 +4,8 @@ This page takes you from an empty screen to a dot that follows your eyes. It ass
 
 ## 1. Install
 
-The package is not on npm yet. Install it from GitHub:
-
 ```sh
-npm install github:benjaminharringtonrose/react-native-gaze
+npm install react-native-gaze
 ```
 
 Then follow the [platform setup](/guide/installation). In short:

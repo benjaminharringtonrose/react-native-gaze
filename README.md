@@ -1,5 +1,7 @@
 # react-native-gaze
 
+[![npm](https://img.shields.io/npm/v/react-native-gaze.svg)](https://www.npmjs.com/package/react-native-gaze) [![license](https://img.shields.io/npm/l/react-native-gaze.svg)](LICENSE)
+
 On-device eye gaze tracking for React Native: where on the screen the user is looking, from the front camera, with no images leaving the device.
 
 **📖 Documentation: https://benjaminharringtonrose.github.io/react-native-gaze/**
@@ -10,14 +12,12 @@ On-device eye gaze tracking for React Native: where on the screen the user is lo
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
-> **Status: pre-release (0.1.0), not on npm yet.** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android code has not been built yet. See [Verification status](#verification-status).
+> **Status: pre-release (0.1.0).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android code has not been built yet. See [Verification status](#verification-status).
 
 ## Installation
 
-Not on npm yet; install from GitHub:
-
 ```sh
-npm install github:benjaminharringtonrose/react-native-gaze
+npm install react-native-gaze
 ```
 
 ### iOS
