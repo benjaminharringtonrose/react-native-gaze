@@ -54,6 +54,7 @@ when a calibration was loaded.
 | Date | Device | Commit | Kind | Headline |
 |---|---|---|---|---|
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
 
 ## Findings
 
@@ -74,6 +75,23 @@ when a calibration was loaded.
   13 targets it leaves 2.9 cm mean error (4.0 cm leave-one-out), mostly from
   the bottom row. The input signal itself needs to improve, not just the
   mapping.
+
+### Baseline, iPhone 17, performance at 30 fps (`25a2b64`)
+
+- **Delivery is clean:** exactly 30.0 samples/s, JS intervals p95 36.6 ms,
+  no stutters, the face found in every frame.
+- **ARKit runs at 60 fps and we throw half away.** The camera delivered
+  60 fps, and the 30 fps cap drops every other frame *after* ARKit has
+  already done its face tracking on it. Picking a 30 fps
+  `ARFaceTrackingConfiguration` video format (where one exists) should cut
+  ARKit's share of the work roughly in half.
+- **CPU: 12.5 % of one core added by tracking** (13.3 % total, 0.8 % idle).
+  This counts the app process only; ARKit work done on the GPU / Neural
+  Engine or in system daemons is not included.
+- **Latency 38 ms (p50) from capture to JS hand-off,** most of it inside
+  ARKit before the frame reaches our delegate (our own per-frame work is
+  small). Over 1 frame at 30 fps, so worth tracking as M1 changes land.
+- **Memory 40 MB** for the whole process.
 
 What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
