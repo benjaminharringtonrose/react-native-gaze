@@ -18,6 +18,8 @@ yarn
 | `yarn example ios` / `yarn example android` | Run the example app |
 | `yarn docs:dev` | Run this website locally |
 
+The example app's iOS project uses Swift Package Manager (no CocoaPods): run `npx react-native spm update` in `example/` once after cloning, and again after updating React Native.
+
 ## Repository layout
 
 ```text

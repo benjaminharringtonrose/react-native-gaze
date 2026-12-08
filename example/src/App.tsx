@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import {
   Gaze,
   GazeCalibrationView,
   GazePointer,
+  ImplicitCalibration,
   useGaze,
   type CameraPermissionStatus,
   type GazeCalibration,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
+import { GazeButtons } from './GazeButtons';
 
 export default function App() {
   const supported = Gaze.isSupported();
@@ -18,13 +20,25 @@ export default function App() {
   const [calibrating, setCalibrating] = useState(false);
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
+  const [buttons, setButtons] = useState(false);
+  // Learns from taps while on; kept when switched off so nothing is lost.
+  const [implicit] = useState(() => new ImplicitCalibration());
+  const [implicitOn, setImplicitOn] = useState(false);
+  const [implicitCount, setImplicitCount] = useState(0);
 
   const tracking =
     supported && permission === 'granted' && !calibrating && !benchmarking;
-  const { point, faceDetected, status, error } = useGaze({
+  const { point, faceDetected, status, error, observeTouch } = useGaze({
     enabled: tracking,
     calibration,
+    implicitCalibration: implicitOn ? implicit : null,
   });
+  // Every tap in the app is an observation of where the user is looking.
+  const onTouch = (event: {
+    nativeEvent: { pageX: number; pageY: number };
+  }) => {
+    if (observeTouch(event) === 'accepted') setImplicitCount(implicit.count);
+  };
 
   if (!supported) {
     return (
@@ -76,6 +90,19 @@ export default function App() {
     );
   }
 
+  if (buttons) {
+    return (
+      <GazeButtons
+        point={point}
+        faceDetected={faceDetected}
+        observeTouch={onTouch}
+        implicitOn={implicitOn && !calibration}
+        implicitCount={implicitCount}
+        onClose={() => setButtons(false)}
+      />
+    );
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.panel}>
@@ -86,7 +113,11 @@ export default function App() {
           <>
             <Text style={styles.body}>
               Gaze: {point.x.toFixed(0)}, {point.y.toFixed(0)}{' '}
-              {point.calibrated ? '(calibrated)' : '(uncalibrated)'}
+              {point.calibrated
+                ? '(calibrated)'
+                : implicitOn
+                  ? '(implicit)'
+                  : '(uncalibrated)'}
             </Text>
             <Text style={styles.body}>
               Blink L/R: {point.sample.leftEyeBlink.toFixed(2)} /{' '}
@@ -105,14 +136,51 @@ export default function App() {
             {error.code}: {error.message}
           </Text>
         ) : null}
+        <View style={styles.row}>
+          <Switch value={implicitOn} onValueChange={setImplicitOn} />
+          <Text style={styles.body}>
+            Implicit calibration
+            {implicitOn ? ` · ${implicitCount} taps learned` : ''}
+          </Text>
+        </View>
+        {implicitOn && calibration ? (
+          <Text style={styles.note}>
+            Paused: an explicit calibration is set and takes precedence.
+          </Text>
+        ) : implicitOn ? (
+          <Text style={styles.note}>
+            Learns from every tap: look at what you tap.
+          </Text>
+        ) : null}
+        {implicitCount > 0 ? (
+          <Button
+            label="Reset implicit calibration"
+            onTouch={onTouch}
+            onPress={() => {
+              implicit.reset();
+              setImplicitCount(0);
+            }}
+          />
+        ) : null}
+        <Button
+          label="Gaze buttons"
+          onTouch={onTouch}
+          onPress={() => setButtons(true)}
+        />
         <Button
           label={calibration ? 'Recalibrate' : 'Calibrate'}
+          onTouch={onTouch}
           onPress={() => setCalibrating(true)}
         />
-        <Button label="Benchmark" onPress={() => setBenchmarking(true)} />
+        <Button
+          label="Benchmark"
+          onTouch={onTouch}
+          onPress={() => setBenchmarking(true)}
+        />
         {calibration ? (
           <Button
             label="Clear calibration"
+            onTouch={onTouch}
             onPress={() => setCalibration(null)}
           />
         ) : null}
@@ -126,9 +194,17 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <View style={[styles.container, styles.centered]}>{children}</View>;
 }
 
-function Button({ label, onPress }: { label: string; onPress: () => void }) {
+function Button({
+  label,
+  onPress,
+  onTouch,
+}: {
+  label: string;
+  onPress: () => void;
+  onTouch?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
+}) {
   return (
-    <Pressable style={styles.button} onPress={onPress}>
+    <Pressable style={styles.button} onPressIn={onTouch} onPress={onPress}>
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
@@ -160,6 +236,16 @@ const styles = StyleSheet.create({
   },
   error: {
     color: '#c00',
+  },
+  note: {
+    fontSize: 13,
+    color: '#666',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
   },
   button: {
     marginTop: 12,
