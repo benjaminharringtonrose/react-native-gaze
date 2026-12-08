@@ -9,6 +9,14 @@ const { position, faceDetected } = useGazeAnimated();
 return <GazePointer position={position} visible={faceDetected} />;
 ```
 
+Measured on an iPhone 17 at 30 samples/s with a 120-row screen and a pointer ([benchmarks](https://github.com/benjaminharringtonrose/react-native-gaze/tree/main/benchmarks)):
+
+| Pointer driven by | CPU added (% of a core) |
+|---|---|
+| `useGaze` (state, re-renders per sample) | 43 % |
+| `useGazeAnimated` | 20 % |
+| `useGazeSharedValue` ([Reanimated](/api/reanimated)) | 18 % |
+
 For logic that doesn't draw anything (dwell timers, hit testing), use `onGaze` and turn the state off:
 
 ```tsx
