@@ -34,6 +34,45 @@ export type NativeGazeSample = {
   rightEyeBlink: number;
   /** Distance from the camera to the face in meters, or -1 when unknown. */
   faceDistance: number;
+  /**
+   * Milliseconds the native pipeline spent on this frame, up to the moment it
+   * was handed to JS. iOS: from camera capture (ARKit frame timestamp).
+   * Android: from the frame reaching the analyzer.
+   */
+  latencyMs: number;
+};
+
+/** Cumulative counters since the module loaded. Diff two reads for rates. */
+export type NativeGazeStats = {
+  /** Native monotonic clock, milliseconds. */
+  uptimeMs: number;
+  /** Frames delivered by the camera / ARKit. */
+  cameraFrames: number;
+  /** Frames that passed the frame-rate cap and were analyzed. */
+  processedFrames: number;
+  /** Samples sent to JS. */
+  emittedSamples: number;
+  /** Emitted samples with a face. */
+  faceSamples: number;
+  /** CPU time used by the whole process (all threads), milliseconds. */
+  cpuTimeMs: number;
+  /** Process memory (iOS: physical footprint, Android: resident set), bytes. */
+  memoryBytes: number;
+  /** What runs the face model: 'arkit', 'mediapipe-cpu' or 'mediapipe-gpu'. */
+  backend: string;
+};
+
+/** Facts about the device the benchmark needs to report errors in cm. */
+export type NativeGazeDeviceInfo = {
+  /** Hardware model identifier, e.g. "iPhone18,1" or "Google Pixel 7a". */
+  model: string;
+  /** Portrait screen size in points (iOS) / dp (Android). */
+  screenWidth: number;
+  screenHeight: number;
+  /** Physical density of the screen in points (dp) per inch. */
+  pointsPerInch: number;
+  /** Where pointsPerInch came from: 'display' (OS-reported) or 'estimate'. */
+  pointsPerInchSource: string;
 };
 
 export type NativeGazeError = {
@@ -55,6 +94,8 @@ export interface Spec extends TurboModule {
   requestCameraPermission(): Promise<string>;
   start(options: NativeGazeStartOptions): Promise<void>;
   stop(): Promise<void>;
+  getStats(): NativeGazeStats;
+  getDeviceInfo(): NativeGazeDeviceInfo;
 
   readonly onGazeSample: CodegenTypes.EventEmitter<NativeGazeSample>;
   readonly onGazeError: CodegenTypes.EventEmitter<NativeGazeError>;

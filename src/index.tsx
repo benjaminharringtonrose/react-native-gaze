@@ -1,8 +1,10 @@
 export {
   Gaze,
   type CameraPermissionStatus,
+  type GazeDeviceInfo,
   type GazeError,
   type GazeSample,
+  type GazeStats,
   type GazeStartOptions,
 } from './Gaze';
 export {
@@ -26,3 +28,19 @@ export {
   type GazeCalibrationViewProps,
 } from './GazeCalibrationView';
 export { GazePointer, type GazePointerProps } from './GazePointer';
+export {
+  BENCHMARK_TARGETS,
+  computeAccuracy,
+  computePerformance,
+  cpuPercent,
+  normalizedToCm,
+  percentile,
+  type AccuracyOptions,
+  type AccuracyReport,
+  type AccuracySample,
+  type ErrorSummary,
+  type PerformanceInput,
+  type PerformanceReport,
+  type ScreenGeometry,
+  type TargetAccuracy,
+} from './benchmark';

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-08T05:26:27.417Z",
+  "libraryVersion": "0.1.1",
+  "platform": "ios",
+  "osVersion": "27.2",
+  "device": {
+    "screenWidth": 402,
+    "model": "iPhone18,3",
+    "screenHeight": 874,
+    "pointsPerInch": 153,
+    "pointsPerInchSource": "estimate"
+  },
+  "kind": "performance",
+  "settings": {
+    "maxFrameRate": 30,
+    "idleMs": 5000,
+    "warmupMs": 3000,
+    "durationMs": 20000
+  },
+  "idleCpuPercent": 0.7831982597215429,
+  "results": {
+    "backend": "arkit",
+    "durationS": 20.00324587499723,
+    "cameraFps": 59.990263955107544,
+    "processedFps": 29.995131977553772,
+    "emittedFps": 29.995131977553772,
+    "faceRate": 1,
+    "cpuPercent": 13.268186656233699,
+    "trackerCpuPercent": 12.484988396512156,
+    "memoryMb": 39.98622131347656,
+    "latencyP50Ms": 38.24516666827549,
+    "latencyP95Ms": 41.9909569018273,
+    "latencyMaxMs": 43.659916998876724,
+    "intervalP50Ms": 33.33395799994469,
+    "intervalP95Ms": 36.63126249983907,
+    "stutterRate": 0
+  }
+}

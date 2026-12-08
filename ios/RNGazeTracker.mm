@@ -2,8 +2,13 @@
 
 #import <ARKit/ARKit.h>
 #import <UIKit/UIKit.h>
+#include <atomic>
 #include <cmath>
+#include <mach/mach.h>
 #include <simd/simd.h>
+#include <string>
+#include <sys/resource.h>
+#include <sys/sysctl.h>
 
 namespace {
 
@@ -33,6 +38,41 @@ inline simd_float3 xyz(simd_float4 v) {
   return simd_make_float3(v.x, v.y, v.z);
 }
 
+double processCpuTimeMs() {
+  struct rusage usage {};
+  if (getrusage(RUSAGE_SELF, &usage) != 0) {
+    return -1;
+  }
+  return (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000.0 +
+      (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000.0;
+}
+
+double processMemoryBytes() {
+  task_vm_info_data_t info {};
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) !=
+      KERN_SUCCESS) {
+    return -1;
+  }
+  return (double)info.phys_footprint;
+}
+
+NSString *hardwareModel() {
+  size_t size = 0;
+  if (sysctlbyname("hw.machine", nullptr, &size, nullptr, 0) != 0 || size == 0) {
+    return @"unknown";
+  }
+  std::string buffer(size, '\0');
+  if (sysctlbyname("hw.machine", buffer.data(), &size, nullptr, 0) != 0) {
+    return @"unknown";
+  }
+  return [NSString stringWithUTF8String:buffer.c_str()] ?: @"unknown";
+}
+
+double pointsPerInchForScreen(UIScreen *screen) {
+  return screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
+}
+
 } // namespace
 
 @interface RNGazeTracker () <ARSessionDelegate>
@@ -48,6 +88,12 @@ inline simd_float3 xyz(simd_float4 v) {
   double _screenWidthPoints;
   double _screenHeightPoints;
   double _pointsPerMeter;
+
+  // Benchmark counters. Written on _queue, read from the JS thread.
+  std::atomic<uint64_t> _cameraFrames;
+  std::atomic<uint64_t> _processedFrames;
+  std::atomic<uint64_t> _emittedSamples;
+  std::atomic<uint64_t> _faceSamples;
 }
 
 + (BOOL)isSupported
@@ -87,8 +133,7 @@ inline simd_float3 xyz(simd_float4 v) {
     // Always portrait dimensions; the projection below is portrait-only.
     self->_screenWidthPoints = MIN(size.width, size.height);
     self->_screenHeightPoints = MAX(size.width, size.height);
-    double pointsPerInch =
-        screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
+    double pointsPerInch = pointsPerInchForScreen(screen);
     self->_pointsPerMeter = pointsPerInch / kMetersPerInch;
     self->_lastEmitTimestamp = 0;
 
@@ -123,14 +168,51 @@ inline simd_float3 xyz(simd_float4 v) {
 
 #pragma mark - ARSessionDelegate
 
+- (NSDictionary *)stats
+{
+  return @{
+    @"uptimeMs" : @([NSProcessInfo processInfo].systemUptime * 1000.0),
+    @"cameraFrames" : @(_cameraFrames.load()),
+    @"processedFrames" : @(_processedFrames.load()),
+    @"emittedSamples" : @(_emittedSamples.load()),
+    @"faceSamples" : @(_faceSamples.load()),
+    @"cpuTimeMs" : @(processCpuTimeMs()),
+    @"memoryBytes" : @(processMemoryBytes()),
+    @"backend" : @"arkit",
+  };
+}
+
++ (NSDictionary *)deviceInfo
+{
+  UIScreen *screen = [UIScreen mainScreen];
+  CGSize size = screen.bounds.size;
+  return @{
+    @"model" : hardwareModel(),
+    @"screenWidth" : @(MIN(size.width, size.height)),
+    @"screenHeight" : @(MAX(size.width, size.height)),
+    @"pointsPerInch" : @(pointsPerInchForScreen(screen)),
+    // iOS has no API for physical density; this is a per-scale estimate.
+    @"pointsPerInchSource" : @"estimate",
+  };
+}
+
+// Milliseconds from the frame's capture to now. ARKit timestamps use the same
+// clock as systemUptime.
+static double latencySince(NSTimeInterval captureTimestamp)
+{
+  return ([NSProcessInfo processInfo].systemUptime - captureTimestamp) * 1000.0;
+}
+
 - (void)session:(ARSession *)session didUpdateFrame:(ARFrame *)frame
 {
+  _cameraFrames.fetch_add(1, std::memory_order_relaxed);
   double maxFrameRate = self.maxFrameRate > 0 ? self.maxFrameRate : 30.0;
   // Small tolerance so a 30 fps cap on a 60 fps stream does not drop to 20.
   if (frame.timestamp - _lastEmitTimestamp < (1.0 / maxFrameRate) - 0.002) {
     return;
   }
   _lastEmitTimestamp = frame.timestamp;
+  _processedFrames.fetch_add(1, std::memory_order_relaxed);
 
   ARFaceAnchor *face = nil;
   for (ARAnchor *anchor in frame.anchors) {
@@ -144,6 +226,7 @@ inline simd_float3 xyz(simd_float4 v) {
   id<RNGazeTrackerDelegate> delegate = self.delegate;
 
   if (face == nil || !face.isTracked) {
+    _emittedSamples.fetch_add(1, std::memory_order_relaxed);
     [delegate gazeTracker:self
           didOutputSample:@{
             @"timestamp" : @(timestampMs),
@@ -157,6 +240,7 @@ inline simd_float3 xyz(simd_float4 v) {
             @"leftEyeBlink" : @0,
             @"rightEyeBlink" : @0,
             @"faceDistance" : @(-1),
+            @"latencyMs" : @(latencySince(frame.timestamp)),
           }];
     return;
   }
@@ -210,6 +294,8 @@ inline simd_float3 xyz(simd_float4 v) {
 
   double distance = simd_length(eyeMid);
 
+  _emittedSamples.fetch_add(1, std::memory_order_relaxed);
+  _faceSamples.fetch_add(1, std::memory_order_relaxed);
   [delegate gazeTracker:self
         didOutputSample:@{
           @"timestamp" : @(timestampMs),
@@ -231,6 +317,7 @@ inline simd_float3 xyz(simd_float4 v) {
           @"leftEyeBlink" : @(leftBlink),
           @"rightEyeBlink" : @(rightBlink),
           @"faceDistance" : @(std::isfinite(distance) ? distance : -1.0),
+          @"latencyMs" : @(latencySince(frame.timestamp)),
         }];
 }
 

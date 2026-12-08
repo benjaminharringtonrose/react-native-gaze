@@ -3,7 +3,10 @@ package com.rngaze
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.Process
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
@@ -24,6 +27,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Front camera (CameraX) -> MediaPipe Face Landmarker -> gaze features.
@@ -51,6 +55,37 @@ internal class GazeTracker(
     val headRoll: Double,
     val leftEyeBlink: Double,
     val rightEyeBlink: Double,
+    /** Milliseconds from the frame reaching the analyzer to this sample. */
+    val latencyMs: Double,
+  )
+
+  /** Cumulative benchmark counters; see `NativeGazeStats` in src/NativeGaze.ts. */
+  class Stats(
+    val uptimeMs: Double,
+    val cameraFrames: Long,
+    val processedFrames: Long,
+    val emittedSamples: Long,
+    val faceSamples: Long,
+    val cpuTimeMs: Double,
+    val memoryBytes: Double,
+    val backend: String,
+  )
+
+  private val cameraFrames = AtomicLong()
+  private val processedFrames = AtomicLong()
+  private val emittedSamples = AtomicLong()
+  private val faceSamples = AtomicLong()
+
+  /** Safe to call from any thread. */
+  fun stats() = Stats(
+    uptimeMs = SystemClock.uptimeMillis().toDouble(),
+    cameraFrames = cameraFrames.get(),
+    processedFrames = processedFrames.get(),
+    emittedSamples = emittedSamples.get(),
+    faceSamples = faceSamples.get(),
+    cpuTimeMs = Process.getElapsedCpuTime().toDouble(),
+    memoryBytes = residentBytes(),
+    backend = BACKEND,
   )
 
   private var analysisExecutor: ExecutorService? = null
@@ -118,7 +153,7 @@ internal class GazeTracker(
   private fun createLandmarker(): FaceLandmarker {
     val base = BaseOptions.builder()
       .setModelAssetBuffer(loadModel())
-      .setDelegate(Delegate.CPU)
+      .setDelegate(Delegate.CPU) // keep BACKEND in sync
       .build()
     val options = FaceLandmarker.FaceLandmarkerOptions.builder()
       .setBaseOptions(base)
@@ -184,6 +219,7 @@ internal class GazeTracker(
   }
 
   private fun analyze(image: ImageProxy) {
+    cameraFrames.incrementAndGet()
     val now = SystemClock.uptimeMillis().toDouble()
     val detector = landmarker
     // Small tolerance so a 30 fps cap on a 30 fps camera does not halve the rate.
@@ -192,6 +228,7 @@ internal class GazeTracker(
       return
     }
     lastFrameMs = now
+    processedFrames.incrementAndGet()
 
     val upright: Bitmap
     try {
@@ -225,7 +262,7 @@ internal class GazeTracker(
     val width = frameWidth.toDouble()
     val height = frameHeight.toDouble()
     if (faces.isEmpty() || width <= 0 || height <= 0) {
-      listener.onSample(noFace(timestamp))
+      emit(noFace(timestamp))
       return
     }
 
@@ -238,7 +275,7 @@ internal class GazeTracker(
     val pose = GazeFeatures.headPose(matrix)
     val features = GazeFeatures.compute(xs, ys, width, height, pose)
     if (features == null) {
-      listener.onSample(noFace(timestamp))
+      emit(noFace(timestamp))
       return
     }
 
@@ -251,7 +288,7 @@ internal class GazeTracker(
       }
     }
 
-    listener.onSample(
+    emit(
       Sample(
         timestampMs = timestamp,
         faceDetected = true,
@@ -263,9 +300,20 @@ internal class GazeTracker(
         headRoll = pose.roll,
         leftEyeBlink = leftBlink,
         rightEyeBlink = rightBlink,
+        latencyMs = latencySince(timestamp),
       ),
     )
   }
+
+  private fun emit(sample: Sample) {
+    emittedSamples.incrementAndGet()
+    if (sample.faceDetected) faceSamples.incrementAndGet()
+    listener.onSample(sample)
+  }
+
+  // detectAsync is given SystemClock.uptimeMillis() as the frame timestamp.
+  private fun latencySince(timestampMs: Double) =
+    SystemClock.uptimeMillis().toDouble() - timestampMs
 
   private fun noFace(timestamp: Double) = Sample(
     timestampMs = timestamp,
@@ -278,10 +326,21 @@ internal class GazeTracker(
     headRoll = 0.0,
     leftEyeBlink = 0.0,
     rightEyeBlink = 0.0,
+    latencyMs = latencySince(timestamp),
   )
 
   companion object {
     private const val TAG = "RNGaze"
     private const val MODEL_ASSET = "face_landmarker.task"
+    private const val BACKEND = "mediapipe-cpu"
+
+    /** Resident set size from /proc/self/statm (second field, in pages). */
+    private fun residentBytes(): Double =
+      try {
+        val pages = java.io.File("/proc/self/statm").readText().trim().split(' ')[1].toLong()
+        pages.toDouble() * Os.sysconf(OsConstants._SC_PAGESIZE)
+      } catch (e: Exception) {
+        -1.0
+      }
   }
 }

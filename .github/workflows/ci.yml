@@ -6,6 +6,8 @@ on:
   pull_request:
     branches:
       - main
+      # Long-running feature branches (e.g. feat/calibration-free) take PRs too.
+      - 'feat/**'
   merge_group:
     types:
       - checks_requested

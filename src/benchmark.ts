@@ -1,0 +1,296 @@
+/**
+ * Accuracy and performance metrics for the benchmark harness (see
+ * example/src/Benchmark.tsx and rfcs/0001-calibration-free-gaze.md).
+ *
+ * Everything here is pure so it can be unit-tested and reused by apps that
+ * want to measure tracking quality on their own devices.
+ */
+import type { NormalizedPoint } from './calibration';
+import type { NativeGazeDeviceInfo, NativeGazeStats } from './NativeGaze';
+
+/**
+ * 13 targets: a 3×3 grid at 10/50/90 % of the screen, plus four points between
+ * the grid and the center. Normalized, origin top-left.
+ */
+export const BENCHMARK_TARGETS: ReadonlyArray<NormalizedPoint> = [
+  { x: 0.5, y: 0.5 },
+  { x: 0.1, y: 0.1 },
+  { x: 0.5, y: 0.1 },
+  { x: 0.9, y: 0.1 },
+  { x: 0.9, y: 0.5 },
+  { x: 0.9, y: 0.9 },
+  { x: 0.5, y: 0.9 },
+  { x: 0.1, y: 0.9 },
+  { x: 0.1, y: 0.5 },
+  { x: 0.3, y: 0.3 },
+  { x: 0.7, y: 0.3 },
+  { x: 0.7, y: 0.7 },
+  { x: 0.3, y: 0.7 },
+];
+
+/** One recorded gaze estimate while the user looked at a known target. */
+export type AccuracySample = {
+  targetIndex: number;
+  target: NormalizedPoint;
+  /** Native sample timestamp, ms. */
+  timestamp: number;
+  /** Estimate, normalized; null when no face was detected. */
+  point: NormalizedPoint | null;
+  /** Face distance from the camera in meters, or -1 when unknown. */
+  faceDistance: number;
+};
+
+export type ScreenGeometry = Pick<
+  NativeGazeDeviceInfo,
+  'screenWidth' | 'screenHeight' | 'pointsPerInch'
+>;
+
+export type ErrorSummary = {
+  /** Number of samples with a face. */
+  samples: number;
+  /** Fraction of samples with a face, 0..1. */
+  faceRate: number;
+  meanCm: number;
+  medianCm: number;
+  p95Cm: number;
+  meanDeg: number;
+  /**
+   * Distance between the target and the mean of the estimates, cm. The
+   * systematic part of the error (what calibration corrects).
+   */
+  biasCm: number;
+  /**
+   * Root mean square of sample-to-sample distances, cm. The jitter of the
+   * estimate while the eyes are still.
+   */
+  precisionRmsCm: number;
+};
+
+export type TargetAccuracy = ErrorSummary & {
+  targetIndex: number;
+  target: NormalizedPoint;
+  /** Mean estimate, normalized; null when no sample had a face. */
+  meanPoint: NormalizedPoint | null;
+};
+
+export type AccuracyReport = {
+  overall: ErrorSummary;
+  targets: TargetAccuracy[];
+  /** Viewing distance used for degrees: 'measured' (mean of face distances) or 'assumed'. */
+  distanceSource: 'measured' | 'assumed';
+  distanceCm: number;
+};
+
+export type AccuracyOptions = {
+  /** Viewing distance when the tracker does not measure it. Default 30 cm. */
+  assumedDistanceCm?: number;
+};
+
+const CM_PER_INCH = 2.54;
+
+export function percentile(values: ReadonlyArray<number>, p: number): number {
+  if (values.length === 0) return NaN;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = (p / 100) * (sorted.length - 1);
+  const lo = Math.floor(rank);
+  const hi = Math.ceil(rank);
+  const loValue = sorted[lo]!;
+  const hiValue = sorted[hi]!;
+  return loValue + (hiValue - loValue) * (rank - lo);
+}
+
+function mean(values: ReadonlyArray<number>): number {
+  if (values.length === 0) return NaN;
+  let sum = 0;
+  for (const v of values) sum += v;
+  return sum / values.length;
+}
+
+/** Converts a normalized displacement to centimeters on the screen. */
+export function normalizedToCm(
+  dx: number,
+  dy: number,
+  screen: ScreenGeometry
+): number {
+  const xIn = (dx * screen.screenWidth) / screen.pointsPerInch;
+  const yIn = (dy * screen.screenHeight) / screen.pointsPerInch;
+  return Math.hypot(xIn, yIn) * CM_PER_INCH;
+}
+
+function summarize(
+  samples: ReadonlyArray<AccuracySample>,
+  screen: ScreenGeometry,
+  distanceCm: number
+): ErrorSummary & { meanPoint: NormalizedPoint | null } {
+  const withFace = samples.filter(
+    (s): s is AccuracySample & { point: NormalizedPoint } => s.point !== null
+  );
+  const errors = withFace.map((s) =>
+    normalizedToCm(s.point.x - s.target.x, s.point.y - s.target.y, screen)
+  );
+  const toDeg = (cm: number) => (Math.atan2(cm, distanceCm) * 180) / Math.PI;
+
+  // Bias and precision are per target; average them over targets so a target
+  // with more samples does not dominate.
+  const byTarget = new Map<number, typeof withFace>();
+  for (const s of withFace) {
+    const list = byTarget.get(s.targetIndex) ?? [];
+    list.push(s);
+    byTarget.set(s.targetIndex, list);
+  }
+  const biases: number[] = [];
+  const precisions: number[] = [];
+  let meanPoint: NormalizedPoint | null = null;
+  for (const list of byTarget.values()) {
+    const mx = mean(list.map((s) => s.point.x));
+    const my = mean(list.map((s) => s.point.y));
+    const target = list[0]!.target;
+    biases.push(normalizedToCm(mx - target.x, my - target.y, screen));
+    if (byTarget.size === 1) meanPoint = { x: mx, y: my };
+
+    // Consecutive samples only: a gap (no face) breaks the chain.
+    const sorted = [...list].sort((a, b) => a.timestamp - b.timestamp);
+    const squared: number[] = [];
+    for (let i = 1; i < sorted.length; i++) {
+      const a = sorted[i - 1]!.point;
+      const b = sorted[i]!.point;
+      squared.push(normalizedToCm(b.x - a.x, b.y - a.y, screen) ** 2);
+    }
+    if (squared.length > 0) precisions.push(Math.sqrt(mean(squared)));
+  }
+
+  return {
+    samples: withFace.length,
+    faceRate: samples.length === 0 ? 0 : withFace.length / samples.length,
+    meanCm: mean(errors),
+    medianCm: percentile(errors, 50),
+    p95Cm: percentile(errors, 95),
+    meanDeg: toDeg(mean(errors)),
+    biasCm: mean(biases),
+    precisionRmsCm: mean(precisions),
+    meanPoint,
+  };
+}
+
+/** Accuracy of a set of estimates against known targets. */
+export function computeAccuracy(
+  samples: ReadonlyArray<AccuracySample>,
+  screen: ScreenGeometry,
+  options: AccuracyOptions = {}
+): AccuracyReport {
+  const distances = samples
+    .filter((s) => s.point !== null && s.faceDistance > 0)
+    .map((s) => s.faceDistance * 100);
+  const measured = distances.length > 0;
+  const distanceCm = measured
+    ? mean(distances)
+    : (options.assumedDistanceCm ?? 30);
+
+  const indices = [...new Set(samples.map((s) => s.targetIndex))].sort(
+    (a, b) => a - b
+  );
+  const targets = indices.map((targetIndex) => {
+    const list = samples.filter((s) => s.targetIndex === targetIndex);
+    const summary = summarize(list, screen, distanceCm);
+    return { ...summary, targetIndex, target: list[0]!.target };
+  });
+  const summary = summarize(samples, screen, distanceCm);
+  const overall: ErrorSummary = {
+    samples: summary.samples,
+    faceRate: summary.faceRate,
+    meanCm: summary.meanCm,
+    medianCm: summary.medianCm,
+    p95Cm: summary.p95Cm,
+    meanDeg: summary.meanDeg,
+    biasCm: summary.biasCm,
+    precisionRmsCm: summary.precisionRmsCm,
+  };
+
+  return {
+    overall,
+    targets,
+    distanceSource: measured ? 'measured' : 'assumed',
+    distanceCm,
+  };
+}
+
+export type PerformanceInput = {
+  /** Stats read before the measured window. */
+  start: NativeGazeStats;
+  /** Stats read after it. */
+  end: NativeGazeStats;
+  /** Per-sample native latency, ms. */
+  latenciesMs: ReadonlyArray<number>;
+  /** JS arrival times of samples (performance.now()), ms. */
+  arrivalsMs: ReadonlyArray<number>;
+  /**
+   * Process CPU while the tracker was stopped, as a percentage of one core,
+   * so the tracker's own share can be separated from the app's.
+   */
+  idleCpuPercent?: number;
+};
+
+export type PerformanceReport = {
+  backend: string;
+  durationS: number;
+  cameraFps: number;
+  processedFps: number;
+  emittedFps: number;
+  faceRate: number;
+  /** Process CPU over the window, % of one core (can exceed 100). */
+  cpuPercent: number;
+  /** cpuPercent minus the idle baseline, when one was measured. */
+  trackerCpuPercent: number | null;
+  memoryMb: number;
+  latencyP50Ms: number;
+  latencyP95Ms: number;
+  latencyMaxMs: number;
+  /** Time between samples as JS received them. */
+  intervalP50Ms: number;
+  intervalP95Ms: number;
+  /** Fraction of JS intervals more than 1.5× the median (stutters). */
+  stutterRate: number;
+};
+
+/** CPU % of one core between two stats reads. */
+export function cpuPercent(start: NativeGazeStats, end: NativeGazeStats) {
+  const wall = end.uptimeMs - start.uptimeMs;
+  if (wall <= 0 || start.cpuTimeMs < 0 || end.cpuTimeMs < 0) return NaN;
+  return ((end.cpuTimeMs - start.cpuTimeMs) / wall) * 100;
+}
+
+export function computePerformance(input: PerformanceInput): PerformanceReport {
+  const { start, end } = input;
+  const durationS = (end.uptimeMs - start.uptimeMs) / 1000;
+  const rate = (a: number, b: number) =>
+    durationS > 0 ? (b - a) / durationS : NaN;
+  const emitted = end.emittedSamples - start.emittedSamples;
+  const cpu = cpuPercent(start, end);
+
+  const intervals: number[] = [];
+  for (let i = 1; i < input.arrivalsMs.length; i++) {
+    intervals.push(input.arrivalsMs[i]! - input.arrivalsMs[i - 1]!);
+  }
+  const medianInterval = percentile(intervals, 50);
+  const stutters = intervals.filter((d) => d > medianInterval * 1.5).length;
+
+  return {
+    backend: end.backend,
+    durationS,
+    cameraFps: rate(start.cameraFrames, end.cameraFrames),
+    processedFps: rate(start.processedFrames, end.processedFrames),
+    emittedFps: rate(start.emittedSamples, end.emittedSamples),
+    faceRate: emitted > 0 ? (end.faceSamples - start.faceSamples) / emitted : 0,
+    cpuPercent: cpu,
+    trackerCpuPercent:
+      input.idleCpuPercent != null ? cpu - input.idleCpuPercent : null,
+    memoryMb: end.memoryBytes / (1024 * 1024),
+    latencyP50Ms: percentile(input.latenciesMs, 50),
+    latencyP95Ms: percentile(input.latenciesMs, 95),
+    latencyMaxMs:
+      input.latenciesMs.length > 0 ? Math.max(...input.latenciesMs) : NaN,
+    intervalP50Ms: medianInterval,
+    intervalP95Ms: percentile(intervals, 95),
+    stutterRate: intervals.length > 0 ? stutters / intervals.length : 0,
+  };
+}

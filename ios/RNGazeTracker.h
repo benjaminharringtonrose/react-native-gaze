@@ -35,6 +35,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 - (void)stop;
 
+/// Cumulative counters for benchmarking. Keys match `NativeGazeStats` in
+/// src/NativeGaze.ts. Safe to call from any thread.
+- (NSDictionary *)stats;
+
+/// Device facts for benchmarking. Keys match `NativeGazeDeviceInfo`.
+/// Call on the main thread (reads UIScreen).
++ (NSDictionary *)deviceInfo;
+
 @end
 
 NS_ASSUME_NONNULL_END
