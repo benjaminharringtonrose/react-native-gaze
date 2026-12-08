@@ -1,0 +1,129 @@
+#import "RNGaze.h"
+#import "RNGazeTracker.h"
+
+#import <AVFoundation/AVFoundation.h>
+
+static NSString *RNGazePermissionString(AVAuthorizationStatus status)
+{
+  switch (status) {
+    case AVAuthorizationStatusAuthorized:
+      return @"granted";
+    case AVAuthorizationStatusNotDetermined:
+      return @"undetermined";
+    case AVAuthorizationStatusDenied:
+    case AVAuthorizationStatusRestricted:
+    default:
+      return @"denied";
+  }
+}
+
+@interface RNGaze () <RNGazeTrackerDelegate>
+@end
+
+@implementation RNGaze {
+  RNGazeTracker *_tracker;
+}
+
++ (NSString *)moduleName
+{
+  return @"RNGaze";
+}
+
++ (BOOL)requiresMainQueueSetup
+{
+  return NO;
+}
+
+- (instancetype)init
+{
+  if (self = [super init]) {
+    _tracker = [RNGazeTracker new];
+    _tracker.delegate = self;
+  }
+  return self;
+}
+
+- (void)invalidate
+{
+  [_tracker stop];
+}
+
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+    (const facebook::react::ObjCTurboModule::InitParams &)params
+{
+  return std::make_shared<facebook::react::NativeGazeSpecJSI>(params);
+}
+
+#pragma mark - NativeGazeSpec
+
+- (NSNumber *)isSupported
+{
+  return @([RNGazeTracker isSupported]);
+}
+
+- (NSString *)getCameraPermissionStatus
+{
+  return RNGazePermissionString(
+      [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]);
+}
+
+- (void)requestCameraPermission:(RCTPromiseResolveBlock)resolve
+                         reject:(RCTPromiseRejectBlock)reject
+{
+  AVAuthorizationStatus status =
+      [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+  if (status != AVAuthorizationStatusNotDetermined) {
+    resolve(RNGazePermissionString(status));
+    return;
+  }
+  [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
+                           completionHandler:^(BOOL granted) {
+                             resolve(granted ? @"granted" : @"denied");
+                           }];
+}
+
+- (void)start:(JS::NativeGaze::NativeGazeStartOptions &)options
+      resolve:(RCTPromiseResolveBlock)resolve
+       reject:(RCTPromiseRejectBlock)reject
+{
+  if (![RNGazeTracker isSupported]) {
+    reject(@"unsupported",
+           @"Gaze tracking requires a device with a TrueDepth camera.", nil);
+    return;
+  }
+  AVAuthorizationStatus status =
+      [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+  if (status != AVAuthorizationStatusAuthorized) {
+    reject(@"permission_denied",
+           @"Camera permission has not been granted. Call "
+           @"requestCameraPermission() first.",
+           nil);
+    return;
+  }
+  _tracker.maxFrameRate = options.maxFrameRate().value_or(30.0);
+  [_tracker start];
+  resolve(nil);
+}
+
+- (void)stop:(RCTPromiseResolveBlock)resolve
+      reject:(RCTPromiseRejectBlock)reject
+{
+  [_tracker stop];
+  resolve(nil);
+}
+
+#pragma mark - RNGazeTrackerDelegate
+
+- (void)gazeTracker:(RNGazeTracker *)tracker didOutputSample:(NSDictionary *)sample
+{
+  [self emitOnGazeSample:sample];
+}
+
+- (void)gazeTracker:(RNGazeTracker *)tracker
+    didFailWithCode:(NSString *)code
+            message:(NSString *)message
+{
+  [self emitOnGazeError:@{@"code" : code, @"message" : message}];
+}
+
+@end

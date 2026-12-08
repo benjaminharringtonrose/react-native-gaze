@@ -17,7 +17,6 @@
     "lib",
     "android",
     "ios",
-    "cpp",
     "*.podspec",
     "react-native.config.js",
     "!ios/build",
@@ -29,30 +28,41 @@
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
-    "!**/.*"
+    "!**/.*",
+    "!ios/.build",
+    "!ios/.swiftpm",
+    "!ios/Package.resolved"
   ],
   "scripts": {
     "example": "yarn workspace react-native-gaze-example",
     "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
-    "lint": "eslint \"**/*.{js,ts,tsx}\""
+    "lint": "eslint \"**/*.{js,ts,tsx}\"",
+    "test": "jest"
   },
   "keywords": [
     "react-native",
     "ios",
-    "android"
+    "android",
+    "eye-tracking",
+    "gaze",
+    "arkit",
+    "mediapipe",
+    "accessibility",
+    "turbo-module",
+    "swift-package-manager"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TODO/react-native-gaze.git"
+    "url": "git+https://github.com/benjaminharringtonrose/react-native-gaze.git"
   },
-  "author": "TODO <todo@example.com> (https://example.com)",
+  "author": "benjaminharringtonrose (https://github.com/benjaminharringtonrose)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/TODO/react-native-gaze/issues"
+    "url": "https://github.com/benjaminharringtonrose/react-native-gaze/issues"
   },
-  "homepage": "https://github.com/TODO/react-native-gaze#readme",
+  "homepage": "https://github.com/benjaminharringtonrose/react-native-gaze#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
@@ -60,17 +70,20 @@
     "@eslint/compat": "^2.1.1",
     "@eslint/eslintrc": "^3.3.7",
     "@eslint/js": "^9.39.5",
-    "@react-native/babel-preset": "0.88.2",
-    "@react-native/eslint-config": "0.88.2",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/eslint-config": "0.88.1",
+    "@types/jest": "^30",
     "@types/react": "^19.2.0",
+    "babel-jest": "^30",
     "del-cli": "^8.0.1",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-ft-flow": "^3.0.11",
     "eslint-plugin-prettier": "^5.5.7",
+    "jest": "^30",
     "prettier": "^3.9.10",
     "react": "19.3.0",
-    "react-native": "0.88.2",
+    "react-native": "0.88.1",
     "react-native-builder-bob": "^0.44.1",
     "turbo": "^2.11.10",
     "typescript": "^6.0.3"
@@ -102,11 +115,16 @@
     ]
   },
   "codegenConfig": {
-    "name": "GazeSpec",
+    "name": "RNGazeSpec",
     "type": "modules",
     "jsSrcsDir": "src",
     "android": {
-      "javaPackageName": "com.gaze"
+      "javaPackageName": "com.rngaze"
+    },
+    "ios": {
+      "modulesProvider": {
+        "RNGaze": "RNGaze"
+      }
     }
   },
   "prettier": {
@@ -123,5 +141,18 @@
       "eslint"
     ],
     "version": "0.64.0"
+  },
+  "swiftpmConfig": {
+    "name": "RNGaze"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/example/node_modules",
+      "<rootDir>/lib/"
+    ]
   }
 }

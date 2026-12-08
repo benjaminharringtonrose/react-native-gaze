@@ -1,37 +1,193 @@
 # react-native-gaze
 
-On-device eye gaze tracking for React Native (ARKit on iOS, MediaPipe on Android)
+On-device eye gaze tracking for React Native: where on the screen the user is looking, from the front camera, with no images leaving the device.
+
+- **iOS:** ARKit face tracking (TrueDepth camera). The ARKit gaze ray is projected onto the screen, so it gives a usable point before calibration.
+- **Android:** CameraX and MediaPipe Face Landmarker (iris landmarks). It needs a short calibration to be accurate.
+- **Calibration:** a 9-point calibration screen fits a per-user model in JS. The model can be saved and restored.
+- **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
+- **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
+
+> **Status: early.** The JS layer is unit-tested. The native code has not yet been built or run on a device; see [Verification status](#verification-status).
 
 ## Installation
-
 
 ```sh
 npm install react-native-gaze
 ```
 
+### iOS
+
+Add a camera usage string to `Info.plist`:
+
+```xml
+<key>NSCameraUsageDescription</key>
+<string>The front camera is used on this device to estimate where you are looking.</string>
+```
+
+**CocoaPods** (the default): run `pod install` as usual.
+
+**Swift Package Manager** (React Native 0.87+, `npx react-native spm`): there is nothing extra to do. The library ships `ios/Package.swift`, which the React Native autolinker detects as a self-managed package. The iOS code is Objective-C++ only, because the SPM autolinker cannot build a target that mixes Swift with Objective-C or C++.
+
+Gaze tracking needs a **TrueDepth camera**, so it works on Face ID iPhones and iPad Pros. Use `Gaze.isSupported()` to check.
+
+### Android
+
+The library adds the `CAMERA` permission and bundles the MediaPipe model (`face_landmarker.task`, ~3.7 MB). The MediaPipe and CameraX versions can be overridden in `android/gradle.properties`:
+
+```properties
+RNGaze_mediapipeVersion=0.10.21
+RNGaze_cameraxVersion=1.4.2
+```
+
+Expo Go is not supported; use a development build.
 
 ## Usage
 
+```tsx
+import { useState } from 'react';
+import {
+  Gaze,
+  GazeCalibrationView,
+  GazePointer,
+  useGaze,
+  type GazeCalibration,
+} from 'react-native-gaze';
 
-```js
-import { multiply } from 'react-native-gaze';
+export function Demo() {
+  const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
+  const [calibrating, setCalibrating] = useState(false);
+  const { point, faceDetected } = useGaze({
+    enabled: !calibrating,
+    calibration,
+  });
 
-// ...
+  if (calibrating) {
+    return (
+      <GazeCalibrationView
+        onComplete={(model) => {
+          setCalibration(model);
+          setCalibrating(false);
+        }}
+        onCancel={() => setCalibrating(false)}
+      />
+    );
+  }
 
-const result = multiply(3, 7);
+  return (
+    <>
+      {/* ...your UI... */}
+      <GazePointer point={point} />
+    </>
+  );
+}
 ```
 
+Ask for the camera permission before tracking:
+
+```ts
+if (Gaze.isSupported()) {
+  const status = await Gaze.requestCameraPermission(); // 'granted' | 'denied' | 'undetermined'
+}
+```
+
+### Saving a calibration
+
+```ts
+const json = JSON.stringify(calibration.toJSON());
+// later
+const restored = GazeCalibration.fromJSON(JSON.parse(json));
+```
+
+A calibration is specific to a user, a device and a platform. Recalibrate when someone else uses the app, or when accuracy drops (for example, after the user's posture changes a lot).
+
+### High-frequency updates without re-rendering
+
+```ts
+useGaze({
+  calibration,
+  trackState: false,
+  onGaze: (p) => {
+    x.value = p.x; // e.g. Reanimated shared values
+    y.value = p.y;
+  },
+});
+```
+
+## API
+
+### `useGaze(options)`
+
+| Option | Default | |
+|---|---|---|
+| `enabled` | `true` | Runs the tracker while mounted. |
+| `calibration` | `null` | Model from `GazeCalibrationView` or `GazeCalibration.fit`. |
+| `smoothing` | `{}` | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off. |
+| `maxFrameRate` | `30` | Upper limit on samples per second. |
+| `onGaze` | none | Called for each sample without a re-render. |
+| `trackState` | `true` | Keeps the latest point in React state. |
+
+It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
+
+`sample` also contains head yaw, pitch and roll, `leftEyeBlink` and `rightEyeBlink` (0–1), and `faceDistance` (meters on iOS, -1 on Android).
+
+### `<GazeCalibrationView />`
+
+| Prop | Default | |
+|---|---|---|
+| `onComplete(model)` | required | Called with the fitted `GazeCalibration`. |
+| `onCancel` | none | Shows a Cancel button when set. |
+| `onError` | none | |
+| `targets` | 3×3 grid | Target positions, normalized to the window. |
+| `settleMs` / `collectMs` | `700` / `1000` | Time per target: first to let the eyes settle, then to record. |
+| `minSamplesPerTarget` | `8` | A target is shown again if the face was out of view for too much of it. |
+| `fitOptions` | none | `{ degree: 'linear' \| 'quadratic', regularization }` |
+
+### `Gaze`
+
+`isSupported()`, `getCameraPermissionStatus()`, `requestCameraPermission()`, `start(options)`, `stop()`, `acquire(options)` (a start/stop shared between callers through reference counting), `addSampleListener(cb)`, `addErrorListener(cb)`.
+
+Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`, `session_failed`, `camera_failed`, `model_load_failed`, `inference_failed` and `calibration_failed`.
+
+## How it works
+
+**iOS.** For each ARKit frame, the gaze ray runs from the midpoint between the eyes to `ARFaceAnchor.lookAtPoint`. It is transformed into portrait view space with `ARCamera.viewMatrix(for: .portrait)`, where the screen is the plane z = 0, and intersected with that plane. The hit point is converted from meters to points using an approximate screen density and camera position. Calibration then corrects what is left, mainly differences between device models and between users.
+
+**Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker, which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
+- the iris position within each eye, along and across the eye
+- head yaw and pitch
+- face position in the frame
+- face scale
+
+Without depth data, there is no reliable geometric estimate, so calibration is required.
+
+**Calibration.** The calibration is a ridge regression on the standardized features, expanded with squared terms, fitted separately for x and y. It runs in JS in a few milliseconds.
+
+## Limitations
+
+- **Portrait only.** The iOS projection assumes portrait orientation.
+- **Accuracy.** Webcam-style gaze tracking is usually accurate to a few degrees. On a phone that is roughly 1–2 cm, so design targets that are large, such as quadrants, rows or big buttons.
+- **iOS needs TrueDepth.** iPhones without Face ID (such as the SE) are not supported.
+- **Motion.** Calibration assumes the user's head stays roughly where it was during calibration.
+
+## Verification status
+
+What has been checked so far:
+
+- The TypeScript code type-checks, lints and builds, and the unit tests pass (calibration, filter, start/stop sharing).
+- React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
+- React Native's SPM autolinker, run on the example app, finds `ios/Package.swift` as a self-managed package, and its relative paths resolve to the app's React Native and codegen packages.
+
+Not yet done: compiling the Objective-C++ in Xcode, compiling the Kotlin with Gradle, and testing on devices. Points to confirm on a device:
+
+- The sign of the iOS x axis (`kMirrorX` in `ios/RNGazeTracker.mm`).
+- The head-pose signs on Android.
+- Whether the MediaPipe version needs a bump for 16 KB page-size devices.
 
 ## Contributing
 
-- [Development workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
-- [Code of conduct](CODE_OF_CONDUCT.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT
-
----
-
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)
+MIT. The bundled MediaPipe Face Landmarker model is © Google, Apache License 2.0.

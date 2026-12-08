@@ -1,0 +1,95 @@
+import type { EventSubscription } from 'react-native';
+import NativeGaze, {
+  type NativeGazeError,
+  type NativeGazeSample,
+  type NativeGazeStartOptions,
+} from './NativeGaze';
+
+export type GazeSample = NativeGazeSample;
+export type GazeError = NativeGazeError;
+export type GazeStartOptions = NativeGazeStartOptions;
+export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
+
+const LINKING_ERROR =
+  'react-native-gaze: the native module is not linked. Rebuild the app after installing (CocoaPods: `pod install`; SwiftPM: `npx react-native spm`). Expo Go is not supported; use a development build.';
+
+function toPermission(value: string): CameraPermissionStatus {
+  return value === 'granted' || value === 'denied' ? value : 'undetermined';
+}
+
+const noopSubscription: EventSubscription = { remove() {} };
+
+// Several consumers (a useGaze hook, the calibration view) can share the
+// tracker; it runs while at least one holds it.
+let holders = 0;
+let currentStart: Promise<void> | null = null;
+
+export const Gaze = {
+  /** True when the native module is linked and the device can track gaze. */
+  isSupported(): boolean {
+    return NativeGaze?.isSupported() ?? false;
+  },
+
+  getCameraPermissionStatus(): CameraPermissionStatus {
+    if (!NativeGaze) return 'denied';
+    return toPermission(NativeGaze.getCameraPermissionStatus());
+  },
+
+  async requestCameraPermission(): Promise<CameraPermissionStatus> {
+    if (!NativeGaze) throw new Error(LINKING_ERROR);
+    return toPermission(await NativeGaze.requestCameraPermission());
+  },
+
+  /**
+   * Starts the camera and tracker. Prefer `acquire()` (or `useGaze`) when more
+   * than one part of the app may use the tracker at the same time.
+   */
+  start(options: GazeStartOptions = {}): Promise<void> {
+    if (!NativeGaze) return Promise.reject(new Error(LINKING_ERROR));
+    return NativeGaze.start(options);
+  },
+
+  stop(): Promise<void> {
+    if (!NativeGaze) return Promise.resolve();
+    return NativeGaze.stop();
+  },
+
+  /**
+   * Reference-counted start. The tracker stops when every holder has called
+   * the returned `release`. The first holder's options win.
+   */
+  acquire(options: GazeStartOptions = {}): {
+    ready: Promise<void>;
+    release: () => void;
+  } {
+    holders += 1;
+    if (holders === 1 || currentStart === null) {
+      currentStart = Gaze.start(options).catch((e) => {
+        currentStart = null;
+        throw e;
+      });
+    }
+    const ready = currentStart;
+    let released = false;
+    return {
+      ready,
+      release: () => {
+        if (released) return;
+        released = true;
+        holders -= 1;
+        if (holders === 0) {
+          currentStart = null;
+          Gaze.stop().catch(() => {});
+        }
+      },
+    };
+  },
+
+  addSampleListener(listener: (sample: GazeSample) => void): EventSubscription {
+    return NativeGaze?.onGazeSample(listener) ?? noopSubscription;
+  },
+
+  addErrorListener(listener: (error: GazeError) => void): EventSubscription {
+    return NativeGaze?.onGazeError(listener) ?? noopSubscription;
+  },
+};

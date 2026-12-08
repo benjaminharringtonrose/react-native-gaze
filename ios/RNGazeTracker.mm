@@ -1,0 +1,258 @@
+#import "RNGazeTracker.h"
+
+#import <ARKit/ARKit.h>
+#import <UIKit/UIKit.h>
+#include <cmath>
+#include <simd/simd.h>
+
+namespace {
+
+// Approximate density of iPhone screens in points per inch. 2x Retina panels
+// are 326 ppi (163 pt/in); 3x OLED panels are 458-460 ppi (~153 pt/in).
+// Calibration absorbs the residual error, including models that differ.
+constexpr double kPointsPerInch2x = 163.0;
+constexpr double kPointsPerInch3x = 153.0;
+constexpr double kMetersPerInch = 0.0254;
+
+// Distance in points from the top edge of the screen down to the TrueDepth
+// camera, which sits in the notch / Dynamic Island on supported iPhones.
+constexpr double kCameraOffsetFromTopPoints = 18.0;
+
+// +1 when view-space +x is the user's right as they look at the screen. Flip
+// if a device test shows the uncalibrated estimate mirrored horizontally.
+constexpr double kMirrorX = 1.0;
+
+inline double clampd(double v, double lo, double hi) {
+  if (!std::isfinite(v)) {
+    return (lo + hi) / 2.0;
+  }
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+inline simd_float3 xyz(simd_float4 v) {
+  return simd_make_float3(v.x, v.y, v.z);
+}
+
+} // namespace
+
+@interface RNGazeTracker () <ARSessionDelegate>
+@end
+
+@implementation RNGazeTracker {
+  ARSession *_session;
+  dispatch_queue_t _queue;
+  NSTimeInterval _lastEmitTimestamp;
+  BOOL _isRunning;
+
+  // Cached on the main thread at start; read on _queue.
+  double _screenWidthPoints;
+  double _screenHeightPoints;
+  double _pointsPerMeter;
+}
+
++ (BOOL)isSupported
+{
+  return [ARFaceTrackingConfiguration isSupported];
+}
+
+- (instancetype)init
+{
+  if (self = [super init]) {
+    _queue = dispatch_queue_create("com.rngaze.tracker", DISPATCH_QUEUE_SERIAL);
+    _maxFrameRate = 30.0;
+  }
+  return self;
+}
+
+- (BOOL)isRunning
+{
+  return _isRunning;
+}
+
+- (void)start
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (self->_isRunning) {
+      return;
+    }
+    if (![ARFaceTrackingConfiguration isSupported]) {
+      [self.delegate gazeTracker:self
+                 didFailWithCode:@"unsupported"
+                         message:@"Face tracking requires a TrueDepth camera."];
+      return;
+    }
+
+    UIScreen *screen = [UIScreen mainScreen];
+    CGSize size = screen.bounds.size;
+    // Always portrait dimensions; the projection below is portrait-only.
+    self->_screenWidthPoints = MIN(size.width, size.height);
+    self->_screenHeightPoints = MAX(size.width, size.height);
+    double pointsPerInch =
+        screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
+    self->_pointsPerMeter = pointsPerInch / kMetersPerInch;
+    self->_lastEmitTimestamp = 0;
+
+    ARFaceTrackingConfiguration *configuration =
+        [ARFaceTrackingConfiguration new];
+    configuration.lightEstimationEnabled = NO;
+    configuration.maximumNumberOfTrackedFaces = 1;
+
+    ARSession *session = [ARSession new];
+    session.delegate = self;
+    session.delegateQueue = self->_queue;
+    self->_session = session;
+    self->_isRunning = YES;
+    [session runWithConfiguration:configuration
+                          options:ARSessionRunOptionResetTracking |
+                                  ARSessionRunOptionRemoveExistingAnchors];
+  });
+}
+
+- (void)stop
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!self->_isRunning) {
+      return;
+    }
+    self->_isRunning = NO;
+    [self->_session pause];
+    self->_session.delegate = nil;
+    self->_session = nil;
+  });
+}
+
+#pragma mark - ARSessionDelegate
+
+- (void)session:(ARSession *)session didUpdateFrame:(ARFrame *)frame
+{
+  double maxFrameRate = self.maxFrameRate > 0 ? self.maxFrameRate : 30.0;
+  // Small tolerance so a 30 fps cap on a 60 fps stream does not drop to 20.
+  if (frame.timestamp - _lastEmitTimestamp < (1.0 / maxFrameRate) - 0.002) {
+    return;
+  }
+  _lastEmitTimestamp = frame.timestamp;
+
+  ARFaceAnchor *face = nil;
+  for (ARAnchor *anchor in frame.anchors) {
+    if ([anchor isKindOfClass:[ARFaceAnchor class]]) {
+      face = (ARFaceAnchor *)anchor;
+      break;
+    }
+  }
+
+  double timestampMs = frame.timestamp * 1000.0;
+  id<RNGazeTrackerDelegate> delegate = self.delegate;
+
+  if (face == nil || !face.isTracked) {
+    [delegate gazeTracker:self
+          didOutputSample:@{
+            @"timestamp" : @(timestampMs),
+            @"faceDetected" : @NO,
+            @"estimateX" : @0.5,
+            @"estimateY" : @0.5,
+            @"features" : @[],
+            @"headYaw" : @0,
+            @"headPitch" : @0,
+            @"headRoll" : @0,
+            @"leftEyeBlink" : @0,
+            @"rightEyeBlink" : @0,
+            @"faceDistance" : @(-1),
+          }];
+    return;
+  }
+
+  // Face space -> portrait view space (x right, y up, z toward the user; the
+  // camera is at the origin and the screen lies in the z = 0 plane).
+  simd_float4x4 view =
+      [frame.camera viewMatrixForOrientation:UIInterfaceOrientationPortrait];
+  simd_float4x4 faceToView = simd_mul(view, face.transform);
+
+  simd_float3 leftEye =
+      xyz(simd_mul(faceToView, face.leftEyeTransform.columns[3]));
+  simd_float3 rightEye =
+      xyz(simd_mul(faceToView, face.rightEyeTransform.columns[3]));
+  simd_float3 eyeMid = (leftEye + rightEye) * 0.5f;
+  simd_float3 lookAt = face.lookAtPoint;
+  simd_float3 target =
+      xyz(simd_mul(faceToView, simd_make_float4(lookAt, 1.0f)));
+  simd_float3 dir = target - eyeMid;
+
+  // Intersect the gaze ray with the screen plane z = 0. The face is at z < 0,
+  // so a ray toward the screen has dir.z > 0.
+  double hitX = 0;
+  double hitY = 0;
+  if (dir.z > 1e-5f) {
+    double t = -eyeMid.z / dir.z;
+    hitX = eyeMid.x + t * dir.x;
+    hitY = eyeMid.y + t * dir.y;
+  } else {
+    // Looking away from the screen: project the direction alone, which still
+    // varies smoothly and lets calibration fit it.
+    hitX = dir.x;
+    hitY = dir.y;
+  }
+
+  double xPoints = _screenWidthPoints / 2.0 + kMirrorX * hitX * _pointsPerMeter;
+  double yPoints = kCameraOffsetFromTopPoints - hitY * _pointsPerMeter;
+  double estimateX = clampd(xPoints / _screenWidthPoints, -1.0, 2.0);
+  double estimateY = clampd(yPoints / _screenHeightPoints, -1.0, 2.0);
+
+  // Head orientation from the face axes expressed in view space.
+  simd_float3 faceX = simd_normalize(xyz(faceToView.columns[0]));
+  simd_float3 faceZ = simd_normalize(xyz(faceToView.columns[2]));
+  double yaw = std::atan2(kMirrorX * faceZ.x, faceZ.z);
+  double pitch = std::asin(clampd(faceZ.y, -1.0, 1.0));
+  double roll = std::atan2(faceX.y, faceX.x);
+
+  NSDictionary<ARBlendShapeLocation, NSNumber *> *blend = face.blendShapes;
+  double leftBlink = [blend[ARBlendShapeLocationEyeBlinkLeft] doubleValue];
+  double rightBlink = [blend[ARBlendShapeLocationEyeBlinkRight] doubleValue];
+
+  double distance = simd_length(eyeMid);
+
+  [delegate gazeTracker:self
+        didOutputSample:@{
+          @"timestamp" : @(timestampMs),
+          @"faceDetected" : @YES,
+          @"estimateX" : @(estimateX),
+          @"estimateY" : @(estimateY),
+          // Keep the order stable: calibration models are fitted against it.
+          @"features" : @[
+            @(estimateX),
+            @(estimateY),
+            @(clampd(lookAt.x, -10, 10)),
+            @(clampd(lookAt.y, -10, 10)),
+            @(yaw),
+            @(pitch),
+          ],
+          @"headYaw" : @(yaw),
+          @"headPitch" : @(pitch),
+          @"headRoll" : @(roll),
+          @"leftEyeBlink" : @(leftBlink),
+          @"rightEyeBlink" : @(rightBlink),
+          @"faceDistance" : @(std::isfinite(distance) ? distance : -1.0),
+        }];
+}
+
+- (void)session:(ARSession *)session didFailWithError:(NSError *)error
+{
+  _isRunning = NO;
+  NSString *code = @"session_failed";
+  if ([error.domain isEqualToString:ARErrorDomain] &&
+      error.code == ARErrorCodeCameraUnauthorized) {
+    code = @"permission_denied";
+  }
+  [self.delegate gazeTracker:self
+             didFailWithCode:code
+                     message:error.localizedDescription ?: @"ARKit session failed."];
+}
+
+- (void)sessionWasInterrupted:(ARSession *)session
+{
+  [self.delegate gazeTracker:self
+             didFailWithCode:@"interrupted"
+                     message:@"Tracking was interrupted (the app moved to the "
+                             @"background or the camera became unavailable)."];
+}
+
+@end
