@@ -323,3 +323,27 @@ average (< 1 mm), so the thumb-offset explanation for the first run is
 wrong; touch points are fine to learn from and `observeTouch` stays as is.
 Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
 quoting a typical gain.
+
+## Eyelid shape (eye-openness sessions)
+
+The head+eye model read eyelid shape as vertical gaze: in the 8 training
+sessions the eyes were wider when looking up, so the `wide` term pulled the
+estimate up by ~25° and `squint` pulled it down. An "Eye openness" session
+(15 dots, each held relaxed, wide, narrow without moving the eyes) measured it
+on the shipped model (iPhone 17, 29 cm):
+
+| eyes | error before | error after `fit_lids.py` |
+|---|---|---|
+| relaxed | 2.07 cm | 2.57 cm |
+| wide | 9.14 cm (8.9 cm too high) | 2.55 cm |
+| narrow | 4.43 cm (3.2 cm too low) | 3.13 cm |
+
+Estimate shift when only the eyelids change: 7.65 → 0.54 cm (wide), 4.77 →
+1.07 cm (narrow). ARKit's raw eye rays shift ~1.6 cm; most of the effect was
+the model's lid terms. The correction refits only the squint, wide and (new,
+capped at 0.6) blink terms, anchored so relaxed eyes are unchanged on
+average. Caveats: one session, scored in-sample; relaxed error rose 0.5 cm,
+likely because natural lid movement with vertical gaze was a useful cue. The
+original 8 sessions are no longer available, so ordinary-use accuracy was not
+re-scored offline; re-run the on-device accuracy test.
+
