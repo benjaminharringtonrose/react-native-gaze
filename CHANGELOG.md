@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Same code as 0.2.0, republished: 0.2.0 was removed from npm by mistake
+  and npm does not allow a removed version number to be reused.
+
 ## 0.2.0
 
 Calibration-free gaze on iOS, lower CPU use, and an optional Reanimated

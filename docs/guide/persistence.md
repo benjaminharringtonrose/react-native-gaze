@@ -41,7 +41,7 @@ const restored = GazeCalibration.fromJSON(
 
 `calibration.predict()` returns `null` when the feature vector doesn't match the model, for example when a model is used on the other platform. `useGaze` then falls back to the uncalibrated estimate.
 
-A library update can also change what the features mean without changing their number, and then the model gives wrong points without any warning. **0.2.0 did this on iOS**: calibrations saved with 0.1.x must be discarded. Store the library version with each saved model and recalibrate when it changes.
+A library update can also change what the features mean without changing their number, and then the model gives wrong points without any warning. **0.2 did this on iOS**: calibrations saved with 0.1.x must be discarded. Store the library version with each saved model and recalibrate when it changes.
 
 Store one model per user and per device. Don't sync calibrations between devices: the camera geometry differs.
 

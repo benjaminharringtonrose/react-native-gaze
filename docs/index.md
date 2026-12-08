@@ -45,7 +45,7 @@ features:
 
 <div class="status-banner">
 
-**Pre-release (0.2.0).** [Install from npm](/guide/installation#install-the-package). The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [platform support](/guide/platform-support) for exactly what has been checked.
+**Pre-release (0.2.1).** [Install from npm](/guide/installation#install-the-package). The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [platform support](/guide/platform-support) for exactly what has been checked.
 
 </div>
 
