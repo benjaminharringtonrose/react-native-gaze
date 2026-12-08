@@ -22,28 +22,15 @@ useGaze({
 
 ## Reanimated
 
-Write to shared values from `onGaze` and animate on the UI thread:
+With Reanimated installed, import from `react-native-gaze/reanimated`. The point goes into shared values, and styles derived from them update on the UI thread:
 
 ```tsx
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { useGaze } from 'react-native-gaze';
+import { useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
+import { useGazeSharedValue } from 'react-native-gaze/reanimated';
 
 export function GazeCursor({ calibration }) {
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-
-  useGaze({
-    calibration,
-    trackState: false,
-    onGaze: (p) => {
-      x.value = p.x;
-      y.value = p.y;
-    },
-  });
+  const { x, y, faceDetected } = useGazeSharedValue({ calibration });
 
   const style = useAnimatedStyle(() => ({
     transform: [
@@ -52,9 +39,12 @@ export function GazeCursor({ calibration }) {
     ],
   }));
 
+  if (!faceDetected) return null;
   return <Animated.View pointerEvents="none" style={[styles.cursor, style]} />;
 }
 ```
+
+Reanimated is an optional peer dependency; see the [Reanimated API page](/api/reanimated).
 
 ## Animated (built-in)
 

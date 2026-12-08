@@ -19,6 +19,7 @@ import {
 |---|---|---|
 | [`useGaze`](/api/use-gaze) | Hook | Run the tracker while mounted and get the gaze point. |
 | [`useGazeAnimated`](/api/use-gaze-animated) | Hook | The same, as an `Animated.ValueXY`, without re-rendering. |
+| [`useGazeSharedValue`, `ReanimatedGazePointer`](/api/reanimated) | Hook, component | The same with Reanimated shared values, on the UI thread. From `react-native-gaze/reanimated`; needs `react-native-reanimated` (optional). |
 | [`GazeCalibrationView`](/api/gaze-calibration-view) | Component | Calibrate the current user. |
 | [`GazeCalibration`](/api/gaze-calibration) | Class | Fit, apply, save and restore calibration models. |
 | [`Gaze`](/api/gaze) | Object | Control permissions, the tracker's lifecycle and raw sample listeners. |
