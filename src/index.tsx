@@ -16,6 +16,11 @@ export {
   type UseGazeResult,
 } from './useGaze';
 export {
+  useGazeAnimated,
+  type UseGazeAnimatedOptions,
+  type UseGazeAnimatedResult,
+} from './useGazeAnimated';
+export {
   GazeCalibration,
   type CalibrationFitOptions,
   type CalibrationSample,

@@ -2,7 +2,14 @@
 
 ## Avoid re-rendering 30 times a second
 
-By default `useGaze` stores the latest point in React state, so the component re-renders on every sample. That's fine for a debug overlay. For anything else, use `onGaze` and turn the state off:
+By default `useGaze` stores the latest point in React state, so the component re-renders on every sample. That's fine for a debug overlay or a small component. For anything drawn at the gaze point, use [`useGazeAnimated`](/api/use-gaze-animated), which moves an `Animated.ValueXY` instead:
+
+```tsx
+const { position, faceDetected } = useGazeAnimated();
+return <GazePointer position={position} visible={faceDetected} />;
+```
+
+For logic that doesn't draw anything (dwell timers, hit testing), use `onGaze` and turn the state off:
 
 ```tsx
 useGaze({
@@ -50,6 +57,8 @@ export function GazeCursor({ calibration }) {
 ```
 
 ## Animated (built-in)
+
+[`useGazeAnimated`](/api/use-gaze-animated) does this for you. By hand:
 
 ```tsx
 const position = useRef(new Animated.ValueXY()).current;

@@ -146,6 +146,7 @@ describe('computePerformance', () => {
       end,
       latenciesMs: [10, 12, 14, 16, 18],
       jsHopMs: [1, 1, 2, 2, 3],
+      jsTimerLagMs: [0, 1, 2, 3, 40],
       arrivalsMs: arrivals,
       idleCpuPercent: 5,
     });
@@ -165,6 +166,7 @@ describe('computePerformance', () => {
     // 11, 13, 16, 18, 21
     expect(report.endToEndP50Ms).toBe(16);
     expect(report.videoFormat).toBe('1280x720@30');
+    expect(report.jsTimerLagP50Ms).toBe(2);
   });
 
   it('reports NaN CPU when the platform could not read it', () => {
