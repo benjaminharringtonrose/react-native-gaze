@@ -1,0 +1,60 @@
+# Changelog
+
+## 0.2.0
+
+Calibration-free gaze on iOS, lower CPU use, and an optional Reanimated
+integration. See `rfcs/0001-calibration-free-gaze.md` and
+`benchmarks/README.md` for the measurements behind these changes.
+
+### Accuracy
+
+- **New iOS estimate.** `estimateX`/`estimateY` now come from a head + eye
+  model fitted to recorded sessions, instead of ARKit's `lookAtPoint` ray.
+  On an iPhone 17, uncalibrated error fell from 8.9 cm to 1.5–2.1 cm in
+  on-device tests. The model was fitted on one person's data; other faces
+  have not been measured yet.
+- **`ImplicitCalibration` (opt-in).** Refines the uncalibrated estimate from
+  taps, with no calibration screen:
+  `useGaze({ implicitCalibration })` and `observeTouch` from `onPressIn`.
+  Saves and restores as JSON. Works with any platform's estimate.
+- **`includeRaw` start option (iOS, research).** Attaches raw ARKit signals
+  to each sample (`sample.raw`, names in `RAW_FEATURE_NAMES`).
+
+### Performance
+
+- **`mode: 'efficient'` (default).** The camera runs no faster than
+  `maxFrameRate` (iOS picks the slowest ARKit video format that keeps up):
+  about 40% less CPU at 30 fps on an iPhone 17 (12.5% -> 7.6%), with about
+  25 ms more latency. `mode: 'responsive'` keeps the fastest format for the
+  lowest latency.
+- **Android:** MediaPipe runs on the GPU when available, falling back to the
+  CPU (`androidDelegate: 'cpu'` forces it); no per-frame bitmap allocation.
+- **`useGazeAnimated`.** Drives an `Animated.ValueXY` without re-rendering
+  (about half the CPU of state updates in a rendering test).
+  `GazePointer` accepts a `position` value.
+- **`react-native-gaze/reanimated` (optional).** `useGazeSharedValue` and
+  `ReanimatedGazePointer`. Reanimated is an optional peer dependency; apps
+  that don't import this entry point don't need it.
+
+### Diagnostics
+
+- `Gaze.getStats()`, `Gaze.now()`, `Gaze.getDeviceInfo()`, and a
+  `latencyMs` field on samples. Benchmark helpers (`computeAccuracy`,
+  `computePerformance`, ...) are exported.
+
+### Breaking
+
+- **Recalibrate on iOS.** Saved `GazeCalibration` models were fitted against
+  the old estimate, which is part of the feature vector; restore them and
+  they will be off. Discard calibrations saved with 0.1.x on iOS and run the
+  calibration again (or rely on the new uncalibrated estimate).
+
+## 0.1.1
+
+- Android: fix a Kotlin compile error (internal types in the module's public
+  API). Not published to npm.
+
+## 0.1.0
+
+- First release: `useGaze`, `Gaze`, `GazeCalibrationView`, `GazeCalibration`,
+  `GazeFilter`, `GazePointer`; ARKit on iOS, MediaPipe on Android.

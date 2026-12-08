@@ -24,14 +24,15 @@ react-native-gaze is a pre-release. This is exactly what has been checked, and h
 | Check | Status |
 |---|---|
 | TypeScript type-check, ESLint, `bob` build | ✅ Pass locally |
-| Unit tests: calibration fit and JSON round-trip, smoothing filter, start/stop sharing, unlinked module | ✅ 14 tests pass |
+| Unit tests: calibration, implicit calibration, smoothing filter, benchmark maths, start/stop sharing, unlinked module, optional Reanimated | ✅ 32 tests pass |
 | React Native 0.88 codegen produces the spec the native code implements | ✅ Checked |
 | SwiftPM autolinking finds `ios/Package.swift` (self-managed) | ✅ Checked on Linux and macOS |
 | iOS Release build with SwiftPM, Xcode 26 | ✅ Builds |
 | iOS app installed and launched on an iPhone 17 | ✅ Runs |
-| iOS gaze accuracy and axis directions on a device | ⏳ Not yet measured |
+| iOS gaze accuracy on a device (iPhone 17, one person) | ✅ 1.5–2.1 cm uncalibrated; see `benchmarks/README.md` |
+| iOS accuracy for other people | ⏳ Not yet measured |
 | iOS build with CocoaPods | ⏳ Not yet built |
-| Android build (Gradle) | ⏳ Not yet built |
+| Android build (Gradle) | ✅ Builds in CI |
 | Android on a device | ⏳ Not yet run |
 
 Until the open items are checked, treat the Android implementation as untested code.
