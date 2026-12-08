@@ -308,3 +308,18 @@ correction moved estimates right by ~7% of the width: better on the right
 column, worse on the left. Suspected cause: the harness learned from the
 touch point, and a right thumb lands right of the dot. The harness now
 learns from the dot center and reports the mean touch offset.
+
+### On-device: implicit calibration, second run (4bd3274)
+
+Learning from dot centers; face at 32 cm:
+
+| | mean | median | p95 |
+| --- | --- | --- | --- |
+| uncalibrated | 1.53 cm | 1.53 | 3.19 |
+| implicit (12 taps) | **0.98 cm** | 0.82 | 2.05 |
+
+The finger landed only 3.7 pt right and 0.4 pt below the dot centers on
+average (< 1 mm), so the thumb-offset explanation for the first run is
+wrong; touch points are fine to learn from and `observeTouch` stays as is.
+Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
+quoting a typical gain.
