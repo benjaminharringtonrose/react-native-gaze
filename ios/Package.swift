@@ -41,7 +41,7 @@ let package = Package(
             path: ".",
             exclude: ["Package.swift"],
             sources: ["RNGaze.mm", "RNGazeTracker.mm"],
-            publicHeadersPath: ".",
+            publicHeadersPath: "include",
             cSettings: [.headerSearchPath(".")],
             cxxSettings: [
                 .headerSearchPath("."),

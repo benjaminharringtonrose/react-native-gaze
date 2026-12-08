@@ -1,0 +1,47 @@
+name: Publish to npm
+
+# Publishes the package when a GitHub release is published.
+# Needs an npm automation token stored as the NPM_TOKEN repository secret.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Install
+        run: node .yarn/releases/yarn-4.18.1.cjs install --immutable
+
+      - name: Check
+        run: |
+          node .yarn/releases/yarn-4.18.1.cjs typecheck
+          node .yarn/releases/yarn-4.18.1.cjs test
+
+      - name: Check the tag matches package.json
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Publish
+        run: |
+          TAG=latest
+          if [ "${{ github.event.release.prerelease }}" = "true" ]; then TAG=next; fi
+          npm publish --provenance --access public --tag "$TAG"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
