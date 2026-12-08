@@ -179,3 +179,15 @@ What this means for milestone 2: use ARKit's eye blend shapes
 (`eyeLookUp/Down/In/Out`, which encode eye rotation including downward gaze)
 and the per-eye transforms alongside `lookAtPoint`, and fix the projection
 gain and offset with real screen and camera geometry.
+
+## Gaze-model data (M2)
+
+The example app's **Collect gaze data** run shows 35 dots (5x7 grid, shuffled)
+and shares a JSON file with every sample's raw ARKit signals
+(`includeRaw: true`, names in `RAW_FEATURE_NAMES`). Put the files in
+`benchmarks/data/` and compare models leave-one-session-out:
+
+    python3 benchmarks/analysis/fit_gaze.py benchmarks/data/*.json
+
+Collect several sessions in different postures and distances; one session
+cannot show whether a model generalizes.
