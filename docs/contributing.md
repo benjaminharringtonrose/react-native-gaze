@@ -46,3 +46,9 @@ Please include:
 ## License
 
 By contributing, you agree that your contributions are licensed under the MIT License.
+
+## Releasing
+
+1. Bump `version` in `package.json` and merge to `main`.
+2. Create a GitHub release with a tag that matches the version, for example `v0.2.0`. Mark it as a pre-release to publish under the `next` dist-tag instead of `latest`.
+3. The **Publish to npm** workflow typechecks, runs the tests, builds `lib/` and publishes with npm provenance. It needs an npm automation token in the `NPM_TOKEN` repository secret.
