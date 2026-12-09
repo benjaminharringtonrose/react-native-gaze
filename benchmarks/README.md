@@ -375,7 +375,7 @@ detection offline. In the example app: Benchmark → Collect gaze data → turn
 on **Record eye crops (research)**, then run any posture or the eye-openness
 run. The shared JSON is unchanged apart from `eyeCropFile`; the crops go to a
 separate file on the phone, `Documents/eye-crops/<eyeCropFile>.rngeye`,
-about 0.55 MB per second (30–50 MB per run).
+about 1.25 MB per second (70–110 MB per run).
 
 Copy the files to `benchmarks/data/` (git-ignored, like the JSON sessions):
 Finder → the iPhone → Files → GazeExample, or
@@ -411,10 +411,10 @@ stops. A cut-off last frame is ignored.
 |---|---|
 | magic `RNGEYE1\0` | 8 bytes |
 | version (1) | uint32 |
-| crop size S (96) | uint32 |
+| crop size S (144) | uint32 |
 | crop side on the face, metres (0.036) | float32 |
 
-| Frame (18 536 bytes at S = 96) | Type |
+| Frame (41 576 bytes at S = 144) | Type |
 |---|---|
 | timestamp, ms (the sample's `timestamp`) | float64 |
 | image width, height (px) | float32 ×2 |
@@ -432,9 +432,15 @@ those of ARKit's `capturedImage` (landscape, 1440×1080 at 30 fps).
 Each crop is a 36 mm square fixed on the face, 10 mm in front of the
 eyeball centre: u runs along the face's +x axis (the camera's right), v down
 the face. So the crop turns with head roll and narrows with head yaw, and
-the eye stays upright in it. At 30 cm that is about 0.375 mm per crop pixel
-against about 0.26 mm per camera pixel. The eye's corners fit inside with a
-few mm to spare, and the iris is about 31 px across.
+the eye stays upright in it. That is 0.25 mm per crop pixel; at 30 cm a camera
+pixel covers about 0.26 mm, so a crop pixel is about one camera pixel and
+the crop keeps all the detail the camera has. The eye's corners fit inside
+with a few mm to spare, and the iris is about 47 px across.
+
+The first recording (`2026-12-09`, iPhone 17, 96 px crops) sampled about
+1.6 camera pixels per crop pixel, throwing away detail the RFC's
+feasibility estimate needs; recordings from then on use 144 px. The file
+header carries S, so the reader handles both.
 
 Why not 64×64 crops inside the session JSON, as the RFC first planned: at
 0.56 mm/px a 64-pixel crop of the whole eye costs half the precision that

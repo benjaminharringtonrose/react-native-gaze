@@ -203,9 +203,10 @@ NSString *describeFormats(NSArray<ARVideoFormat *> *formats) {
 // ---- Eye crops (RFC 0002, Milestone 0) -------------------------------------
 // Research recording: each eye cut out of the camera's luma plane as a square
 // patch that is fixed on the face (so it follows head roll and foreshortens
-// with yaw), at close to the camera's own resolution at 30 cm (~0.26 mm/px).
+// with yaw), at about the camera's own resolution at 30 cm (0.25 mm per crop
+// pixel against ~0.26 mm per camera pixel), so no detail is thrown away.
 // Layout of the .rngeye file: see "Eye-crop files" in benchmarks/README.md.
-constexpr int kEyeCropSize = 96;             // pixels per side
+constexpr int kEyeCropSize = 144;            // pixels per side
 constexpr float kEyeCropMeters = 0.036f;     // side of the patch on the face
 constexpr float kEyeCropForward = 0.010f;    // eyeball centre -> iris plane
 constexpr char kEyeCropMagic[8] = {'R', 'N', 'G', 'E', 'Y', 'E', '1', '\0'};
