@@ -23,6 +23,11 @@ Reports, with each posture held out in turn:
   - same session, leave one dot out: the model fitted on the session's other
     34 dots. An upper bound: how much gaze information each signal carries
     once the person's and posture's offsets are known.
+  - on eye-openness sessions, the eyelid shift: how far the estimate moves
+    when only the eyelids change (wide or narrow against relaxed, cm).
+
+Only the detectors whose columns are in every chunks file are scored, so a
+chunks file with just the MediaPipe columns (lCx,lCy,rCx,rCy) works.
 
 Models with iris features replace (or add to) ARKit's eye-in-head angles in
 fit_gaze.py's head+eye model: each eye's gaze angle is linear in the head
@@ -56,6 +61,7 @@ def load_chunked(session_path, chunks_path):
     tm = np.stack([(T[:, 0] * w - w / 2) / ppm,
                    (fg.CAMERA_OFFSET_FROM_TOP_PT - T[:, 1] * h) / ppm], 1)
 
+    has_openness = "openness" in d["columns"]
     rec = np.array([r[:3] for r in d["samples"] if r[2] == 1], float)
     t0 = {k: rec[rec[:, 0] == k, 1].min() for k in np.unique(rec[:, 0])}
     A = np.array([r for r in d["samples"] if r[2] == 1 and r[3] == 1
@@ -83,11 +89,16 @@ def load_chunked(session_path, chunks_path):
         "native": np.stack([(a[:, 4] * w - w / 2) / ppm,
                             (fg.CAMERA_OFFSET_FROM_TOP_PT - a[:, 5] * h) / ppm], 1),
         "raw": {n: a[:, nc + i] for i, n in enumerate(names)},
-        "dist": a[:, 6], "openness": np.zeros(len(a), int), "varied": False,
+        "dist": a[:, 6], "openness": (np.rint(a[:, 7]).astype(int) if has_openness
+                     else np.zeros(len(a), int)),
+        "varied": has_openness and bool(d.get("targetOpenness"))
+        and max(d["targetOpenness"]) > 0, "dets": [],
     }
     for det, _ in DETECTORS:
-        for e, side in (("l", "left"), ("r", "right")):
-            s[f"{side}{det}"] = np.stack([iris[f"{e}{det}x"], iris[f"{e}{det}y"]], 1)
+        if all(f"{e}{det}{c}" in iris.dtype.names for e in "lr" for c in "xy"):
+            s["dets"].append(det)
+            for e, side in (("l", "left"), ("r", "right")):
+                s[f"{side}{det}"] = np.stack([iris[f"{e}{det}x"], iris[f"{e}{det}y"]], 1)
     return s
 
 
@@ -134,7 +145,7 @@ def subset(s, m):
     o = dict(s)
     o["raw"] = {k: v[m] for k, v in s["raw"].items()}
     for k in ["target", "ti", "native", "dist", "openness"] + [
-            f"{side}{det}" for side in ("left", "right") for det, _ in DETECTORS]:
+            f"{side}{det}" for side in ("left", "right") for det in s["dets"]]:
         o[k] = s[k][m]
     return o
 
@@ -152,6 +163,9 @@ def main():
     print("crop sessions: " + ", ".join(
         f"{s['name']} ({s['label']}, {len(s['ti'])} chunks)" for s in crop))
     print(f"ARKit-only sessions: {len(old)}")
+    dets = [(d, n) for d, n in DETECTORS if all(d in s["dets"] for s in crop)]
+    if not dets:
+        raise SystemExit("no detector's columns are in every chunks file")
 
     models = {"shipped estimate (native)": lambda tr, s: s["native"]}
     if old:
@@ -159,12 +173,14 @@ def main():
             lambda tr, s: fg.fit_head_eye(old + tr)(s)
     models["ARKit head+eye, other crop sessions only"] = \
         lambda tr, s: fg.fit_head_eye(tr)(s)
-    for det, name in DETECTORS:
+    for det, name in dets:
         models[f"iris {name} + head"] = \
             (lambda det: lambda tr, s: fit_iris(tr, det)(s))(det)
         models[f"iris {name} + head + ARKit eye"] = \
             (lambda det: lambda tr, s: fit_iris(tr, det, arkit=True)(s))(det)
 
+    preds = {name: [f(crop[:i] + crop[i + 1:], s) for i, s in enumerate(crop)]
+             for name, f in models.items()}
     names = [s["name"][:14] for s in crop]
     head = "".join(f"{n:>15s}" for n in names) + f"{'mean':>7s}"
     for title, score in (
@@ -172,13 +188,22 @@ def main():
             ("after 5-dot calibration", five_dot_error)):
         print(f"\n{title} (cm)\n{'model':42s}{head}")
         for name, f in models.items():
-            r = [score(s, f(crop[:i] + crop[i + 1:], s)) for i, s in enumerate(crop)]
+            r = [score(s, preds[name][i]) for i, s in enumerate(crop)]
             print(f"{name:42s}" + "".join(f"{v:15.2f}" for v in r)
                   + f"{np.mean(r):7.2f}")
 
+    lidded = [i for i, s in enumerate(crop) if s["varied"]]
+    if lidded:
+        print("\neyelid shift, session held out (cm; wide / narrow vs relaxed)")
+        print(f"{'model':42s}" + "".join(f"{names[i]:>15s}" for i in lidded))
+        for name in models:
+            print(f"{name:42s}" + "".join(
+                "{:>15s}".format("%.2f / %.2f" % fg.lid_shift(crop[i], preds[name][i]))
+                for i in lidded))
+
     print(f"\nsame session, leave one dot out (cm)\n{'model':42s}{head}")
     fits = {"ARKit head+eye": fg.fit_head_eye}
-    for det, name in DETECTORS:
+    for det, name in dets:
         fits[f"iris {name} + head"] = (lambda det: lambda tr: fit_iris(tr, det))(det)
         fits[f"iris {name} + head + ARKit eye"] = \
             (lambda det: lambda tr: fit_iris(tr, det, arkit=True))(det)
