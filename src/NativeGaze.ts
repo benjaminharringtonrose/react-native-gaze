@@ -46,6 +46,11 @@ export type NativeGazeSample = {
    * Raw tracker signals in a fixed order; see `RAW_FEATURE_NAMES`.
    */
   raw?: ReadonlyArray<number>;
+  /**
+   * iOS: which model produced `estimateX`/`estimateY`: 'arkit' (the head +
+   * eye model) or 'iris' (the experimental iris model; see `irisModel`).
+   */
+  estimator?: string;
 };
 
 /** Cumulative counters since the module loaded. Diff two reads for rates. */
@@ -125,6 +130,16 @@ export type NativeGazeStartOptions = {
    * gaze models (RFC 0002). Unset (default): off.
    */
   eyeCropFile?: string;
+  /**
+   * Research only (iOS): add the iris centre, found in each eye crop by
+   * MediaPipe's iris_landmark network, to the built-in gaze model (RFC 0002).
+   * The network is not bundled: it must be converted to Core ML and copied
+   * to `Documents/iris_landmark.mlpackage` in the app's container. Without
+   * it the usual model runs; `NativeGazeSample.estimator` says which ran.
+   * Calibrations made with one model do not carry over to the other.
+   * Default false.
+   */
+  irisModel?: boolean;
 };
 
 export interface Spec extends TurboModule {

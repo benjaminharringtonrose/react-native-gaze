@@ -41,6 +41,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// Documents/eye-crops/<eyeCropFile>.rngeye (see "Eye-crop files" in
 /// benchmarks/README.md for the format). nil or empty (default): off.
 @property (atomic, copy, nullable) NSString *eyeCropFile;
+/// Research only: when set at start, add the iris centre (MediaPipe's
+/// iris_landmark network, converted to Core ML and copied to
+/// Documents/iris_landmark.mlpackage or .mlmodelc) to the gaze model. Without
+/// the model file the ARKit model runs. Each sample's "estimator" says which.
+@property (atomic, assign) BOOL irisModel;
 
 @property (nonatomic, readonly) BOOL isRunning;
 

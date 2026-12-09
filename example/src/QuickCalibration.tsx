@@ -33,6 +33,8 @@ type Props = {
   /** Shown as "Skip"; the caller keeps whatever calibration it had. */
   onSkip: () => void;
   skipLabel: string;
+  /** Start the tracker with the experimental iris model. */
+  irisModel?: boolean;
 };
 
 /**
@@ -41,7 +43,12 @@ type Props = {
  * ImplicitCalibration (a per-axis shift and stretch), which taps then keep
  * refining.
  */
-export function QuickCalibration({ onComplete, onSkip, skipLabel }: Props) {
+export function QuickCalibration({
+  onComplete,
+  onSkip,
+  skipLabel,
+  irisModel = false,
+}: Props) {
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(-1);
   const [faceLost, setFaceLost] = useState(false);
@@ -56,7 +63,7 @@ export function QuickCalibration({ onComplete, onSkip, skipLabel }: Props) {
       if (!s.faceDetected || !current.recording || current.dot < 0) return;
       samples[current.dot]!.push({ x: s.estimateX, y: s.estimateY });
     });
-    const handle = Gaze.acquire({});
+    const handle = Gaze.acquire(irisModel ? { irisModel: true } : {});
     const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
     (async () => {
@@ -98,7 +105,7 @@ export function QuickCalibration({ onComplete, onSkip, skipLabel }: Props) {
     };
     // Runs once per mount; the callbacks are read when the run ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [irisModel]);
 
   const dot = index >= 0 ? DOTS[index] : undefined;
   const size = 28;

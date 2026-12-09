@@ -39,6 +39,7 @@ const libraryVersion: string = require('../../package.json').version;
 // Saved on the device (iOS NSUserDefaults) between launches.
 const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
 const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
+const IRIS_KEY = 'rngaze.example.irisModel';
 
 function loadImplicit(): ImplicitCalibration {
   try {
@@ -69,6 +70,14 @@ function loadImplicitOn(): boolean {
   }
 }
 
+function loadIrisOn(): boolean {
+  try {
+    return Settings.get(IRIS_KEY) === true;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const supported = Gaze.isSupported();
   const [permission, setPermission] = useState<CameraPermissionStatus>(() =>
@@ -86,6 +95,20 @@ export default function App() {
   const [implicit] = useState(loadImplicit);
   const [implicitOn, setImplicitOnState] = useState(loadImplicitOn);
   const [implicitCount, setImplicitCount] = useState(() => implicit.count);
+  // Research: the experimental iris model (iOS, needs the Core ML model in
+  // the app's Documents folder). Its estimate differs from the built-in
+  // model's, so switching recalibrates.
+  const [irisOn, setIrisOnState] = useState(loadIrisOn);
+  const setIrisOn = (on: boolean) => {
+    setIrisOnState(on);
+    try {
+      Settings.set({ [IRIS_KEY]: on });
+    } catch {}
+    implicit.reset();
+    saveImplicit(implicit);
+    setImplicitCount(0);
+    setQuickCalibrating(true);
+  };
   const setImplicitOn = (on: boolean) => {
     setImplicitOnState(on);
     try {
@@ -110,6 +133,7 @@ export default function App() {
     enabled: tracking,
     calibration,
     implicitCalibration: implicitOn ? implicit : null,
+    irisModel: irisOn,
   });
   // Every tap in the app is an observation of where the user is looking.
   const onTouch = (event: {
@@ -162,6 +186,7 @@ export default function App() {
     return (
       <QuickCalibration
         skipLabel={implicit.count > 0 ? 'Use saved' : 'Skip'}
+        irisModel={irisOn}
         onSkip={() => setQuickCalibrating(false)}
         onComplete={(pairs) => {
           if (pairs.length >= 3) {
@@ -260,6 +285,7 @@ export default function App() {
           <Readout
             rows={[
               ['status', status],
+              ['model', point?.sample.estimator ?? '—'],
               [
                 'gaze',
                 point
@@ -310,6 +336,22 @@ export default function App() {
         </Card>
 
         <Card icon="🧭" title="Calibration">
+          {Platform.OS === 'ios' ? (
+            <>
+              <SwitchRow
+                label="Iris model (experimental)"
+                value={irisOn}
+                onValueChange={setIrisOn}
+              />
+              <Text style={ui.note}>
+                {irisOn
+                  ? point?.sample.estimator === 'iris'
+                    ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
+                    : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
+                  : 'Off: the built-in ARKit model.'}
+              </Text>
+            </>
+          ) : null}
           <SwitchRow
             label="Implicit calibration"
             value={implicitOn}

@@ -104,6 +104,7 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   _tracker.responsive = [options.mode() isEqualToString:@"responsive"];
   _tracker.includeRaw = options.includeRaw().value_or(false);
   _tracker.eyeCropFile = options.eyeCropFile();
+  _tracker.irisModel = options.irisModel().value_or(false);
   [_tracker start];
   resolve(nil);
 }
