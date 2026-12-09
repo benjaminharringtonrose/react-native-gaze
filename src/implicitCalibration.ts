@@ -230,6 +230,9 @@ export class ImplicitCalibration {
   private solve(scalePrior: number, offsetPrior: number): void {
     // Minimize Σw(s·p + o − t)² + λs(s − 1)² + λo·o², per axis. The prior
     // on the scale is in units of edge observations (p = ±0.5, p² = 0.25).
+    // The scale stays at or above MIN_SCALE: an estimate that barely moves
+    // (or moves the wrong way) during calibration may be flattened by noise,
+    // but never mirrored.
     const ls = scalePrior * 0.25;
     for (let k = 0; k < 2; k++) {
       const [spp, sp, s1, spt, st] = this.stats[k] as [
@@ -246,10 +249,19 @@ export class ImplicitCalibration {
       if (!(det > 1e-12)) continue;
       const r0 = spt + ls;
       const r1 = st;
-      this.params[k] = [(r0 * d - b * r1) / det, (a * r1 - b * r0) / det];
+      let scale = (r0 * d - b * r1) / det;
+      let offset = (a * r1 - b * r0) / det;
+      if (scale < MIN_SCALE) {
+        scale = MIN_SCALE;
+        offset = (r1 - b * scale) / d; // best offset for that scale
+      }
+      this.params[k] = [scale, offset];
     }
   }
 }
+
+/** Smallest stretch the fit may use: below it an axis would barely move. */
+const MIN_SCALE = 0.2;
 
 function median(values: number[]): number {
   const v = values.slice().sort((a, b) => a - b);

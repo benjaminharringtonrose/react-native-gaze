@@ -79,6 +79,25 @@ describe('ImplicitCalibration', () => {
     expect(Math.abs(out.y - 0.3)).toBeLessThan(0.05);
   });
 
+  it('never mirrors an axis', () => {
+    const c = new ImplicitCalibration();
+    // The estimate moves slightly the wrong way on x, the right way on y.
+    const dots = [
+      { x: 0.5, y: 0.5 },
+      { x: 0.1, y: 0.1 },
+      { x: 0.9, y: 0.1 },
+      { x: 0.1, y: 0.9 },
+      { x: 0.9, y: 0.9 },
+    ];
+    for (const d of dots) {
+      c.add({ x: 0.5 - (d.x - 0.5) * 0.1, y: 0.5 + (d.y - 0.5) * 0.5 }, d);
+    }
+    expect(c.correction.x.scale).toBeGreaterThanOrEqual(0.2);
+    const left = c.apply({ x: 0.3, y: 0.5 });
+    const right = c.apply({ x: 0.7, y: 0.5 });
+    expect(right.x).toBeGreaterThan(left.x);
+  });
+
   it('ignores taps far from the estimate', () => {
     const c = new ImplicitCalibration({ maxDistance: 100 });
     const now = feed(c, { x: 0.5, y: 0.5 }, 0);

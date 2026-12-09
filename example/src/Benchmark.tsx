@@ -166,6 +166,10 @@ type CollectRun = Meta & {
    * in the app's container (joined to `samples` by timestamp).
    */
   eyeCropFile: string | null;
+  /** Started with the experimental iris model, and how many face samples
+   * it produced (the rest came from the ARKit model). */
+  irisModel?: boolean;
+  irisSamples?: number;
 };
 
 type PerformanceRun = Meta & {
@@ -210,9 +214,12 @@ function logResult(result: AccuracyRun | PerformanceRun) {
 export function Benchmark({
   calibration,
   onClose,
+  irisModel = false,
 }: {
   calibration: GazeCalibration | null;
   onClose: () => void;
+  /** Collect runs use the experimental iris model (research). */
+  irisModel?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
   const [eyeCrops, setEyeCrops] = useState(false);
@@ -439,9 +446,11 @@ export function Benchmark({
     const samples: number[][] = [];
     const current = { targetIndex: -1, recording: false };
     const round = (v: number) => Math.round(v * 1e5) / 1e5;
+    let irisSamples = 0;
 
     const sub = Gaze.addSampleListener((s) => {
       if (current.targetIndex < 0) return;
+      if (s.faceDetected && s.estimator === 'iris') irisSamples++;
       samples.push([
         current.targetIndex,
         round(s.timestamp),
@@ -466,6 +475,7 @@ export function Benchmark({
       maxFrameRate: ACCURACY_FPS,
       includeRaw: true,
       ...(eyeCropFile ? { eyeCropFile } : {}),
+      ...(irisModel ? { irisModel: true } : {}),
     });
 
     try {
@@ -521,6 +531,7 @@ export function Benchmark({
       rawFeatureNames: RAW_FEATURE_NAMES,
       samples,
       eyeCropFile,
+      ...(irisModel ? { irisModel, irisSamples } : {}),
     };
     setPhase({ kind: 'collect-done', data });
   }

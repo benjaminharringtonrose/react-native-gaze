@@ -219,6 +219,7 @@ export default function App() {
     return (
       <Benchmark
         calibration={calibration}
+        irisModel={irisOn}
         onClose={() => setBenchmarking(false)}
       />
     );

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `ImplicitCalibration` never mirrors an axis: its stretch stays at 0.2 or
+  more. A calibration during which the estimate barely moved, or moved the
+  wrong way, used to fit a negative stretch and swap left and right.
+- Research option `irisModel` (iOS): adds the iris centre, found in each eye
+  image by MediaPipe's iris network converted to Core ML, to the built-in
+  model. The network is not bundled (see "Trying the iris model on a phone"
+  in benchmarks/README.md); without it the usual model runs, and samples say
+  which in `estimator`. The example app has a switch for it.
 - Research option `eyeCropFile` (iOS): records both eyes, cut out of every
   camera frame, to a file on the device, for developing an image-based gaze
   model (RFC 0002). Off by default; the example app's data collection has a
