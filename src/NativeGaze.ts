@@ -117,6 +117,14 @@ export type NativeGazeStartOptions = {
    * sample. iOS only for now. Default false.
    */
   includeRaw?: boolean;
+  /**
+   * Research only (iOS): record both eyes, cut out of every camera frame
+   * with a face, to `Documents/eye-crops/<eyeCropFile>.rngeye` in the app's
+   * container. This stores images of the user's eyes on the device (about
+   * 0.5 MB per second); nothing is sent anywhere. For developing image-based
+   * gaze models (RFC 0002). Unset (default): off.
+   */
+  eyeCropFile?: string;
 };
 
 export interface Spec extends TurboModule {

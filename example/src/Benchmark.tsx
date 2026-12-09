@@ -20,6 +20,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -159,6 +160,11 @@ type CollectRun = Meta & {
   columns: string[];
   rawFeatureNames: readonly string[];
   samples: number[][];
+  /**
+   * Eye crops recorded alongside, if any: Documents/eye-crops/<name>.rngeye
+   * in the app's container (joined to `samples` by timestamp).
+   */
+  eyeCropFile: string | null;
 };
 
 type PerformanceRun = Meta & {
@@ -208,6 +214,7 @@ export function Benchmark({
   onClose: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
+  const [eyeCrops, setEyeCrops] = useState(false);
   const cancelled = useRef(false);
   // Implicit calibration trained by the tap test; lives while this screen is
   // open and is scored by the accuracy test.
@@ -407,7 +414,11 @@ export function Benchmark({
     });
   }
 
-  async function runCollect(label: string, varyOpenness = false) {
+  async function runCollect(
+    label: string,
+    varyOpenness = false,
+    recordEyeCrops = false
+  ) {
     cancelled.current = false;
     if (!Gaze.getDeviceInfo()) {
       setPhase({ kind: 'error', message: 'Native module not linked.' });
@@ -442,9 +453,18 @@ export function Benchmark({
         ...(s.faceDetected && s.raw ? s.raw.map(round) : []),
       ]);
     });
+    // Eye crops are written by the tracker to a file on the device; the
+    // name ties them to this session.
+    const createdAt = new Date().toISOString();
+    const eyeCropFile = recordEyeCrops
+      ? `${createdAt.replace(/[:.]/g, '-')}-${label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')}${varyOpenness ? '-openness' : ''}`
+      : null;
     const handle = Gaze.acquire({
       maxFrameRate: ACCURACY_FPS,
       includeRaw: true,
+      ...(eyeCropFile ? { eyeCropFile } : {}),
     });
 
     try {
@@ -499,6 +519,7 @@ export function Benchmark({
       ],
       rawFeatureNames: RAW_FEATURE_NAMES,
       samples,
+      eyeCropFile,
     };
     setPhase({ kind: 'collect-done', data });
   }
@@ -727,11 +748,24 @@ export function Benchmark({
             Move your eyes, not your head. Then share the file (AirDrop to your
             Mac works well; it is about 1 MB).
           </Text>
+          {Platform.OS === 'ios' ? (
+            <View style={styles.switchRow}>
+              <Switch value={eyeCrops} onValueChange={setEyeCrops} />
+              <Text style={styles.body}>Record eye crops (research)</Text>
+            </View>
+          ) : null}
+          {eyeCrops ? (
+            <Text style={styles.note}>
+              Also saves images of your eyes from every frame to this phone
+              (Documents/eye-crops, about 30–50 MB per run). They are not in the
+              shared file; copy them off with Finder or devicectl.
+            </Text>
+          ) : null}
           {COLLECT_LABELS.map((label) => (
             <Button
               key={label}
               label={label}
-              onPress={() => runCollect(label)}
+              onPress={() => runCollect(label, false, eyeCrops)}
             />
           ))}
           <Text style={styles.body}>
@@ -741,7 +775,7 @@ export function Benchmark({
           </Text>
           <Button
             label="Eye openness, phone at face"
-            onPress={() => runCollect('Sitting, phone at face', true)}
+            onPress={() => runCollect('Sitting, phone at face', true, eyeCrops)}
           />
         </Page>
       );
@@ -754,6 +788,12 @@ export function Benchmark({
           <Text style={styles.body}>
             {data.label}: {data.samples.length} samples, {withFace} with a face.
           </Text>
+          {data.eyeCropFile ? (
+            <Text style={styles.note}>
+              Eye crops: Documents/eye-crops/{data.eyeCropFile}.rngeye on this
+              phone.
+            </Text>
+          ) : null}
           <Button
             label="Share data"
             onPress={() =>
@@ -1158,6 +1198,13 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '600' },
   big: { fontSize: 56, fontWeight: '700', fontVariant: ['tabular-nums'] },
   body: { fontSize: 15, color: '#333', lineHeight: 21 },
+  note: { fontSize: 13, color: '#666', lineHeight: 18 },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 6,
+  },
   small: { fontSize: 12, color: '#666' },
   gap: { marginTop: 16 },
   error: { color: '#c00' },

@@ -367,3 +367,78 @@ posture breaks it.
 The example app now runs a 5-dot calibration at launch, which seeds the
 implicit calibration. Going further needs a better input than ARKit's eye
 angles (pupil position in the camera image).
+
+## Eye crops (RFC 0002, Milestone 0)
+
+Research recordings of the eyes themselves, for testing image-based iris
+detection offline. In the example app: Benchmark → Collect gaze data → turn
+on **Record eye crops (research)**, then run any posture or the eye-openness
+run. The shared JSON is unchanged apart from `eyeCropFile`; the crops go to a
+separate file on the phone, `Documents/eye-crops/<eyeCropFile>.rngeye`,
+about 0.55 MB per second (30–50 MB per run).
+
+Copy the files to `benchmarks/data/` (git-ignored, like the JSON sessions):
+Finder → the iPhone → Files → GazeExample, or
+
+```sh
+xcrun devicectl device copy from --device <device id> \
+  --domain-type appDataContainer \
+  --domain-identifier com.benjaminrose.rngaze.example \
+  --source Documents/eye-crops --destination benchmarks/data/eye-crops
+```
+
+Check a recording and make a contact sheet (one row per target, left and
+right eye from the middle of the fixation):
+
+```sh
+python3 benchmarks/analysis/eye_crops.py benchmarks/data/SESSION.json \
+  benchmarks/data/eye-crops/NAME.rngeye --sheet /tmp/sheet.png
+```
+
+### Recording plan
+
+About 10 sessions: each posture (sitting phone at face, phone at chest,
+standing, lying down, couch), 2–3 eye-openness sessions, one with glasses if
+relevant and one in dim light.
+
+### Eye-crop files
+
+Little-endian. A 20-byte header, then fixed-size frames, one per camera
+frame with a tracked face (also while settling on a dot) until the tracker
+stops. A cut-off last frame is ignored.
+
+| Header | Type |
+|---|---|
+| magic `RNGEYE1\0` | 8 bytes |
+| version (1) | uint32 |
+| crop size S (96) | uint32 |
+| crop side on the face, metres (0.036) | float32 |
+
+| Frame (18 536 bytes at S = 96) | Type |
+|---|---|
+| timestamp, ms (the sample's `timestamp`) | float64 |
+| image width, height (px) | float32 ×2 |
+| focal length fx, fy (px) | float32 ×2 |
+| principal point cx, cy (px) | float32 ×2 |
+| left eye, then right eye (the user's): crop → image affine `a` | float32 ×6 |
+| … eyeball centre projected into the image (px) | float32 ×2 |
+| … 1 if the whole crop lies inside the image, else 0 | float32 |
+| left crop, then right crop: S×S grayscale (luma), row-major | uint8 ×2S² |
+
+Crop pixel (u, v), with pixel centres at 0.5, 1.5, …, comes from image pixel
+x = a0·u + a1·v + a2, y = a3·u + a4·v + a5 (bilinear). Image pixels are
+those of ARKit's `capturedImage` (landscape, 1440×1080 at 30 fps).
+
+Each crop is a 36 mm square fixed on the face, 10 mm in front of the
+eyeball centre: u runs along the face's +x axis (the camera's right), v down
+the face. So the crop turns with head roll and narrows with head yaw, and
+the eye stays upright in it. At 30 cm that is about 0.375 mm per crop pixel
+against about 0.26 mm per camera pixel. The eye's corners fit inside with a
+few mm to spare, and the iris is about 31 px across.
+
+Why not 64×64 crops inside the session JSON, as the RFC first planned: at
+0.56 mm/px a 64-pixel crop of the whole eye costs half the precision that
+the RFC's feasibility section needs (1 cm of gaze ≈ 1.3 camera px), and
+megabytes of base64 in every sample would slow the JS thread and make the
+JSON too big to AirDrop. Detectors that want 64×64 (MediaPipe Iris) can
+resample offline.

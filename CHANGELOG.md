@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Research option `eyeCropFile` (iOS): records both eyes, cut out of every
+  camera frame, to a file on the device, for developing an image-based gaze
+  model (RFC 0002). Off by default; the example app's data collection has a
+  switch for it. `benchmarks/analysis/eye_crops.py` reads the files.
 - `ImplicitCalibration` learns faster and can stretch much further: default
   `scalePrior` 0.4 → 0.1 and `offsetPrior` 2 → 0.5. The built-in iOS model's
   output needs a 2–3× horizontal stretch in most postures. On 7 recorded
