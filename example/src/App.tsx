@@ -20,6 +20,7 @@ import {
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
+import { HowItWorks } from './HowItWorks';
 import { QuickCalibration } from './QuickCalibration';
 import { DOCS_URL, REPO_URL, colors, pointerColor } from './theme';
 import {
@@ -90,6 +91,7 @@ export default function App() {
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [buttons, setButtons] = useState(false);
+  const [explaining, setExplaining] = useState(false);
   // A per-axis shift and stretch of the built-in model's estimate, seeded by
   // the quick calibration and refined by every tap. Kept when switched off.
   const [implicit] = useState(loadImplicit);
@@ -225,6 +227,28 @@ export default function App() {
     );
   }
 
+  if (explaining) {
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" />
+        <HowItWorks
+          point={point}
+          faceDetected={faceDetected}
+          implicit={implicitOn ? implicit : null}
+          nineDot={calibration !== null}
+          irisOn={irisOn}
+          onTouch={onTouch}
+          onClose={() => setExplaining(false)}
+        />
+        <GazePointer
+          point={point}
+          visible={faceDetected}
+          color={pointerColor}
+        />
+      </View>
+    );
+  }
+
   if (buttons) {
     return (
       <GazeButtons
@@ -322,6 +346,20 @@ export default function App() {
               {error.code}: {error.message}
             </Callout>
           ) : null}
+        </Card>
+
+        <Card icon="🔬" title="How it works">
+          <Text style={ui.note}>
+            Every step from the camera to the dot, in detail: the gaze model,
+            the iris experiment, calibration and smoothing, with live values and
+            what has been measured so far.
+          </Text>
+          <Button
+            label="Read it"
+            variant="alt"
+            onTouch={onTouch}
+            onPress={() => setExplaining(true)}
+          />
         </Card>
 
         <Card icon="🎯" title="Gaze buttons">
