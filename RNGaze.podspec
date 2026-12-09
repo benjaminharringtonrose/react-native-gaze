@@ -20,7 +20,7 @@ Pod::Spec.new do |s|
   # that mixes Swift and C-family sources, so do not add .swift files here.
   s.source_files = "ios/**/*.{h,mm}"
   s.private_header_files = "ios/**/*.h"
-  s.frameworks   = "ARKit", "AVFoundation"
+  s.frameworks   = "ARKit", "AVFoundation", "CoreML"
 
   install_modules_dependencies(s)
 end
