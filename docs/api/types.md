@@ -72,6 +72,7 @@ type GazeStartOptions = {
   mode?: GazeMode; // default 'efficient'
   androidDelegate?: 'gpu' | 'cpu'; // default 'gpu', falls back to the CPU
   includeRaw?: boolean; // iOS: attach raw ARKit signals as `sample.raw` (research)
+  eyeCropFile?: string; // iOS research: record eye images to Documents/eye-crops/<name>.rngeye
 };
 type SmoothingOptions = { minCutoff?: number; beta?: number; derivativeCutoff?: number };
 type CalibrationFitOptions = { degree?: 'linear' | 'quadratic'; regularization?: number };

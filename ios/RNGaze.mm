@@ -103,6 +103,7 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   _tracker.maxFrameRate = options.maxFrameRate().value_or(30.0);
   _tracker.responsive = [options.mode() isEqualToString:@"responsive"];
   _tracker.includeRaw = options.includeRaw().value_or(false);
+  _tracker.eyeCropFile = options.eyeCropFile();
   [_tracker start];
   resolve(nil);
 }

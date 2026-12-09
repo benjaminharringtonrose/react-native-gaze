@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Research option `eyeCropFile` (iOS): records both eyes, cut out of every
+  camera frame, to a file on the device, for developing an image-based gaze
+  model (RFC 0002). Off by default; the example app's data collection has a
+  switch for it. `benchmarks/analysis/eye_crops.py` reads the files.
+- `ImplicitCalibration` learns faster and can stretch much further: default
+  `scalePrior` 0.4 → 0.1 and `offsetPrior` 2 → 0.5. The built-in iOS model's
+  output needs a 2–3× horizontal stretch in most postures. On 7 recorded
+  sessions, 10 taps now bring the error to 1.34 cm (was 1.63); seeded with 5
+  calibration dots first, 1.26 cm. To seed it from calibration dots, call
+  `add(estimate, target)` for each.
+- Example app: a 5-dot calibration at launch that seeds implicit
+  calibration, which then learns from every tap and is saved on the device;
+  a gaze-pressed buttons screen; an eye-openness data collection run. The iOS
+  example builds with Swift Package Manager only.
+
 ## 0.2.1
 
 - Same code as 0.2.0, republished: 0.2.0 was removed from npm by mistake

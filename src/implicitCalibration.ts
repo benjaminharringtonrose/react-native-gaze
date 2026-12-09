@@ -20,10 +20,11 @@ import type { NormalizedPoint } from './calibration';
 export type ImplicitCalibrationOptions = {
   /**
    * Prior weight keeping the scale near 1, in units of observations at the
-   * screen edge. Larger: slower to stretch or shrink. Default 0.4.
+   * screen edge. Larger: slower to stretch or shrink. Default 0.1: the
+   * built-in iOS model's output often needs a 2-3x horizontal stretch.
    */
   scalePrior?: number;
-  /** Prior weight keeping the offset near 0, in observations. Default 2. */
+  /** Prior weight keeping the offset near 0, in observations. Default 0.5. */
   offsetPrior?: number;
   /**
    * Weight kept by past observations each time a new one is added (0..1).
@@ -76,8 +77,8 @@ export class ImplicitCalibration {
 
   constructor(options: ImplicitCalibrationOptions = {}) {
     this.options = {
-      scalePrior: options.scalePrior ?? 0.4,
-      offsetPrior: options.offsetPrior ?? 2,
+      scalePrior: options.scalePrior ?? 0.1,
+      offsetPrior: options.offsetPrior ?? 0.5,
       decay: options.decay ?? 0.9,
       maxDistance: options.maxDistance ?? 250,
       windowMs: options.windowMs ?? 400,

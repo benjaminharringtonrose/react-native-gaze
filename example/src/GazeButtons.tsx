@@ -7,6 +7,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { GazePointer, type GazePoint } from 'react-native-gaze';
+import { colors, pointerColor, radius } from './theme';
+import { Badge, Button, ui } from './ui';
 
 /** Look at a button this long to press it. */
 const DWELL_MS = 800;
@@ -19,13 +21,14 @@ const GAP = 16;
 const COLS = 2;
 const ROWS = 3;
 
+// Shades between the docs' brand purple and teal.
 const BUTTONS = [
-  { label: 'A', color: '#ff3b30' },
-  { label: 'B', color: '#ff9500' },
-  { label: 'C', color: '#34c759' },
-  { label: 'D', color: '#00c7be' },
-  { label: 'E', color: '#007aff' },
-  { label: 'F', color: '#af52de' },
+  { label: 'A', color: '#8b6dff' },
+  { label: 'B', color: '#7a7cf2' },
+  { label: 'C', color: '#6a8ce5' },
+  { label: 'D', color: '#539fd8' },
+  { label: 'E', color: '#40b8cd' },
+  { label: 'F', color: '#2fd4c3' },
 ];
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -136,25 +139,32 @@ export function GazeButtons({
     <View style={styles.container}>
       <View style={[styles.header, { height: HEADER }]}>
         <View style={styles.headerRow}>
-          <Text style={styles.title}>Gaze buttons</Text>
-          <Pressable
-            style={styles.done}
-            onPressIn={observeTouch}
+          <Text style={ui.h1}>Gaze buttons</Text>
+          <Button
+            label="Done"
+            variant="alt"
+            onTouch={observeTouch}
             onPress={onClose}
-          >
-            <Text style={styles.doneText}>Done</Text>
-          </Pressable>
+          />
         </View>
-        <Text style={styles.body}>
-          Look at a button for {DWELL_MS / 1000}s to press it, or tap it.
+        <Text style={ui.note}>
+          Look at a button for {DWELL_MS / 1000} s to press it, or tap it.
         </Text>
-        <Text style={styles.body}>
-          {implicitOn
-            ? `Implicit calibration: on, ${implicitCount} taps learned`
-            : 'Implicit calibration: off (taps teach nothing)'}
-          {faceDetected ? '' : ' · no face'}
-        </Text>
-        <Text style={styles.body} numberOfLines={1}>
+        <View style={styles.badges}>
+          <Badge
+            label={faceDetected ? 'Face in view' : 'No face'}
+            tone={faceDetected ? 'green' : 'yellow'}
+          />
+          <Badge
+            label={
+              implicitOn
+                ? `Implicit · ${implicitCount} taps`
+                : 'Taps teach nothing'
+            }
+            tone={implicitOn ? 'brand' : 'muted'}
+          />
+        </View>
+        <Text style={ui.mono} numberOfLines={1}>
           {selections.length
             ? selections
                 .map((s) => `${s.label}${s.by === 'gaze' ? '👁' : '👆'}`)
@@ -178,9 +188,9 @@ export function GazeButtons({
                 top: r.y,
                 width: r.width,
                 height: r.height,
-                borderColor: b.color,
+                borderColor: dwell?.index === i ? b.color : colors.border,
               },
-              flash === i && { backgroundColor: b.color },
+              flash === i && { backgroundColor: b.color, borderColor: b.color },
             ]}
           >
             <View
@@ -189,44 +199,42 @@ export function GazeButtons({
                 { backgroundColor: b.color, height: `${progress * 100}%` },
               ]}
             />
-            <Text style={[styles.label, flash === i && styles.labelFlash]}>
+            <Text
+              style={[
+                styles.label,
+                { color: b.color },
+                flash === i && styles.labelFlash,
+              ]}
+            >
               {b.label}
             </Text>
           </Pressable>
         );
       })}
 
-      <GazePointer point={point} visible={faceDetected} />
+      <GazePointer point={point} visible={faceDetected} color={pointerColor} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fafafa' },
+  container: { flex: 1, backgroundColor: colors.bg },
   header: {
-    paddingTop: 60,
+    paddingTop: 56,
     paddingHorizontal: MARGIN,
-    gap: 4,
+    gap: 6,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { fontSize: 20, fontWeight: '600' },
-  body: { fontSize: 14, color: '#333' },
-  done: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#007aff',
-  },
-  doneText: { color: '#fff', fontWeight: '600' },
+  badges: { flexDirection: 'row', gap: 8 },
   button: {
     position: 'absolute',
-    backgroundColor: '#fff',
-    borderWidth: 3,
-    borderRadius: 20,
+    backgroundColor: colors.bgSoft,
+    borderWidth: 2,
+    borderRadius: radius.md + 8,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -236,8 +244,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    opacity: 0.35,
+    opacity: 0.3,
   },
-  label: { fontSize: 48, fontWeight: '700', color: '#222' },
-  labelFlash: { color: '#fff' },
+  label: { fontSize: 48, fontWeight: '700' },
+  labelFlash: { color: colors.white },
 });

@@ -57,6 +57,10 @@
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>The front camera is used on this device to estimate where you are looking. Images never leave the device.</string>
 	<key>UIRequiredDeviceCapabilities</key>

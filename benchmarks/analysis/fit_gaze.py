@@ -19,6 +19,12 @@ Models
               per-eye rays from the eye positions to the screen. 13 params/eye.
   ridge       direct ridge regression from raw signals to the screen point
               (many parameters; most likely to overfit one person)
+  head+eye-nolid  head+eye without the squint/wide terms
+
+Eye-openness sessions ("Eye openness" in the app) hold each dot three times:
+relaxed, wide, narrow. For those, the script also reports the eyelid shift:
+how far each model's estimate moves when only the eyelids change (cm). A
+gaze model should not move at all.
 """
 import json
 import sys
@@ -44,6 +50,7 @@ def load(path):
         [(targets[:, 0] * w - w / 2) / ppm,
          (CAMERA_OFFSET_FROM_TOP_PT - targets[:, 1] * h) / ppm], axis=1)
 
+    has_openness = "openness" in d["columns"]
     rows = [r for r in d["samples"] if r[2] == 1 and r[3] == 1
             and len(r) == ncol + len(names)]
     if not rows:
@@ -63,6 +70,9 @@ def load(path):
         "name": Path(path).stem, "label": d.get("label", ""),
         "target": tgt_m[ti], "ti": ti, "native": est, "raw": raw,
         "dist": a[:, 6],
+        "openness": a[:, 7].astype(int) if has_openness else np.zeros(len(a), int),
+        "varied": has_openness and bool(d.get("targetOpenness")) and
+        max(d["targetOpenness"]) > 0,
     }
 
 
@@ -127,7 +137,10 @@ def fit_eyes(train, lam=1e-3):
     return coef
 
 
-def head_eye_design(s, side):
+LID_TERMS = (9, 10)  # squint, wide columns of head_eye_design
+
+
+def head_eye_design(s, side, lids=True):
     r = s["raw"]
     L = "Left" if side == "left" else "Right"
     h = angles(v3(r, "faceAxisZ"))
@@ -137,13 +150,13 @@ def head_eye_design(s, side):
         r[f"eyeLookUp{L}"], r[f"eyeLookDown{L}"],
         r[f"eyeLookIn{L}"], r[f"eyeLookOut{L}"],
         r[f"eyeSquint{L}"], r[f"eyeWide{L}"],
-    ], axis=1)
+    ][:None if lids else LID_TERMS[0]], axis=1)
 
 
-def fit_head_eye(train, lam=1e-4):
+def fit_head_eye(train, lam=1e-4, lids=True):
     W = {}
     for side in ("left", "right"):
-        X = np.concatenate([head_eye_design(s, side) for s in train])
+        X = np.concatenate([head_eye_design(s, side, lids) for s in train])
         Y = np.concatenate([
             angles(np.concatenate([s["target"], np.zeros((len(s["ti"]), 1))], 1)
                    - v3(s["raw"], f"{side}EyePos")) for s in train])
@@ -153,7 +166,7 @@ def fit_head_eye(train, lam=1e-4):
 
     def predict(s):
         hits = [hit(v3(s["raw"], f"{side}EyePos"),
-                    from_angles(head_eye_design(s, side) @ W[side]))
+                    from_angles(head_eye_design(s, side, lids) @ W[side]))
                 for side in ("left", "right")]
         return (hits[0] + hits[1]) / 2
     return predict
@@ -186,22 +199,49 @@ def score(s, pred):
     return np.mean(per_t), np.median(per_t), np.mean(bias)
 
 
+def lid_shift(s, pred):
+    """Eye-openness sessions: mean distance (cm) between the estimate with
+    wide (narrow) eyelids and the relaxed estimate at the same dot."""
+    if not s["varied"]:
+        return None
+    out = []
+    for k in (1, 2):
+        d = []
+        # Targets are held relaxed, wide, narrow in a row: index 3p + k.
+        for t0 in np.unique(s["ti"][s["openness"] == 0]):
+            a, b = s["ti"] == t0, s["ti"] == t0 + k
+            if a.any() and b.any():
+                d.append(np.linalg.norm(pred[b].mean(0) - pred[a].mean(0)))
+        out.append(np.mean(d) * 100 if d else float("nan"))
+    return tuple(out)
+
+
 def main(paths):
     sessions = [load(p) for p in paths]
     print(f"{len(sessions)} sessions")
     for s in sessions:
         print(f"  {s['name']}: {s['label']!r}, {len(s['ti'])} samples, "
               f"face at {np.median(s['dist']) * 100:.0f} cm")
-    models = ["native", "eyes", "eyes+fit", "head+eye", "ridge"]
+    models = ["native", "eyes", "eyes+fit", "head+eye", "head+eye-nolid",
+              "ridge"]
     table = {m: [] for m in models}
+    lids = {m: [] for m in models}
+
+    def add(m, s, pred):
+        table[m].append(score(s, pred))
+        shift = lid_shift(s, pred)
+        if shift:
+            lids[m].append(shift)
+
     for i, s in enumerate(sessions):
         train = sessions[:i] + sessions[i + 1:]
-        table["native"].append(score(s, s["native"]))
-        table["eyes"].append(score(s, eyes_hit(s)))
+        add("native", s, s["native"])
+        add("eyes", s, eyes_hit(s))
         if train:
-            table["eyes+fit"].append(score(s, eyes_hit(s, fit_eyes(train))))
-            table["head+eye"].append(score(s, fit_head_eye(train)(s)))
-            table["ridge"].append(score(s, fit_ridge(train)(s)))
+            add("eyes+fit", s, eyes_hit(s, fit_eyes(train)))
+            add("head+eye", s, fit_head_eye(train)(s))
+            add("head+eye-nolid", s, fit_head_eye(train, lids=False)(s))
+            add("ridge", s, fit_ridge(train)(s))
     print("\nleave-one-session-out error, cm (mean / median over targets; bias)")
     print(f"{'model':10s}" + "".join(f"{s['name'][:14]:>22s}" for s in sessions)
           + f"{'ALL':>10s}")
@@ -210,6 +250,14 @@ def main(paths):
             continue
         cells = "".join(f"{a:7.2f} /{b:5.2f} ;{c:5.2f}" for a, b, c in table[m])
         print(f"{m:10s}{cells}{np.mean([a for a, _, _ in table[m]]):10.2f}")
+    if any(lids.values()):
+        print("\neyelid shift on eye-openness sessions, cm "
+              "(wide vs relaxed / narrow vs relaxed; 0 is ideal)")
+        for m in models:
+            if lids[m]:
+                w = np.nanmean([a for a, _ in lids[m]])
+                n = np.nanmean([b for _, b in lids[m]])
+                print(f"  {m:16s}{w:6.2f} /{n:6.2f}")
 
 
 

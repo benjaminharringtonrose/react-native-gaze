@@ -44,8 +44,8 @@ That person's data trained the built-in model, so this is the case where implici
 
 ```ts
 new ImplicitCalibration({
-  scalePrior: 0.4,   // resistance to stretching, in edge-of-screen taps
-  offsetPrior: 2,    // resistance to shifting, in taps
+  scalePrior: 0.1,   // resistance to stretching, in edge-of-screen taps
+  offsetPrior: 0.5,  // resistance to shifting, in taps
   decay: 0.9,        // weight kept by earlier taps at each new one
   maxDistance: 250,  // ignore taps farther than this from the estimate (pt)
   windowMs: 400,     // gaze samples before the tap that are used

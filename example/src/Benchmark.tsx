@@ -17,9 +17,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -47,6 +47,8 @@ import {
   ReanimatedGazePointer,
   useGazeSharedValue,
 } from 'react-native-gaze/reanimated';
+import { brandGradient, colors, mono, radius } from './theme';
+import { Button, Page } from './ui';
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
 
@@ -57,6 +59,16 @@ const ACCURACY_FPS = 30;
 // time are kept too (flagged), so the offline analysis can pick its window.
 const COLLECT_SETTLE_MS = 600;
 const COLLECT_RECORD_MS = 1000;
+// Eye-openness collection: each dot is held three times (normal, wide,
+// narrow) without moving the eyes, so the fit can tell eyelid shape apart
+// from gaze direction. Longer settle: read the prompt, change the eyelids.
+const OPENNESS_SETTLE_MS = 1000;
+const OPENNESS = ['normal', 'wide', 'narrow'] as const;
+const OPENNESS_PROMPT: Record<(typeof OPENNESS)[number], string> = {
+  normal: 'relaxed',
+  wide: 'eyes WIDE',
+  narrow: 'eyes NARROW',
+};
 
 const IDLE_MS = 5000;
 const LAG_PROBE_MS = 50;
@@ -89,6 +101,7 @@ type Phase =
       target: { x: number; y: number };
       index: number;
       total: number;
+      prompt?: string;
     }
   | { kind: 'collect-intro' }
   | {
@@ -132,17 +145,27 @@ type AccuracyRun = Meta & {
 /**
  * Raw data for fitting gaze models offline. `samples` rows are
  * [targetIndex, timestampMs, recording (0 settling / 1 fixating),
- *  faceDetected, estimateX, estimateY, faceDistance, ...raw], where raw
- * follows `rawFeatureNames` (empty without a face).
+ *  faceDetected, estimateX, estimateY, faceDistance, openness, ...raw],
+ * where openness is the index into `openness` (0 normal, 1 wide, 2 narrow;
+ * always 0 in a plain run) and raw follows `rawFeatureNames` (empty without
+ * a face).
  */
 type CollectRun = Meta & {
   kind: 'collect';
   settings: { settleMs: number; recordMs: number; maxFrameRate: number };
   label: string;
   targets: { x: number; y: number }[];
+  /** Per target: the eye openness asked for (index into `openness`). */
+  targetOpenness: number[];
+  openness: readonly string[];
   columns: string[];
   rawFeatureNames: readonly string[];
   samples: number[][];
+  /**
+   * Eye crops recorded alongside, if any: Documents/eye-crops/<name>.rngeye
+   * in the app's container (joined to `samples` by timestamp).
+   */
+  eyeCropFile: string | null;
 };
 
 type PerformanceRun = Meta & {
@@ -192,6 +215,7 @@ export function Benchmark({
   onClose: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
+  const [eyeCrops, setEyeCrops] = useState(false);
   const cancelled = useRef(false);
   // Implicit calibration trained by the tap test; lives while this screen is
   // open and is scored by the accuracy test.
@@ -391,13 +415,27 @@ export function Benchmark({
     });
   }
 
-  async function runCollect(label: string) {
+  async function runCollect(
+    label: string,
+    varyOpenness = false,
+    recordEyeCrops = false
+  ) {
     cancelled.current = false;
     if (!Gaze.getDeviceInfo()) {
       setPhase({ kind: 'error', message: 'Native module not linked.' });
       return;
     }
-    const targets = dataCollectionTargets();
+    // Openness run: 15 positions, each held normal -> wide -> narrow.
+    const positions = varyOpenness
+      ? dataCollectionTargets(3, 5, 0.1)
+      : dataCollectionTargets();
+    const targets = varyOpenness
+      ? positions.flatMap((p) => OPENNESS.map(() => p))
+      : positions;
+    const targetOpenness = targets.map((_, i) =>
+      varyOpenness ? i % OPENNESS.length : 0
+    );
+    const settleMs = varyOpenness ? OPENNESS_SETTLE_MS : COLLECT_SETTLE_MS;
     const samples: number[][] = [];
     const current = { targetIndex: -1, recording: false };
     const round = (v: number) => Math.round(v * 1e5) / 1e5;
@@ -412,12 +450,22 @@ export function Benchmark({
         round(s.estimateX),
         round(s.estimateY),
         round(s.faceDistance),
+        targetOpenness[current.targetIndex] ?? 0,
         ...(s.faceDetected && s.raw ? s.raw.map(round) : []),
       ]);
     });
+    // Eye crops are written by the tracker to a file on the device; the
+    // name ties them to this session.
+    const createdAt = new Date().toISOString();
+    const eyeCropFile = recordEyeCrops
+      ? `${createdAt.replace(/[:.]/g, '-')}-${label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')}${varyOpenness ? '-openness' : ''}`
+      : null;
     const handle = Gaze.acquire({
       maxFrameRate: ACCURACY_FPS,
       includeRaw: true,
+      ...(eyeCropFile ? { eyeCropFile } : {}),
     });
 
     try {
@@ -431,8 +479,11 @@ export function Benchmark({
           target: targets[i]!,
           index: i,
           total: targets.length,
+          prompt: varyOpenness
+            ? OPENNESS_PROMPT[OPENNESS[targetOpenness[i]!]!]
+            : undefined,
         });
-        await sleep(COLLECT_SETTLE_MS);
+        await sleep(settleMs);
         current.recording = true;
         await sleep(COLLECT_RECORD_MS);
       }
@@ -449,12 +500,14 @@ export function Benchmark({
       ...meta(),
       kind: 'collect',
       settings: {
-        settleMs: COLLECT_SETTLE_MS,
+        settleMs,
         recordMs: COLLECT_RECORD_MS,
         maxFrameRate: ACCURACY_FPS,
       },
-      label,
+      label: varyOpenness ? `${label}, eye openness` : label,
       targets,
+      targetOpenness,
+      openness: OPENNESS,
       columns: [
         'targetIndex',
         'timestamp',
@@ -463,9 +516,11 @@ export function Benchmark({
         'estimateX',
         'estimateY',
         'faceDistance',
+        'openness',
       ],
       rawFeatureNames: RAW_FEATURE_NAMES,
       samples,
+      eyeCropFile,
     };
     setPhase({ kind: 'collect-done', data });
   }
@@ -694,13 +749,40 @@ export function Benchmark({
             Move your eyes, not your head. Then share the file (AirDrop to your
             Mac works well; it is about 1 MB).
           </Text>
+          {Platform.OS === 'ios' ? (
+            <View style={styles.switchRow}>
+              <Switch
+                value={eyeCrops}
+                onValueChange={setEyeCrops}
+                trackColor={{ true: colors.brand3, false: colors.bgMute }}
+                ios_backgroundColor={colors.bgMute}
+              />
+              <Text style={styles.body}>Record eye crops (research)</Text>
+            </View>
+          ) : null}
+          {eyeCrops ? (
+            <Text style={styles.note}>
+              Also saves images of your eyes from every frame to this phone
+              (Documents/eye-crops, about 30–50 MB per run). They are not in the
+              shared file; copy them off with Finder or devicectl.
+            </Text>
+          ) : null}
           {COLLECT_LABELS.map((label) => (
             <Button
               key={label}
               label={label}
-              onPress={() => runCollect(label)}
+              onPress={() => runCollect(label, false, eyeCrops)}
             />
           ))}
+          <Text style={styles.body}>
+            Eye openness (about 1.5 min): 15 dots, each held three times. Keep
+            looking at the dot and change only your eyelids as the label says:
+            relaxed, eyes wide, eyes narrow (a squint).
+          </Text>
+          <Button
+            label="Eye openness, phone at face"
+            onPress={() => runCollect('Sitting, phone at face', true, eyeCrops)}
+          />
         </Page>
       );
 
@@ -712,6 +794,12 @@ export function Benchmark({
           <Text style={styles.body}>
             {data.label}: {data.samples.length} samples, {withFace} with a face.
           </Text>
+          {data.eyeCropFile ? (
+            <Text style={styles.note}>
+              Eye crops: Documents/eye-crops/{data.eyeCropFile}.rngeye on this
+              phone.
+            </Text>
+          ) : null}
           <Button
             label="Share data"
             onPress={() =>
@@ -773,6 +861,7 @@ export function Benchmark({
           target={phase.target}
           index={phase.index}
           total={phase.total}
+          prompt={phase.prompt}
           onCancel={() => {
             cancelled.current = true;
             setPhase({ kind: 'menu' });
@@ -937,10 +1026,13 @@ function TargetScreen({
   total,
   onCancel,
   onPressTarget,
+  prompt,
 }: {
   target: { x: number; y: number };
   index: number;
   total: number;
+  /** Instruction shown just below the dot. */
+  prompt?: string;
   onCancel: () => void;
   /** Makes the dot tappable; reports where the finger landed. */
   onPressTarget?: (touch: { pageX: number; pageY: number }) => void;
@@ -971,6 +1063,19 @@ function TargetScreen({
       >
         <View style={styles.targetCenter} />
       </Pressable>
+      {prompt ? (
+        <Text
+          style={[
+            styles.prompt,
+            {
+              top: target.y * height + (target.y > 0.85 ? -size - 24 : size),
+              left: target.x * width - 60,
+            },
+          ]}
+        >
+          {prompt}
+        </Text>
+      ) : null}
       <Text style={styles.progress}>
         {index + 1} / {total}
       </Text>
@@ -1042,93 +1147,58 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Page({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
-        <Pressable onPress={onClose} hitSlop={12}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
-      </View>
-      {children}
-    </ScrollView>
-  );
-}
-
-function Button({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable style={styles.button} onPress={onPress}>
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const f = (v: number, digits: number) =>
   Number.isFinite(v) ? v.toFixed(digits) : '—';
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#fafafa' },
-  pageContent: {
-    paddingTop: 72,
-    paddingHorizontal: 24,
-    paddingBottom: 48,
-    gap: 8,
-  },
+  page: { flex: 1, backgroundColor: colors.bg },
   centered: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     gap: 12,
   },
-  header: {
+  title: { fontSize: 20, fontWeight: '600', color: colors.text1 },
+  big: {
+    fontSize: 56,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    color: colors.brand1,
+  },
+  body: { fontSize: 15, color: colors.text1, lineHeight: 22 },
+  note: { fontSize: 13, color: colors.text2, lineHeight: 19 },
+  switchRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    marginBottom: 8,
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 6,
   },
-  title: { fontSize: 20, fontWeight: '600' },
-  big: { fontSize: 56, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  body: { fontSize: 15, color: '#333', lineHeight: 21 },
-  small: { fontSize: 12, color: '#666' },
+  small: { fontSize: 12, color: colors.text2, fontFamily: mono },
   gap: { marginTop: 16 },
-  error: { color: '#c00' },
-  link: { color: '#007aff', fontSize: 16 },
+  error: { color: colors.red },
+  link: { color: colors.brand1, fontSize: 16 },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ddd',
+    backgroundColor: colors.bgSoft,
+    borderRadius: radius.md,
+    padding: 16,
+    gap: 6,
   },
-  cardTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
+    color: colors.text1,
+  },
   metric: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  metricLabel: { fontSize: 13, color: '#555', flexShrink: 1 },
+  metricLabel: { fontSize: 13, color: colors.text2, flexShrink: 1 },
   metricValue: {
     fontSize: 13,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
+    fontFamily: mono,
+    color: colors.text1,
   },
-  button: {
-    marginTop: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: '#007aff',
-    alignSelf: 'flex-start',
-  },
-  buttonText: { color: '#fff', fontWeight: '600' },
-  targetScreen: { flex: 1, backgroundColor: '#111' },
+  targetScreen: { flex: 1, backgroundColor: colors.bgAlt },
   rows: { paddingTop: 60, opacity: 0.25 },
   row: {
     flexDirection: 'row',
@@ -1137,12 +1207,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 6,
   },
-  rowIcon: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#999' },
-  rowText: { fontSize: 5, flex: 1 },
-  rowDetail: { fontSize: 5 },
+  rowIcon: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.text3,
+  },
+  rowText: { fontSize: 5, flex: 1, color: colors.text2 },
+  rowDetail: { fontSize: 5, color: colors.text2 },
   target: {
     position: 'absolute',
-    backgroundColor: '#ff3b30',
+    experimental_backgroundImage: brandGradient,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1150,16 +1225,24 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
+  },
+  prompt: {
+    position: 'absolute',
+    width: 120,
+    textAlign: 'center',
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '600',
   },
   progress: {
     position: 'absolute',
     bottom: 20,
     alignSelf: 'center',
-    color: '#888',
+    color: colors.text3,
     fontSize: 13,
   },
   // Bottom corner, clear of the targets at 10 % from the edges.
   cancel: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
-  cancelText: { color: '#888', fontSize: 15 },
+  cancelText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
 });

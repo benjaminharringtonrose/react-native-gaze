@@ -4,6 +4,9 @@
 #import <UIKit/UIKit.h>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <vector>
 #include <mach/mach.h>
 #include <simd/simd.h>
 #include <string>
@@ -197,6 +200,102 @@ NSString *describeFormats(NSArray<ARVideoFormat *> *formats) {
   return [parts componentsJoinedByString:@","];
 }
 
+// ---- Eye crops (RFC 0002, Milestone 0) -------------------------------------
+// Research recording: each eye cut out of the camera's luma plane as a square
+// patch that is fixed on the face (so it follows head roll and foreshortens
+// with yaw), at about the camera's own resolution at 30 cm (0.25 mm per crop
+// pixel against ~0.26 mm per camera pixel), so no detail is thrown away.
+// Layout of the .rngeye file: see "Eye-crop files" in benchmarks/README.md.
+constexpr int kEyeCropSize = 144;            // pixels per side
+constexpr float kEyeCropMeters = 0.036f;     // side of the patch on the face
+constexpr float kEyeCropForward = 0.010f;    // eyeball centre -> iris plane
+constexpr char kEyeCropMagic[8] = {'R', 'N', 'G', 'E', 'Y', 'E', '1', '\0'};
+constexpr uint32_t kEyeCropVersion = 1;
+
+struct EyeCropGeometry {
+  // Crop pixel (u, v) -> image pixel: x = a[0]*u + a[1]*v + a[2],
+  // y = a[3]*u + a[4]*v + a[5], with u, v at pixel centres (0.5, 1.5, ...).
+  float affine[6];
+  float eyeCenter[2];  // the eyeball centre, projected into the image
+  float inImage;       // 1 if the whole crop lies inside the image, else 0
+};
+
+static_assert(sizeof(EyeCropGeometry) == 36, "file layout");
+
+simd_float2 projectToImage(ARCamera *camera, simd_float3 world, CGSize image) {
+  // LandscapeRight with the image as the viewport is the captured image's
+  // own pixel grid.
+  CGPoint p = [camera projectPoint:world
+                       orientation:UIInterfaceOrientationLandscapeRight
+                      viewportSize:image];
+  return simd_make_float2((float)p.x, (float)p.y);
+}
+
+// Samples one eye's crop from the luma plane (bilinear) and returns where it
+// came from. `eyeInFace` is the eye transform (face space).
+EyeCropGeometry cropEye(ARCamera *camera, simd_float4x4 faceToWorld,
+                        simd_float4x4 eyeInFace, const uint8_t *luma,
+                        size_t width, size_t height, size_t stride,
+                        uint8_t *out) {
+  CGSize image = CGSizeMake(width, height);
+  // Face space: +x the face's left (the camera's right), +y up, +z out of the
+  // face. The patch is centred just in front of the eyeball centre.
+  simd_float3 eye = xyz(eyeInFace.columns[3]);
+  simd_float3 centre = eye + simd_make_float3(0, 0, kEyeCropForward);
+  float h = kEyeCropMeters / 2.0f;
+  auto world = [&](simd_float3 p) {
+    return xyz(simd_mul(faceToWorld, simd_make_float4(p, 1.0f)));
+  };
+  simd_float2 c0 = projectToImage(camera, world(centre), image);
+  // u runs along face +x, v down the face (face -y).
+  simd_float2 cu =
+      projectToImage(camera, world(centre + simd_make_float3(h, 0, 0)), image);
+  simd_float2 cv =
+      projectToImage(camera, world(centre - simd_make_float3(0, h, 0)), image);
+  simd_float2 du = (cu - c0) * (2.0f / kEyeCropSize);
+  simd_float2 dv = (cv - c0) * (2.0f / kEyeCropSize);
+  simd_float2 origin = c0 - (cu - c0) - (cv - c0);
+
+  EyeCropGeometry g;
+  g.affine[0] = du.x; g.affine[1] = dv.x; g.affine[2] = origin.x;
+  g.affine[3] = du.y; g.affine[4] = dv.y; g.affine[5] = origin.y;
+  simd_float2 ec = projectToImage(camera, world(eye), image);
+  g.eyeCenter[0] = ec.x;
+  g.eyeCenter[1] = ec.y;
+
+  bool inside = true;
+  const float maxX = (float)width - 1.0f;
+  const float maxY = (float)height - 1.0f;
+  for (int v = 0; v < kEyeCropSize; v++) {
+    float fv = v + 0.5f;
+    for (int u = 0; u < kEyeCropSize; u++) {
+      float fu = u + 0.5f;
+      // Image pixel centres are at integer + 0.5 too.
+      float x = origin.x + du.x * fu + dv.x * fv - 0.5f;
+      float y = origin.y + du.y * fu + dv.y * fv - 0.5f;
+      if (!(x >= 0 && y >= 0 && x <= maxX && y <= maxY)) {
+        inside = false;
+        out[v * kEyeCropSize + u] = 0;
+        continue;
+      }
+      int x0 = (int)x;
+      int y0 = (int)y;
+      int x1 = x0 + 1 < (int)width ? x0 + 1 : x0;
+      int y1 = y0 + 1 < (int)height ? y0 + 1 : y0;
+      float fx = x - x0;
+      float fy = y - y0;
+      const uint8_t *r0 = luma + (size_t)y0 * stride;
+      const uint8_t *r1 = luma + (size_t)y1 * stride;
+      float top = r0[x0] + (r0[x1] - r0[x0]) * fx;
+      float bottom = r1[x0] + (r1[x1] - r1[x0]) * fx;
+      float value = top + (bottom - top) * fy;
+      out[v * kEyeCropSize + u] = (uint8_t)(value + 0.5f);
+    }
+  }
+  g.inImage = inside ? 1.0f : 0.0f;
+  return g;
+}
+
 double pointsPerInchForScreen(UIScreen *screen) {
   return screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
 }
@@ -227,6 +326,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
   // Written only on _queue; atomic so the JS thread can read them.
   std::atomic<double> _deliveryMsSum;
   std::atomic<double> _processingMsSum;
+
+  // Eye-crop recording (research). Used only on _queue.
+  FILE *_eyeCropOut;
+  std::vector<uint8_t> _eyeCropBuffer;
 }
 
 + (BOOL)isSupported
@@ -285,6 +388,11 @@ double pointsPerInchForScreen(UIScreen *screen) {
     }
     self.videoFormatDescription = describeFormat(configuration.videoFormat);
 
+    NSString *cropName = self.eyeCropFile;
+    dispatch_async(self->_queue, ^{
+      [self openEyeCropFile:cropName];
+    });
+
     ARSession *session = [ARSession new];
     session.delegate = self;
     session.delegateQueue = self->_queue;
@@ -307,7 +415,99 @@ double pointsPerInchForScreen(UIScreen *screen) {
     [self->_session pause];
     self->_session.delegate = nil;
     self->_session = nil;
+    dispatch_async(self->_queue, ^{
+      [self closeEyeCropFile];
+    });
   });
+}
+
+#pragma mark - Eye crops (research)
+
+// On _queue. Opens Documents/eye-crops/<name>.rngeye and writes its header.
+- (void)openEyeCropFile:(nullable NSString *)name
+{
+  [self closeEyeCropFile];
+  if (name.length == 0) {
+    return;
+  }
+  // Keep the name to one path component.
+  NSString *safe = [[name componentsSeparatedByCharactersInSet:
+                              [NSCharacterSet characterSetWithCharactersInString:@"/\\:"]]
+      componentsJoinedByString:@"_"];
+  NSURL *documents =
+      [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                           inDomains:NSUserDomainMask]
+          .firstObject;
+  NSURL *dir = [documents URLByAppendingPathComponent:@"eye-crops"
+                                          isDirectory:YES];
+  [NSFileManager.defaultManager createDirectoryAtURL:dir
+                         withIntermediateDirectories:YES
+                                          attributes:nil
+                                               error:nil];
+  NSURL *url = [dir URLByAppendingPathComponent:
+                        [safe stringByAppendingPathExtension:@"rngeye"]];
+  FILE *f = fopen(url.fileSystemRepresentation, "wb");
+  if (f == NULL) {
+    NSLog(@"[RNGaze] could not open %@ for eye crops", url.path);
+    return;
+  }
+  setvbuf(f, NULL, _IOFBF, 1 << 20);
+  uint32_t header[3] = {kEyeCropVersion, (uint32_t)kEyeCropSize, 0};
+  float meters = kEyeCropMeters;
+  std::memcpy(&header[2], &meters, sizeof(float));
+  fwrite(kEyeCropMagic, 1, sizeof(kEyeCropMagic), f);
+  fwrite(header, sizeof(uint32_t), 3, f);
+  _eyeCropOut = f;
+  _eyeCropBuffer.assign((size_t)kEyeCropSize * kEyeCropSize * 2, 0);
+}
+
+// On _queue.
+- (void)closeEyeCropFile
+{
+  if (_eyeCropOut != NULL) {
+    fclose(_eyeCropOut);
+    _eyeCropOut = NULL;
+  }
+}
+
+// On _queue: appends one frame (see benchmarks/README.md for the layout).
+- (void)writeEyeCropsForFrame:(ARFrame *)frame
+                         face:(ARFaceAnchor *)face
+                  timestampMs:(double)timestampMs
+{
+  CVPixelBufferRef buffer = frame.capturedImage;
+  if (_eyeCropOut == NULL || buffer == NULL ||
+      CVPixelBufferGetPlaneCount(buffer) < 1) {
+    return;
+  }
+  if (CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) !=
+      kCVReturnSuccess) {
+    return;
+  }
+  const uint8_t *luma =
+      (const uint8_t *)CVPixelBufferGetBaseAddressOfPlane(buffer, 0);
+  size_t width = CVPixelBufferGetWidthOfPlane(buffer, 0);
+  size_t height = CVPixelBufferGetHeightOfPlane(buffer, 0);
+  size_t stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0);
+  const size_t pixels = (size_t)kEyeCropSize * kEyeCropSize;
+  EyeCropGeometry left = cropEye(frame.camera, face.transform,
+                                 face.leftEyeTransform, luma, width, height,
+                                 stride, _eyeCropBuffer.data());
+  EyeCropGeometry right = cropEye(frame.camera, face.transform,
+                                  face.rightEyeTransform, luma, width, height,
+                                  stride, _eyeCropBuffer.data() + pixels);
+  CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
+
+  simd_float3x3 k = frame.camera.intrinsics;
+  const float camera[6] = {
+      (float)width, (float)height, k.columns[0][0], k.columns[1][1],
+      k.columns[2][0], k.columns[2][1],
+  };
+  fwrite(&timestampMs, sizeof(double), 1, _eyeCropOut);
+  fwrite(camera, sizeof(float), 6, _eyeCropOut);
+  fwrite(&left, sizeof(EyeCropGeometry), 1, _eyeCropOut);
+  fwrite(&right, sizeof(EyeCropGeometry), 1, _eyeCropOut);
+  fwrite(_eyeCropBuffer.data(), 1, pixels * 2, _eyeCropOut);
 }
 
 #pragma mark - ARSessionDelegate
@@ -526,6 +726,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
     [raw addObject:@(leftBlink)];
     [raw addObject:@(rightBlink)];
     sample[@"raw"] = raw;
+  }
+
+  if (_eyeCropOut != NULL) {
+    [self writeEyeCropsForFrame:frame face:face timestampMs:timestampMs];
   }
 
   sample[@"latencyMs"] = @([self finishFrame:frame entry:entry face:YES]);

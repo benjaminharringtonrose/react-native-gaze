@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Linking,
+  Platform,
+  ScrollView,
+  Settings,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   Gaze,
   GazeCalibrationView,
@@ -11,6 +20,54 @@ import {
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
+import { QuickCalibration } from './QuickCalibration';
+import { DOCS_URL, REPO_URL, colors, pointerColor } from './theme';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Logo,
+  Readout,
+  SwitchRow,
+  ui,
+} from './ui';
+
+// The library's root package.json (this example lives in its repo).
+const libraryVersion: string = require('../../package.json').version;
+
+// Saved on the device (iOS NSUserDefaults) between launches.
+const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
+const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
+
+function loadImplicit(): ImplicitCalibration {
+  try {
+    const saved = Settings.get(IMPLICIT_KEY);
+    if (typeof saved === 'string') {
+      return ImplicitCalibration.fromJSON(JSON.parse(saved));
+    }
+  } catch {
+    // No saved calibration, or an unreadable one: start fresh.
+  }
+  return new ImplicitCalibration();
+}
+
+function saveImplicit(c: ImplicitCalibration) {
+  try {
+    Settings.set({ [IMPLICIT_KEY]: JSON.stringify(c.toJSON()) });
+  } catch {
+    // Settings is iOS-only; elsewhere the calibration lasts until restart.
+  }
+}
+
+function loadImplicitOn(): boolean {
+  try {
+    const saved = Settings.get(IMPLICIT_ON_KEY);
+    return typeof saved === 'boolean' ? saved : true;
+  } catch {
+    return true;
+  }
+}
 
 export default function App() {
   const supported = Gaze.isSupported();
@@ -18,16 +75,37 @@ export default function App() {
     Gaze.getCameraPermissionStatus()
   );
   const [calibrating, setCalibrating] = useState(false);
+  // The 5-dot quick calibration runs once at launch (and from its button).
+  const [quickCalibrating, setQuickCalibrating] = useState(false);
+  const [autoCalibrated, setAutoCalibrated] = useState(false);
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [buttons, setButtons] = useState(false);
-  // Learns from taps while on; kept when switched off so nothing is lost.
-  const [implicit] = useState(() => new ImplicitCalibration());
-  const [implicitOn, setImplicitOn] = useState(false);
-  const [implicitCount, setImplicitCount] = useState(0);
+  // A per-axis shift and stretch of the built-in model's estimate, seeded by
+  // the quick calibration and refined by every tap. Kept when switched off.
+  const [implicit] = useState(loadImplicit);
+  const [implicitOn, setImplicitOnState] = useState(loadImplicitOn);
+  const [implicitCount, setImplicitCount] = useState(() => implicit.count);
+  const setImplicitOn = (on: boolean) => {
+    setImplicitOnState(on);
+    try {
+      Settings.set({ [IMPLICIT_ON_KEY]: on });
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (supported && permission === 'granted' && !autoCalibrated) {
+      setAutoCalibrated(true);
+      setQuickCalibrating(true);
+    }
+  }, [supported, permission, autoCalibrated]);
 
   const tracking =
-    supported && permission === 'granted' && !calibrating && !benchmarking;
+    supported &&
+    permission === 'granted' &&
+    !calibrating &&
+    !quickCalibrating &&
+    !benchmarking;
   const { point, faceDetected, status, error, observeTouch } = useGaze({
     enabled: tracking,
     calibration,
@@ -37,16 +115,21 @@ export default function App() {
   const onTouch = (event: {
     nativeEvent: { pageX: number; pageY: number };
   }) => {
-    if (observeTouch(event) === 'accepted') setImplicitCount(implicit.count);
+    if (observeTouch(event) === 'accepted') {
+      setImplicitCount(implicit.count);
+      saveImplicit(implicit);
+    }
   };
 
   if (!supported) {
     return (
       <Centered>
-        <Text style={styles.title}>Gaze tracking is not supported here.</Text>
-        <Text style={styles.body}>
-          iOS needs a TrueDepth (Face ID) camera; Android needs a front camera.
-        </Text>
+        <Logo size={72} />
+        <Text style={styles.heroName}>react-native-gaze</Text>
+        <Callout kind="warning">
+          Gaze tracking is not supported on this device. iOS needs a TrueDepth
+          (Face ID) camera; Android needs a front camera.
+        </Callout>
       </Centered>
     );
   }
@@ -54,18 +137,44 @@ export default function App() {
   if (permission !== 'granted') {
     return (
       <Centered>
-        <Text style={styles.title}>Camera access</Text>
-        <Text style={styles.body}>
-          Gaze is computed on this device from the front camera. No images leave
-          the phone.
+        <Logo size={72} />
+        <Text style={styles.heroName}>react-native-gaze</Text>
+        <Text style={[ui.body, styles.center]}>
+          Gaze is computed on this device from the front camera. Every frame is
+          thrown away; no images leave the phone.
         </Text>
         <Button
-          label={permission === 'denied' ? 'Permission denied' : 'Allow camera'}
+          label={
+            permission === 'denied'
+              ? 'Camera access denied (open Settings)'
+              : 'Allow camera'
+          }
+          style={styles.centerSelf}
           onPress={async () =>
             setPermission(await Gaze.requestCameraPermission())
           }
         />
       </Centered>
+    );
+  }
+
+  if (quickCalibrating) {
+    return (
+      <QuickCalibration
+        skipLabel={implicit.count > 0 ? 'Use saved' : 'Skip'}
+        onSkip={() => setQuickCalibrating(false)}
+        onComplete={(pairs) => {
+          if (pairs.length >= 3) {
+            // A fresh start: the posture may have changed since last time.
+            implicit.reset();
+            for (const p of pairs) implicit.add(p.estimate, p.target);
+            saveImplicit(implicit);
+            setImplicitCount(implicit.count);
+            setImplicitOn(true);
+          }
+          setQuickCalibrating(false);
+        }}
+      />
     );
   }
 
@@ -103,160 +212,240 @@ export default function App() {
     );
   }
 
+  const mode = calibration
+    ? '9-dot calibration'
+    : implicitOn
+      ? `implicit · ${implicitCount} taps`
+      : 'uncalibrated';
+  const tone = !faceDetected
+    ? 'yellow'
+    : status === 'running'
+      ? 'green'
+      : 'muted';
+
   return (
     <View style={styles.container}>
-      <View style={styles.panel}>
-        <Text style={styles.title}>react-native-gaze</Text>
-        <Text style={styles.body}>Status: {status}</Text>
-        <Text style={styles.body}>Face: {faceDetected ? 'yes' : 'no'}</Text>
-        {point ? (
-          <>
-            <Text style={styles.body}>
-              Gaze: {point.x.toFixed(0)}, {point.y.toFixed(0)}{' '}
-              {point.calibrated
-                ? '(calibrated)'
-                : implicitOn
-                  ? '(implicit)'
-                  : '(uncalibrated)'}
-            </Text>
-            <Text style={styles.body}>
-              Blink L/R: {point.sample.leftEyeBlink.toFixed(2)} /{' '}
-              {point.sample.rightEyeBlink.toFixed(2)}
-            </Text>
-          </>
-        ) : null}
-        {calibration ? (
-          <Text style={styles.body}>
-            Calibration error: {(calibration.trainingError * 100).toFixed(1)}%
-            of screen
+      <StatusBar barStyle="light-content" />
+      <ScrollView contentContainerStyle={styles.content} indicatorStyle="white">
+        <View style={styles.hero}>
+          <Logo size={64} />
+          <Text style={styles.heroName}>react-native-gaze</Text>
+          <Text style={styles.heroText}>
+            Know where your users are looking.
           </Text>
-        ) : null}
-        {error ? (
-          <Text style={styles.error}>
-            {error.code}: {error.message}
+          <Text style={styles.tagline}>
+            On-device eye gaze tracking for React Native. The teal dot follows
+            your eyes; tap things while looking at them to sharpen it.
           </Text>
-        ) : null}
-        <View style={styles.row}>
-          <Switch value={implicitOn} onValueChange={setImplicitOn} />
-          <Text style={styles.body}>
-            Implicit calibration
-            {implicitOn ? ` · ${implicitCount} taps learned` : ''}
+          <View style={styles.badges}>
+            <Badge label={`v${libraryVersion}`} />
+            <Badge
+              label={Platform.OS === 'ios' ? 'ARKit' : 'MediaPipe'}
+              tone="muted"
+            />
+          </View>
+        </View>
+
+        <Card title="Live tracking">
+          <View style={styles.badges}>
+            <Badge
+              label={faceDetected ? 'Face in view' : 'No face'}
+              tone={tone}
+            />
+            <Badge
+              label={mode}
+              tone={calibration || implicitOn ? 'brand' : 'muted'}
+            />
+          </View>
+          <Readout
+            rows={[
+              ['status', status],
+              [
+                'gaze',
+                point
+                  ? `x ${point.x.toFixed(0).padStart(4)}  y ${point.y
+                      .toFixed(0)
+                      .padStart(4)}`
+                  : '—',
+              ],
+              [
+                'blink L/R',
+                point
+                  ? `${point.sample.leftEyeBlink.toFixed(2)} / ${point.sample.rightEyeBlink.toFixed(2)}`
+                  : '—',
+              ],
+              [
+                'distance',
+                point?.sample.faceDistance
+                  ? `${(point.sample.faceDistance * 100).toFixed(0)} cm`
+                  : '—',
+              ],
+              ...(calibration
+                ? ([
+                    [
+                      'fit error',
+                      `${(calibration.trainingError * 100).toFixed(1)}% of screen`,
+                    ],
+                  ] as [string, string][])
+                : []),
+            ]}
+          />
+          {error ? (
+            <Callout kind="danger">
+              {error.code}: {error.message}
+            </Callout>
+          ) : null}
+        </Card>
+
+        <Card icon="🎯" title="Gaze buttons">
+          <Text style={ui.note}>
+            Six large buttons you press by looking at one for 0.8 s, built on
+            useGaze in this example's GazeButtons.tsx.
+          </Text>
+          <Button
+            label="Try it"
+            onTouch={onTouch}
+            onPress={() => setButtons(true)}
+          />
+        </Card>
+
+        <Card icon="🧭" title="Calibration">
+          <SwitchRow
+            label="Implicit calibration"
+            value={implicitOn}
+            onValueChange={setImplicitOn}
+          />
+          <Text style={ui.note}>
+            {implicitOn && calibration
+              ? 'Paused: the 9-dot feature calibration is set and takes precedence.'
+              : implicitOn
+                ? `Starts from the 5-dot calibration and learns from every tap: look at what you tap. ${implicitCount} taps learned.`
+                : 'Off: the built-in model is used as is.'}
+          </Text>
+          <View style={styles.buttonRow}>
+            <Button
+              label="5-dot calibration"
+              onTouch={onTouch}
+              onPress={() => setQuickCalibrating(true)}
+            />
+            <Button
+              label={calibration ? 'Redo 9-dot' : '9-dot calibration'}
+              variant="alt"
+              onTouch={onTouch}
+              onPress={() => setCalibrating(true)}
+            />
+          </View>
+          {implicitCount > 0 || calibration ? (
+            <View style={styles.buttonRow}>
+              {implicitCount > 0 ? (
+                <Button
+                  label="Reset implicit"
+                  variant="danger"
+                  onTouch={onTouch}
+                  onPress={() => {
+                    implicit.reset();
+                    saveImplicit(implicit);
+                    setImplicitCount(0);
+                  }}
+                />
+              ) : null}
+              {calibration ? (
+                <Button
+                  label="Clear 9-dot"
+                  variant="danger"
+                  onTouch={onTouch}
+                  onPress={() => setCalibration(null)}
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </Card>
+
+        <Card icon="📊" title="Benchmark">
+          <Text style={ui.note}>
+            Accuracy, CPU and latency tests, and data collection for model
+            development. Results are shared as JSON.
+          </Text>
+          <Button
+            label="Open benchmark"
+            variant="alt"
+            onTouch={onTouch}
+            onPress={() => setBenchmarking(true)}
+          />
+        </Card>
+
+        <View style={styles.footer}>
+          <View style={styles.buttonRow}>
+            <Button
+              label="Docs"
+              variant="alt"
+              onTouch={onTouch}
+              onPress={() => Linking.openURL(DOCS_URL)}
+            />
+            <Button
+              label="GitHub"
+              variant="alt"
+              onTouch={onTouch}
+              onPress={() => Linking.openURL(REPO_URL)}
+            />
+          </View>
+          <Text style={[ui.note, styles.center]}>
+            Released under the MIT License. Every frame stays on this device.
           </Text>
         </View>
-        {implicitOn && calibration ? (
-          <Text style={styles.note}>
-            Paused: an explicit calibration is set and takes precedence.
-          </Text>
-        ) : implicitOn ? (
-          <Text style={styles.note}>
-            Learns from every tap: look at what you tap.
-          </Text>
-        ) : null}
-        {implicitCount > 0 ? (
-          <Button
-            label="Reset implicit calibration"
-            onTouch={onTouch}
-            onPress={() => {
-              implicit.reset();
-              setImplicitCount(0);
-            }}
-          />
-        ) : null}
-        <Button
-          label="Gaze buttons"
-          onTouch={onTouch}
-          onPress={() => setButtons(true)}
-        />
-        <Button
-          label={calibration ? 'Recalibrate' : 'Calibrate'}
-          onTouch={onTouch}
-          onPress={() => setCalibrating(true)}
-        />
-        <Button
-          label="Benchmark"
-          onTouch={onTouch}
-          onPress={() => setBenchmarking(true)}
-        />
-        {calibration ? (
-          <Button
-            label="Clear calibration"
-            onTouch={onTouch}
-            onPress={() => setCalibration(null)}
-          />
-        ) : null}
-      </View>
-      <GazePointer point={point} />
+      </ScrollView>
+      <GazePointer point={point} visible={faceDetected} color={pointerColor} />
     </View>
   );
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <View style={[styles.container, styles.centered]}>{children}</View>;
-}
-
-function Button({
-  label,
-  onPress,
-  onTouch,
-}: {
-  label: string;
-  onPress: () => void;
-  onTouch?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
-}) {
   return (
-    <Pressable style={styles.button} onPressIn={onTouch} onPress={onPress}>
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
+    <View style={[styles.container, styles.centered]}>
+      <StatusBar barStyle="light-content" />
+      {children}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fafafa',
-  },
+  container: { flex: 1, backgroundColor: colors.bg },
   centered: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+    gap: 16,
   },
-  panel: {
-    marginTop: 80,
-    marginHorizontal: 24,
-    gap: 6,
+  center: { textAlign: 'center' },
+  centerSelf: { alignSelf: 'center' },
+  content: {
+    paddingTop: 72,
+    paddingHorizontal: 20,
+    paddingBottom: 48,
+    gap: 16,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: 8,
+  hero: { gap: 10, marginBottom: 12 },
+  heroName: {
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -0.8,
+    color: colors.brand1,
   },
-  body: {
-    fontSize: 15,
-    color: '#333',
+  heroText: {
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    color: colors.text1,
   },
-  error: {
-    color: '#c00',
-  },
-  note: {
-    fontSize: 13,
-    color: '#666',
-  },
-  row: {
-    flexDirection: 'row',
+  tagline: { fontSize: 16, lineHeight: 24, color: colors.text2 },
+  badges: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  buttonRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  footer: {
+    marginTop: 16,
+    paddingTop: 24,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
     alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
-  },
-  button: {
-    marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: '#007aff',
-    alignSelf: 'flex-start',
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
+    gap: 14,
   },
 });

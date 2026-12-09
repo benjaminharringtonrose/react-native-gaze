@@ -323,3 +323,128 @@ average (< 1 mm), so the thumb-offset explanation for the first run is
 wrong; touch points are fine to learn from and `observeTouch` stays as is.
 Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
 quoting a typical gain.
+
+## Eyelid shape, refits and calibration (7 new sessions)
+
+Seven new sessions (iPhone 17, one person): sitting with the phone at the
+chest, standing, lying down, three back-to-back runs lying on a couch with the
+phone at the stomach (the app restarted between runs), and one eye-openness
+session (15 dots, each held relaxed, wide, narrow). `fit_lids.py` and the
+scripts below score models on them.
+
+**Eyelids.** The shipped model reads eyelid shape as vertical gaze (in its
+training sessions the eyes were wider when looking up): at the same dot the
+estimate moves 7.7 cm when the eyes widen and 4.8 cm when they narrow.
+
+**Refits did not generalize.** A lid-only correction and a full refit on the
+eye-openness session looked good in-sample (relaxed 2.07 → 1.34 cm) but held
+out on the other postures they were much worse (standing 2.57 → 7.02 cm, the
+point far too low). Refits on all sessions, toward the shipped model or from
+scratch, with and without distance terms or per-dot averaging, never beat the
+shipped model with a posture held out (2.51 cm mean; refits 2.7–7.5 cm). The
+shipped model stays.
+
+**Why: each session is shifted and squashed differently.** The per-dot
+predictions correlate 0.91–0.99 with the dots and jitter only 0.2 cm, but
+the pattern comes out 2–3× too narrow and 1.1–1.9× too short, and offset by
+1–2 cm, by amounts that depend on posture and partly on the run: across the
+three couch runs the horizontal offset repeated (0.2 cm spread) but the
+vertical one varied by 1.2 cm. A refit on two couch runs scored 1.1–1.7 cm
+on the third (shipped: 2.5–2.8), so a posture can be learned, but a new
+posture breaks it.
+
+**Calibration removes exactly that part** (held-out posture, cm, mean of 7):
+
+| | error |
+|---|---|
+| shipped, uncalibrated | 2.51 |
+| shipped + 1-dot offset | 2.03 |
+| shipped + 5-dot shift and stretch | 1.32 |
+| ImplicitCalibration (new priors) seeded by 5 dots | 1.41 |
+| ... then 10 taps | 1.26 |
+| taps only, 10 taps: old priors / new priors | 1.63 / 1.34 |
+
+The example app now runs a 5-dot calibration at launch, which seeds the
+implicit calibration. Going further needs a better input than ARKit's eye
+angles (pupil position in the camera image).
+
+## Eye crops (RFC 0002, Milestone 0)
+
+Research recordings of the eyes themselves, for testing image-based iris
+detection offline. In the example app: Benchmark → Collect gaze data → turn
+on **Record eye crops (research)**, then run any posture or the eye-openness
+run. The shared JSON is unchanged apart from `eyeCropFile`; the crops go to a
+separate file on the phone, `Documents/eye-crops/<eyeCropFile>.rngeye`,
+about 1.25 MB per second (70–110 MB per run).
+
+Copy the files to `benchmarks/data/` (git-ignored, like the JSON sessions):
+Finder → the iPhone → Files → GazeExample, or
+
+```sh
+xcrun devicectl device copy from --device <device id> \
+  --domain-type appDataContainer \
+  --domain-identifier com.benjaminrose.rngaze.example \
+  --source Documents/eye-crops --destination benchmarks/data/eye-crops
+```
+
+Check a recording and make a contact sheet (one row per target, left and
+right eye from the middle of the fixation):
+
+```sh
+python3 benchmarks/analysis/eye_crops.py benchmarks/data/SESSION.json \
+  benchmarks/data/eye-crops/NAME.rngeye --sheet /tmp/sheet.png
+```
+
+### Recording plan
+
+About 10 sessions: each posture (sitting phone at face, phone at chest,
+standing, lying down, couch), 2–3 eye-openness sessions, one with glasses if
+relevant and one in dim light.
+
+### Eye-crop files
+
+Little-endian. A 20-byte header, then fixed-size frames, one per camera
+frame with a tracked face (also while settling on a dot) until the tracker
+stops. A cut-off last frame is ignored.
+
+| Header | Type |
+|---|---|
+| magic `RNGEYE1\0` | 8 bytes |
+| version (1) | uint32 |
+| crop size S (144) | uint32 |
+| crop side on the face, metres (0.036) | float32 |
+
+| Frame (41 576 bytes at S = 144) | Type |
+|---|---|
+| timestamp, ms (the sample's `timestamp`) | float64 |
+| image width, height (px) | float32 ×2 |
+| focal length fx, fy (px) | float32 ×2 |
+| principal point cx, cy (px) | float32 ×2 |
+| left eye, then right eye (the user's): crop → image affine `a` | float32 ×6 |
+| … eyeball centre projected into the image (px) | float32 ×2 |
+| … 1 if the whole crop lies inside the image, else 0 | float32 |
+| left crop, then right crop: S×S grayscale (luma), row-major | uint8 ×2S² |
+
+Crop pixel (u, v), with pixel centres at 0.5, 1.5, …, comes from image pixel
+x = a0·u + a1·v + a2, y = a3·u + a4·v + a5 (bilinear). Image pixels are
+those of ARKit's `capturedImage` (landscape, 1440×1080 at 30 fps).
+
+Each crop is a 36 mm square fixed on the face, 10 mm in front of the
+eyeball centre: u runs along the face's +x axis (the camera's right), v down
+the face. So the crop turns with head roll and narrows with head yaw, and
+the eye stays upright in it. That is 0.25 mm per crop pixel; at 30 cm a camera
+pixel covers about 0.26 mm, so a crop pixel is about one camera pixel and
+the crop keeps all the detail the camera has. The eye's corners fit inside
+with a few mm to spare, and the iris is about 47 px across.
+
+The first recording (`2026-12-09`, iPhone 17, 96 px crops) sampled about
+1.6 camera pixels per crop pixel, throwing away detail the RFC's
+feasibility estimate needs; recordings from then on use 144 px. The file
+header carries S, so the reader handles both.
+
+Why not 64×64 crops inside the session JSON, as the RFC first planned: at
+0.56 mm/px a 64-pixel crop of the whole eye costs half the precision that
+the RFC's feasibility section needs (1 cm of gaze ≈ 1.3 camera px), and
+megabytes of base64 in every sample would slow the JS thread and make the
+JSON too big to AirDrop. Detectors that want 64×64 (MediaPipe Iris) can
+resample offline.

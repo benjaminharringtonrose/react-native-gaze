@@ -37,6 +37,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// Attach raw ARKit signals to each sample under "raw" (see RAW_FEATURE_NAMES
 /// in src/benchmark.ts for the order). Read on the session queue.
 @property (atomic, assign) BOOL includeRaw;
+/// Research only: when set at start, write each face frame's eye crops to
+/// Documents/eye-crops/<eyeCropFile>.rngeye (see "Eye-crop files" in
+/// benchmarks/README.md for the format). nil or empty (default): off.
+@property (atomic, copy, nullable) NSString *eyeCropFile;
 
 @property (nonatomic, readonly) BOOL isRunning;
 
