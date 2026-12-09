@@ -17,7 +17,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Switch,
@@ -48,6 +47,8 @@ import {
   ReanimatedGazePointer,
   useGazeSharedValue,
 } from 'react-native-gaze/reanimated';
+import { brandGradient, colors, mono, radius } from './theme';
+import { Button, Page } from './ui';
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
 
@@ -750,7 +751,12 @@ export function Benchmark({
           </Text>
           {Platform.OS === 'ios' ? (
             <View style={styles.switchRow}>
-              <Switch value={eyeCrops} onValueChange={setEyeCrops} />
+              <Switch
+                value={eyeCrops}
+                onValueChange={setEyeCrops}
+                trackColor={{ true: colors.brand3, false: colors.bgMute }}
+                ios_backgroundColor={colors.bgMute}
+              />
               <Text style={styles.body}>Record eye crops (research)</Text>
             </View>
           ) : null}
@@ -1141,100 +1147,58 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Page({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
-        <Pressable onPress={onClose} hitSlop={12}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
-      </View>
-      {children}
-    </ScrollView>
-  );
-}
-
-function Button({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable style={styles.button} onPress={onPress}>
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const f = (v: number, digits: number) =>
   Number.isFinite(v) ? v.toFixed(digits) : '—';
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#fafafa' },
-  pageContent: {
-    paddingTop: 72,
-    paddingHorizontal: 24,
-    paddingBottom: 48,
-    gap: 8,
-  },
+  page: { flex: 1, backgroundColor: colors.bg },
   centered: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     gap: 12,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    marginBottom: 8,
+  title: { fontSize: 20, fontWeight: '600', color: colors.text1 },
+  big: {
+    fontSize: 56,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    color: colors.brand1,
   },
-  title: { fontSize: 20, fontWeight: '600' },
-  big: { fontSize: 56, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  body: { fontSize: 15, color: '#333', lineHeight: 21 },
-  note: { fontSize: 13, color: '#666', lineHeight: 18 },
+  body: { fontSize: 15, color: colors.text1, lineHeight: 22 },
+  note: { fontSize: 13, color: colors.text2, lineHeight: 19 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginVertical: 6,
   },
-  small: { fontSize: 12, color: '#666' },
+  small: { fontSize: 12, color: colors.text2, fontFamily: mono },
   gap: { marginTop: 16 },
-  error: { color: '#c00' },
-  link: { color: '#007aff', fontSize: 16 },
+  error: { color: colors.red },
+  link: { color: colors.brand1, fontSize: 16 },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ddd',
+    backgroundColor: colors.bgSoft,
+    borderRadius: radius.md,
+    padding: 16,
+    gap: 6,
   },
-  cardTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
+    color: colors.text1,
+  },
   metric: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  metricLabel: { fontSize: 13, color: '#555', flexShrink: 1 },
+  metricLabel: { fontSize: 13, color: colors.text2, flexShrink: 1 },
   metricValue: {
     fontSize: 13,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
+    fontFamily: mono,
+    color: colors.text1,
   },
-  button: {
-    marginTop: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: '#007aff',
-    alignSelf: 'flex-start',
-  },
-  buttonText: { color: '#fff', fontWeight: '600' },
-  targetScreen: { flex: 1, backgroundColor: '#111' },
+  targetScreen: { flex: 1, backgroundColor: colors.bgAlt },
   rows: { paddingTop: 60, opacity: 0.25 },
   row: {
     flexDirection: 'row',
@@ -1243,12 +1207,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 6,
   },
-  rowIcon: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#999' },
-  rowText: { fontSize: 5, flex: 1 },
-  rowDetail: { fontSize: 5 },
+  rowIcon: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.text3,
+  },
+  rowText: { fontSize: 5, flex: 1, color: colors.text2 },
+  rowDetail: { fontSize: 5, color: colors.text2 },
   target: {
     position: 'absolute',
-    backgroundColor: '#ff3b30',
+    experimental_backgroundImage: brandGradient,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1256,13 +1225,13 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
   },
   prompt: {
     position: 'absolute',
     width: 120,
     textAlign: 'center',
-    color: '#fff',
+    color: colors.white,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -1270,10 +1239,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 20,
     alignSelf: 'center',
-    color: '#888',
+    color: colors.text3,
     fontSize: 13,
   },
   // Bottom corner, clear of the targets at 10 % from the edges.
   cancel: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
-  cancelText: { color: '#888', fontSize: 15 },
+  cancelText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
 });

@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Gaze, type NormalizedPoint } from 'react-native-gaze';
+import { brandGradient, colors } from './theme';
 
 /** Centre first, then the corners: corners pin down the stretch. */
 const DOTS: NormalizedPoint[] = [
@@ -149,28 +150,34 @@ function median(values: number[]): number {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111' },
+  container: { flex: 1, backgroundColor: colors.bgAlt },
   hint: {
     position: 'absolute',
     top: '30%',
     alignSelf: 'center',
-    color: '#aaa',
+    color: colors.text2,
     fontSize: 15,
   },
   dot: {
     position: 'absolute',
-    backgroundColor: '#ff3b30',
+    experimental_backgroundImage: brandGradient,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  centre: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
+  centre: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.white,
+  },
   progress: {
     position: 'absolute',
     bottom: 20,
     alignSelf: 'center',
-    color: '#888',
+    color: colors.text3,
     fontSize: 13,
+    fontVariant: ['tabular-nums'],
   },
   skip: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
-  skipText: { color: '#888', fontSize: 15 },
+  skipText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
 });
