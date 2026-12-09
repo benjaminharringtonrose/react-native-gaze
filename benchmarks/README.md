@@ -395,6 +395,51 @@ python3 benchmarks/analysis/eye_crops.py benchmarks/data/SESSION.json \
   benchmarks/data/eye-crops/NAME.rngeye --sheet /tmp/sheet.png
 ```
 
+### Iris detection (RFC 0002, Milestone 1)
+
+Offline, on the recorded crops. The detector needs Python 3.10+ with numpy,
+opencv-python-headless and ai-edge-litert, and MediaPipe's iris model
+(Apache 2.0, not committed):
+
+```sh
+uv venv benchmarks/data/.venv
+uv pip install --python benchmarks/data/.venv/bin/python \
+  numpy opencv-python-headless ai-edge-litert
+curl -o benchmarks/data/iris_landmark.tflite \
+  https://storage.googleapis.com/mediapipe-assets/iris_landmark.tflite
+
+benchmarks/data/.venv/bin/python benchmarks/analysis/iris_detect.py \
+  benchmarks/data/SESSION.json benchmarks/data/eye-crops/NAME.rngeye \
+  benchmarks/data/NAME
+```
+
+It runs three detectors on every crop (a dark-disc baseline, a classical
+limbus fit and MediaPipe Iris; Apple Vision needs the whole face, so it
+cannot run on crops) and writes `NAME_frames.csv` and `NAME_chunks.csv`.
+Then score gaze models with and without iris features, each crop session held
+out in turn (needs at least two):
+
+```sh
+python3 benchmarks/analysis/iris_eval.py \
+  benchmarks/data/A.json:benchmarks/data/A_chunks.csv \
+  benchmarks/data/B.json:benchmarks/data/B_chunks.csv \
+  --arkit-sessions benchmarks/data/older-session-*.json
+```
+
+It reports the uncalibrated error, the error after a 5-dot calibration, and
+a same-session leave-one-dot-out fit (the most a signal can give once the
+person's and posture's offsets are known), to compare with the go thresholds
+in RFC 0002.
+
+First reading, two crop sessions (lying down; sitting, phone at face): MediaPipe
+was the steadiest detector (about 0.1 mm of frame-to-frame variation while
+fixating) and the most accurate. With iris and ARKit's eye signals together,
+the same-session fit reached 0.93 cm against 1.33 cm for ARKit alone. Trained
+on a single other session, though, neither the uncalibrated (2.47 cm) nor the
+5-dot calibrated (1.38 cm) error yet beats today's model trained on nine
+sessions, and the eyelid test needs an eye-openness session with crops. No
+go/no-go until the recording plan below is done.
+
 ### Recording plan
 
 About 10 sessions: each posture (sitting phone at face, phone at chest,
