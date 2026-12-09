@@ -16,7 +16,7 @@ constexpr float kIrisCropMm = 36.0f / kIrisCropSize;
 /// Fills `out` (64 x 64, 0..1) as benchmarks/analysis/iris_detect.py does:
 /// the crop padded (edge replicated) to 1.9x its side, mirrored if asked,
 /// area-resized to 64 x 64.
-void irisInput(const uint8_t *crop, bool mirror, float *out);
+void irisInput(const uint8_t *_Nonnull crop, bool mirror, float *_Nonnull out);
 } // namespace rngaze
 
 NS_ASSUME_NONNULL_BEGIN
