@@ -22,7 +22,14 @@ import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
 import { QuickCalibration } from './QuickCalibration';
-import { DOCS_URL, REPO_URL, colors, pointerColor } from './theme';
+import {
+  DOCS_URL,
+  REPO_URL,
+  ThemeProvider,
+  palettes,
+  themedStyles,
+  useColors,
+} from './theme';
 import {
   Badge,
   Button,
@@ -31,7 +38,7 @@ import {
   Logo,
   Readout,
   SwitchRow,
-  ui,
+  useUi,
 } from './ui';
 
 // The library's root package.json (this example lives in its repo).
@@ -41,6 +48,7 @@ const libraryVersion: string = require('../../package.json').version;
 const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
 const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
 const IRIS_KEY = 'rngaze.example.irisModel';
+const LIGHT_KEY = 'rngaze.example.lightMode';
 
 function loadImplicit(): ImplicitCalibration {
   try {
@@ -79,7 +87,39 @@ function loadIrisOn(): boolean {
   }
 }
 
+function loadLight(): boolean {
+  try {
+    return Settings.get(LIGHT_KEY) === true;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
+  const [light, setLightState] = useState(loadLight);
+  const setLight = (on: boolean) => {
+    setLightState(on);
+    try {
+      Settings.set({ [LIGHT_KEY]: on });
+    } catch {}
+  };
+  return (
+    <ThemeProvider value={light ? palettes.light : palettes.dark}>
+      <Main light={light} onLightChange={setLight} />
+    </ThemeProvider>
+  );
+}
+
+function Main({
+  light,
+  onLightChange,
+}: {
+  light: boolean;
+  onLightChange: (on: boolean) => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  const ui = useUi();
   const supported = Gaze.isSupported();
   const [permission, setPermission] = useState<CameraPermissionStatus>(() =>
     Gaze.getCameraPermissionStatus()
@@ -230,7 +270,7 @@ export default function App() {
   if (explaining) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="light-content" />
+        <StatusBar barStyle={colors.statusBar} />
         <HowItWorks
           point={point}
           faceDetected={faceDetected}
@@ -243,7 +283,7 @@ export default function App() {
         <GazePointer
           point={point}
           visible={faceDetected}
-          color={pointerColor}
+          color={colors.pointer}
         />
       </View>
     );
@@ -275,8 +315,11 @@ export default function App() {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      <ScrollView contentContainerStyle={styles.content} indicatorStyle="white">
+      <StatusBar barStyle={colors.statusBar} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        indicatorStyle={colors.scrollIndicator}
+      >
         <View style={styles.hero}>
           <Logo size={64} />
           <Text style={styles.heroName}>react-native-gaze</Text>
@@ -346,6 +389,19 @@ export default function App() {
               {error.code}: {error.message}
             </Callout>
           ) : null}
+        </Card>
+
+        <Card icon={light ? '☀️' : '🌙'} title="Display">
+          <SwitchRow
+            label="Light mode"
+            value={light}
+            onValueChange={onLightChange}
+          />
+          <Text style={ui.note}>
+            {light
+              ? 'On: a mostly white screen lights your face, which helps the camera in a dim room. Calibration dots appear on white.'
+              : 'Off: the dark theme. In a dim room, light mode lights your face and can help the camera.'}
+          </Text>
         </Card>
 
         <Card icon="🔬" title="How it works">
@@ -475,58 +531,66 @@ export default function App() {
           </Text>
         </View>
       </ScrollView>
-      <GazePointer point={point} visible={faceDetected} color={pointerColor} />
+      <GazePointer
+        point={point}
+        visible={faceDetected}
+        color={colors.pointer}
+      />
     </View>
   );
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={[styles.container, styles.centered]}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={colors.statusBar} />
       {children}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 16,
-  },
-  center: { textAlign: 'center' },
-  centerSelf: { alignSelf: 'center' },
-  content: {
-    paddingTop: 72,
-    paddingHorizontal: 20,
-    paddingBottom: 48,
-    gap: 16,
-  },
-  hero: { gap: 10, marginBottom: 12 },
-  heroName: {
-    fontSize: 34,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-    color: colors.brand1,
-  },
-  heroText: {
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    color: colors.text1,
-  },
-  tagline: { fontSize: 16, lineHeight: 24, color: colors.text2 },
-  badges: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  buttonRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  footer: {
-    marginTop: 16,
-    paddingTop: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-    alignItems: 'center',
-    gap: 14,
-  },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    centered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+      gap: 16,
+    },
+    center: { textAlign: 'center' },
+    centerSelf: { alignSelf: 'center' },
+    content: {
+      paddingTop: 72,
+      paddingHorizontal: 20,
+      paddingBottom: 48,
+      gap: 16,
+    },
+    hero: { gap: 10, marginBottom: 12 },
+    heroName: {
+      fontSize: 34,
+      fontWeight: '800',
+      letterSpacing: -0.8,
+      color: colors.brand1,
+    },
+    heroText: {
+      fontSize: 26,
+      fontWeight: '700',
+      letterSpacing: -0.5,
+      color: colors.text1,
+    },
+    tagline: { fontSize: 16, lineHeight: 24, color: colors.text2 },
+    badges: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+    buttonRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+    footer: {
+      marginTop: 16,
+      paddingTop: 24,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.divider,
+      alignItems: 'center',
+      gap: 14,
+    },
+  })
+);

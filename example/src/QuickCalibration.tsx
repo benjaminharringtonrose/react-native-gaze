@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Gaze, type NormalizedPoint } from 'react-native-gaze';
-import { brandGradient, colors } from './theme';
+import { brandGradient, themedStyles } from './theme';
 
 /** Centre first, then the corners: corners pin down the stretch. */
 const DOTS: NormalizedPoint[] = [
@@ -49,6 +49,7 @@ export function QuickCalibration({
   skipLabel,
   irisModel = false,
 }: Props) {
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(-1);
   const [faceLost, setFaceLost] = useState(false);
@@ -156,35 +157,37 @@ function median(values: number[]): number {
   return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bgAlt },
-  hint: {
-    position: 'absolute',
-    top: '30%',
-    alignSelf: 'center',
-    color: colors.text2,
-    fontSize: 15,
-  },
-  dot: {
-    position: 'absolute',
-    experimental_backgroundImage: brandGradient,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centre: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.white,
-  },
-  progress: {
-    position: 'absolute',
-    bottom: 20,
-    alignSelf: 'center',
-    color: colors.text3,
-    fontSize: 13,
-    fontVariant: ['tabular-nums'],
-  },
-  skip: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
-  skipText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bgAlt },
+    hint: {
+      position: 'absolute',
+      top: '30%',
+      alignSelf: 'center',
+      color: colors.text2,
+      fontSize: 15,
+    },
+    dot: {
+      position: 'absolute',
+      experimental_backgroundImage: brandGradient,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    centre: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.white,
+    },
+    progress: {
+      position: 'absolute',
+      bottom: 20,
+      alignSelf: 'center',
+      color: colors.text3,
+      fontSize: 13,
+      fontVariant: ['tabular-nums'],
+    },
+    skip: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
+    skipText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
+  })
+);

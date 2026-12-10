@@ -9,7 +9,7 @@ import type {
   ImplicitCalibration,
   NormalizedPoint,
 } from 'react-native-gaze';
-import { colors, mono, radius } from './theme';
+import { mono, radius, themedStyles } from './theme';
 import { Body, Callout, Card, H2, Note, Page, Readout } from './ui';
 
 type Props = {
@@ -39,6 +39,7 @@ export function HowItWorks({
   onClose,
   onTouch,
 }: Props) {
+  const styles = useStyles();
   const ios = Platform.OS === 'ios';
   const s = point?.sample;
   const raw = s ? { x: s.estimateX, y: s.estimateY } : null;
@@ -449,6 +450,7 @@ export function HowItWorks({
 }
 
 function Steps({ items }: { items: string[] }) {
+  const styles = useStyles();
   return (
     <View style={styles.list}>
       {items.map((text, i) => (
@@ -462,6 +464,7 @@ function Steps({ items }: { items: string[] }) {
 }
 
 function Bullets({ items }: { items: string[] }) {
+  const styles = useStyles();
   return (
     <View style={styles.list}>
       {items.map((text, i) => (
@@ -475,6 +478,7 @@ function Bullets({ items }: { items: string[] }) {
 }
 
 function Code({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.code}>
       <Text style={styles.codeText}>{children}</Text>
@@ -482,33 +486,35 @@ function Code({ children }: { children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
-  h3: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.brand1,
-    marginTop: 8,
-  },
-  list: { gap: 8 },
-  item: { flexDirection: 'row', gap: 8 },
-  marker: {
-    width: 20,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.brand1,
-    fontWeight: '600',
-  },
-  itemText: { flex: 1, fontSize: 15, lineHeight: 22, color: colors.text1 },
-  code: {
-    backgroundColor: colors.bgAlt,
-    borderRadius: radius.sm,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  codeText: {
-    fontFamily: mono,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.text1,
-  },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    h3: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: colors.brand1,
+      marginTop: 8,
+    },
+    list: { gap: 8 },
+    item: { flexDirection: 'row', gap: 8 },
+    marker: {
+      width: 20,
+      fontSize: 15,
+      lineHeight: 22,
+      color: colors.brand1,
+      fontWeight: '600',
+    },
+    itemText: { flex: 1, fontSize: 15, lineHeight: 22, color: colors.text1 },
+    code: {
+      backgroundColor: colors.bgAlt,
+      borderRadius: radius.sm,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    codeText: {
+      fontFamily: mono,
+      fontSize: 12,
+      lineHeight: 18,
+      color: colors.text1,
+    },
+  })
+);

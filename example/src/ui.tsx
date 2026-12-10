@@ -12,12 +12,21 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { brandGradient, colors, mono, radius } from './theme';
+import {
+  brandGradient,
+  mono,
+  radius,
+  themedStyles,
+  useColors,
+  type Palette,
+} from './theme';
 
 type TouchHandler = (event: GestureResponderEvent) => void;
 
 /** The docs logo (an eye with a gradient iris), drawn with views. */
 export function Logo({ size = 56 }: { size?: number }) {
+  const colors = useColors();
+  const styles = useStyles();
   const h = size * 0.62;
   const stroke = Math.max(2, size * 0.06);
   const iris = size * 0.34;
@@ -64,11 +73,13 @@ export function Page({
   onTouch?: TouchHandler;
   children: ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.pageContent}
-      indicatorStyle="white"
+      indicatorStyle={colors.scrollIndicator}
     >
       <View style={styles.pageHeader}>
         {onClose ? (
@@ -101,6 +112,8 @@ export function Button({
   variant?: 'brand' | 'alt' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       onPressIn={onTouch}
@@ -117,6 +130,7 @@ export function Button({
       <Text
         style={[
           styles.buttonText,
+          variant === 'alt' && { color: colors.text1 },
           variant === 'danger' && { color: colors.red },
         ]}
       >
@@ -138,6 +152,7 @@ export function Card({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.card, style]}>
       {icon ? (
@@ -152,14 +167,17 @@ export function Card({
 }
 
 export function H2({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <Text style={styles.h2}>{children}</Text>;
 }
 
 export function Body({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <Text style={styles.body}>{children}</Text>;
 }
 
 export function Note({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <Text style={styles.note}>{children}</Text>;
 }
 
@@ -171,6 +189,8 @@ export function Callout({
   kind?: 'tip' | 'warning' | 'danger';
   children: ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [border, bg] =
     kind === 'warning'
       ? [colors.yellow, colors.yellowSoft]
@@ -194,6 +214,8 @@ export function Badge({
   label: string;
   tone?: 'brand' | 'green' | 'yellow' | 'red' | 'muted';
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const color =
     tone === 'green'
       ? colors.green
@@ -223,6 +245,7 @@ export function Badge({
 
 /** Monospace key/value lines on a code-block background. */
 export function Readout({ rows }: { rows: [string, string][] }) {
+  const styles = useStyles();
   return (
     <View style={styles.readout}>
       {rows.map(([k, v]) => (
@@ -244,6 +267,8 @@ export function SwitchRow({
   value: boolean;
   onValueChange: (v: boolean) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.switchRow}>
       <Text style={[styles.body, styles.flex]}>{label}</Text>
@@ -258,118 +283,129 @@ export function SwitchRow({
   );
 }
 
-export const ui = StyleSheet.create({
-  // Shared text styles for screens that lay out their own views.
-  h1: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.text1,
-    letterSpacing: -0.4,
-  },
-  body: { fontSize: 15, lineHeight: 22, color: colors.text1 },
-  note: { fontSize: 13, lineHeight: 19, color: colors.text2 },
-  mono: { fontFamily: mono, fontSize: 12, color: colors.text2 },
-});
+function makeUi(colors: Palette) {
+  return StyleSheet.create({
+    // Shared text styles for screens that lay out their own views.
+    h1: {
+      fontSize: 28,
+      fontWeight: '700',
+      color: colors.text1,
+      letterSpacing: -0.4,
+    },
+    body: { fontSize: 15, lineHeight: 22, color: colors.text1 },
+    note: { fontSize: 13, lineHeight: 19, color: colors.text2 },
+    mono: { fontFamily: mono, fontSize: 12, color: colors.text2 },
+  });
+}
 
-const styles = StyleSheet.create({
-  logoInner: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoIris: {
-    experimental_backgroundImage: brandGradient,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  page: { flex: 1, backgroundColor: colors.bg },
-  pageContent: {
-    paddingTop: 64,
-    paddingHorizontal: 20,
-    paddingBottom: 48,
-    gap: 12,
-  },
-  pageHeader: { gap: 6, marginBottom: 8 },
-  back: { alignSelf: 'flex-start' },
-  backText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
-  h1: ui.h1,
-  h2: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.text1,
-    marginTop: 20,
-    paddingTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-  },
-  body: ui.body,
-  note: ui.note,
-  flex: { flex: 1 },
-  button: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: radius.pill,
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-  },
-  buttonBrand: {
-    backgroundColor: colors.brand3,
-    borderColor: colors.brand3,
-  },
-  buttonAlt: { backgroundColor: colors.bgMute, borderColor: colors.border },
-  buttonDanger: { backgroundColor: colors.redSoft, borderColor: 'transparent' },
-  buttonText: { color: colors.white, fontSize: 14, fontWeight: '600' },
-  pressed: { opacity: 0.75 },
-  card: {
-    backgroundColor: colors.bgSoft,
-    borderRadius: radius.md,
-    padding: 20,
-    gap: 10,
-  },
-  icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 6,
-    backgroundColor: colors.bgMute,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconText: { fontSize: 22 },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: colors.text1 },
-  callout: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  calloutText: { fontSize: 14, lineHeight: 21, color: colors.text1 },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  readout: {
-    backgroundColor: colors.bgAlt,
-    borderRadius: radius.sm,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    gap: 4,
-  },
-  readoutRow: { flexDirection: 'row', gap: 12 },
-  readoutKey: {
-    fontFamily: mono,
-    fontSize: 13,
-    color: colors.brand1,
-    width: 96,
-  },
-  readoutValue: {
-    fontFamily: mono,
-    fontSize: 13,
-    color: colors.text1,
-    flex: 1,
-  },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+/** Shared text styles for the current theme. */
+export const useUi = themedStyles(makeUi);
+
+const useStyles = themedStyles((colors) => {
+  const ui = makeUi(colors);
+  return StyleSheet.create({
+    logoInner: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoIris: {
+      experimental_backgroundImage: brandGradient,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    page: { flex: 1, backgroundColor: colors.bg },
+    pageContent: {
+      paddingTop: 64,
+      paddingHorizontal: 20,
+      paddingBottom: 48,
+      gap: 12,
+    },
+    pageHeader: { gap: 6, marginBottom: 8 },
+    back: { alignSelf: 'flex-start' },
+    backText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
+    h1: ui.h1,
+    h2: {
+      fontSize: 20,
+      fontWeight: '600',
+      color: colors.text1,
+      marginTop: 20,
+      paddingTop: 16,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.divider,
+    },
+    body: ui.body,
+    note: ui.note,
+    flex: { flex: 1 },
+    button: {
+      paddingVertical: 10,
+      paddingHorizontal: 20,
+      borderRadius: radius.pill,
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+    },
+    buttonBrand: {
+      backgroundColor: colors.brand3,
+      borderColor: colors.brand3,
+    },
+    buttonAlt: { backgroundColor: colors.bgMute, borderColor: colors.border },
+    buttonDanger: {
+      backgroundColor: colors.redSoft,
+      borderColor: 'transparent',
+    },
+    buttonText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+    pressed: { opacity: 0.75 },
+    card: {
+      backgroundColor: colors.bgSoft,
+      borderRadius: radius.md,
+      padding: 20,
+      gap: 10,
+    },
+    icon: {
+      width: 44,
+      height: 44,
+      borderRadius: 6,
+      backgroundColor: colors.bgMute,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconText: { fontSize: 22 },
+    cardTitle: { fontSize: 16, fontWeight: '600', color: colors.text1 },
+    callout: {
+      borderWidth: 1,
+      borderRadius: radius.sm,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+    },
+    calloutText: { fontSize: 14, lineHeight: 21, color: colors.text1 },
+    badge: {
+      alignSelf: 'flex-start',
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+    },
+    badgeText: { fontSize: 12, fontWeight: '600' },
+    readout: {
+      backgroundColor: colors.bgAlt,
+      borderRadius: radius.sm,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      gap: 4,
+    },
+    readoutRow: { flexDirection: 'row', gap: 12 },
+    readoutKey: {
+      fontFamily: mono,
+      fontSize: 13,
+      color: colors.brand1,
+      width: 96,
+    },
+    readoutValue: {
+      fontFamily: mono,
+      fontSize: 13,
+      color: colors.text1,
+      flex: 1,
+    },
+    switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  });
 });
