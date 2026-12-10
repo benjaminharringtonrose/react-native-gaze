@@ -20,7 +20,8 @@ type Props = {
   /** True when a 9-dot calibration is set (it takes precedence). */
   nineDot: boolean;
   irisOn: boolean;
-  onClose: () => void;
+  /** Shows the title and a Back link (when not inside the app's frame). */
+  onClose?: () => void;
   onTouch?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
 };
 
@@ -47,7 +48,11 @@ export function HowItWorks({
   const c = implicit?.correction;
 
   return (
-    <Page title="How it works" onClose={onClose} onTouch={onTouch}>
+    <Page
+      title={onClose ? 'How it works' : undefined}
+      onClose={onClose}
+      onTouch={onTouch}
+    >
       <Body>
         Everything between the front camera and the teal dot, step by step: what
         each step does, why it is there, and how well it works so far. Nothing

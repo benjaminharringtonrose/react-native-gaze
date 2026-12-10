@@ -61,14 +61,18 @@ export function Logo({ size = 56 }: { size?: number }) {
   );
 }
 
-/** A scrolling page with a title and a Back link, like a docs page. */
+/**
+ * A scrolling page with a title and a Back link, like a docs page. Without a
+ * title it is a section inside the app's frame (Shell.tsx), whose top bar
+ * shows the title.
+ */
 export function Page({
   title,
   onClose,
   onTouch,
   children,
 }: {
-  title: string;
+  title?: string;
   onClose?: () => void;
   onTouch?: TouchHandler;
   children: ReactNode;
@@ -78,22 +82,27 @@ export function Page({
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={styles.pageContent}
+      contentContainerStyle={[
+        styles.pageContent,
+        title === undefined && styles.pageContentInFrame,
+      ]}
       indicatorStyle={colors.scrollIndicator}
     >
-      <View style={styles.pageHeader}>
-        {onClose ? (
-          <Pressable
-            onPressIn={onTouch}
-            onPress={onClose}
-            hitSlop={12}
-            style={styles.back}
-          >
-            <Text style={styles.backText}>‹ Back</Text>
-          </Pressable>
-        ) : null}
-        <Text style={styles.h1}>{title}</Text>
-      </View>
+      {title !== undefined ? (
+        <View style={styles.pageHeader}>
+          {onClose ? (
+            <Pressable
+              onPressIn={onTouch}
+              onPress={onClose}
+              hitSlop={12}
+              style={styles.back}
+            >
+              <Text style={styles.backText}>‹ Back</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.h1}>{title}</Text>
+        </View>
+      ) : null}
       {children}
     </ScrollView>
   );
@@ -322,6 +331,7 @@ const useStyles = themedStyles((colors) => {
       paddingBottom: 48,
       gap: 12,
     },
+    pageContentInFrame: { paddingTop: 20 },
     pageHeader: { gap: 6, marginBottom: 8 },
     back: { alignSelf: 'flex-start' },
     backText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
