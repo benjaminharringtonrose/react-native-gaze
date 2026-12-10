@@ -104,6 +104,7 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   _tracker.responsive = [options.mode() isEqualToString:@"responsive"];
   _tracker.includeRaw = options.includeRaw().value_or(false);
   _tracker.eyeCropFile = options.eyeCropFile();
+  _tracker.irisModel = options.irisModel().value_or(false);
   [_tracker start];
   resolve(nil);
 }
@@ -136,6 +137,31 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
     info = [RNGazeTracker deviceInfo];
   });
   return info;
+}
+
+- (void)irisCalibrationStart
+{
+  [_tracker startIrisCalibration];
+}
+
+- (void)irisCalibrationRecord:(double)x y:(double)y
+{
+  [_tracker recordIrisCalibrationAtX:x y:y];
+}
+
+- (void)irisCalibrationPause
+{
+  [_tracker pauseIrisCalibration];
+}
+
+- (NSDictionary *)irisCalibrationSolve
+{
+  return [_tracker solveIrisCalibration];
+}
+
+- (void)setIrisCalibration:(NSArray *)adjustment
+{
+  [_tracker setIrisCalibration:adjustment];
 }
 
 #pragma mark - RNGazeTrackerDelegate

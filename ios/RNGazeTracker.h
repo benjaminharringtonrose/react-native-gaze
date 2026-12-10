@@ -41,8 +41,29 @@ NS_ASSUME_NONNULL_BEGIN
 /// Documents/eye-crops/<eyeCropFile>.rngeye (see "Eye-crop files" in
 /// benchmarks/README.md for the format). nil or empty (default): off.
 @property (atomic, copy, nullable) NSString *eyeCropFile;
+/// Research only: when set at start, add the iris centre (MediaPipe's
+/// iris_landmark network, converted to Core ML and copied to
+/// Documents/iris_landmark.mlpackage or .mlmodelc) to the gaze model. Without
+/// the model file the ARKit model runs. Each sample's "estimator" says which.
+@property (atomic, assign) BOOL irisModel;
 
 @property (nonatomic, readonly) BOOL isRunning;
+
+/// Research (iris model): the 5-dot calibration adjusts the iris model's own
+/// weights to the session. `startIrisCalibration` drops recorded frames;
+/// between `recordIrisCalibrationAtX:y:` (a normalized screen point the user
+/// is looking at) and `pauseIrisCalibration` the iris model's frames are
+/// kept for that dot. `solveIrisCalibration` fits and applies the adjustment
+/// and returns `{adjustment: 64 numbers, dots: [{x, y, estimateX, estimateY,
+/// frames}]}` (each dot's median estimate with the adjusted model), or nil
+/// when too little was recorded (nothing changes then).
+/// `setIrisCalibration:` applies a saved adjustment (nil or empty: none).
+/// The adjustment is kept across start and stop.
+- (void)startIrisCalibration;
+- (void)recordIrisCalibrationAtX:(double)x y:(double)y;
+- (void)pauseIrisCalibration;
+- (nullable NSDictionary *)solveIrisCalibration;
+- (void)setIrisCalibration:(nullable NSArray<NSNumber *> *)adjustment;
 
 - (void)start;
 - (void)stop;

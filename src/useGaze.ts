@@ -52,6 +52,9 @@ export type UseGazeOptions = {
    * pointer. See `GazeMode`.
    */
   mode?: GazeMode;
+  /** Research only (iOS): the experimental iris model. See `irisModel` in
+   * `GazeStartOptions`. Default false. */
+  irisModel?: boolean;
   /**
    * Called for every sample (with the face in view), without re-rendering.
    * Use it to drive Animated / Reanimated values.
@@ -90,6 +93,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
     smoothing,
     maxFrameRate,
     mode,
+    irisModel,
     trackState = true,
   } = options;
   const { width, height } = useWindowDimensions();
@@ -198,6 +202,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
     const startOptions: GazeStartOptions = {};
     if (maxFrameRate != null) startOptions.maxFrameRate = maxFrameRate;
     if (mode != null) startOptions.mode = mode;
+    if (irisModel) startOptions.irisModel = true;
     const handle = Gaze.acquire(startOptions);
     handle.ready.then(
       () => active && setStatus('running'),
@@ -218,7 +223,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
       errorSub.remove();
       handle.release();
     };
-  }, [enabled, maxFrameRate, mode]);
+  }, [enabled, maxFrameRate, mode, irisModel]);
 
   return { point, faceDetected, status, error, observeTouch: observe };
 }

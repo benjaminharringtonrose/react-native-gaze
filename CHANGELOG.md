@@ -1,11 +1,58 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+The research iris model on iOS adapts to each session, the implicit
+calibration can re-centre at launch and reach further toward the edges,
+and the example app calibrates at every launch.
+
+- Research (iOS, iris model): `Gaze.irisCalibration` adjusts the iris
+  model's own weights to the session from a few calibration dots (ridge
+  toward the fitted weights), instead of only stretching and shifting its
+  estimate. On recorded sessions: 1.26 cm after 5 dots instead of 1.33. The
+  adjustment does not carry over to a later session.
+- The iris model is refitted on 18 sessions (more lying down, standing,
+  sitting at the face and at the chest, one with the eyes held wide, two
+  with the phone moving throughout, and one walking around).
+  Terms that barely varied in training are left out.
+- Example app: the 5-dot calibration runs at every launch (it adjusts the
+  iris model too) instead of re-centring a saved calibration, which no
+  longer fits once the posture changes: 1.26 cm against 1.66 on recorded
+  sessions. The re-centre stays as a button.
+- `ImplicitCalibration.recenter(pairs)`: re-centres a saved calibration from
+  one or two dots, keeping the learned stretch, for a later session (the
+  estimate mostly shifts between sessions). On recorded sessions with the iris
+  model: 3.0 cm as saved, 1.45 cm after a 2-dot re-centre, 1.3 cm after a
+  fresh 5-dot calibration. The example app runs it at launch when a
+  calibration is saved, instead of the 5-dot calibration.
+- `ImplicitCalibration` option and property `horizontalReach: 'full'`: fits
+  the horizontal stretch so the point travels as far as the eyes and reaches
+  the screen's left and right edges (on some sessions it overshoots, up to
+  about 112%). A number from 0 to 1 picks a stretch in between; 0.5 travels
+  about 91% of the way, at most about 103%. The example app's "Full
+  horizontal reach" flag uses 0.5. The default, `'balanced'`, keeps the
+  smallest average error but stops short (about 85% of the way with the iris
+  model). Saved calibrations gain a sixth sum per axis (Σtt); older saves
+  still load and use the balanced fit until reset.
+- `ImplicitCalibration` never mirrors an axis: its stretch stays at 0.2 or
+  more. A calibration during which the estimate barely moved, or moved the
+  wrong way, used to fit a negative stretch and swap left and right.
+- Research option `irisModel` (iOS): adds the iris centre, found in each eye
+  image by MediaPipe's iris network converted to Core ML, to the built-in
+  model. The network is not bundled (see "Trying the iris model on a phone"
+  in benchmarks/README.md); without it the usual model runs, and samples say
+  which in `estimator`. The example app has a switch for it.
+  The iris centre enters with its squares and x*y product, which bend the
+  mapping toward the edges of the eye (1.50 cm before calibration and 1.19
+  after a 5-dot calibration on 7 recorded sessions, each held out, from 1.56
+  and 1.26), and is clamped to the range seen in training.
 - Research option `eyeCropFile` (iOS): records both eyes, cut out of every
   camera frame, to a file on the device, for developing an image-based gaze
   model (RFC 0002). Off by default; the example app's data collection has a
   switch for it. `benchmarks/analysis/eye_crops.py` reads the files.
+  With it, Apple Vision's pupils for the same frames are written to
+  `<eyeCropFile>.vision.csv`, in the same crop coordinates as the MediaPipe
+  iris centre, to compare the two detectors.
 - `ImplicitCalibration` learns faster and can stretch much further: default
   `scalePrior` 0.4 → 0.1 and `offsetPrior` 2 → 0.5. The built-in iOS model's
   output needs a 2–3× horizontal stretch in most postures. On 7 recorded

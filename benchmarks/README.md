@@ -440,6 +440,34 @@ on a single other session, though, neither the uncalibrated (2.47 cm) nor the
 sessions, and the eyelid test needs an eye-openness session with crops. No
 go/no-go until the recording plan below is done.
 
+Seven crop sessions (2026-12-09; five postures, two eye-openness sessions),
+each held out in turn, MediaPipe + head + ARKit eye against today's model:
+uncalibrated 1.56 vs 2.88 cm (passes ≤ 1.8), after a 5-dot calibration 1.26
+vs 1.78 cm (misses ≤ 0.9), eyelid shift wide / narrow 1.4 / 1.1 and
+1.6 / 0.9 cm vs 3.5 / 3.0 and 2.9 / 1.4 cm (misses ≤ 1.0). Not a go. Neither
+a lid-aware limbus fit (in relaxed and narrow eyes the shadowed sclera beside
+the iris leaves no edge) nor lid openness as an input (MediaPipe's eye
+contour, ARKit's blink / squint / wide) removed the eyelid shift, even fitted
+on the openness session itself.
+
+### Trying the iris model on a phone
+
+The iOS tracker can run it live (start option `irisModel`; the example app's
+"Iris model (experimental)" switch), with weights fitted on the seven
+sessions. The network is not bundled: convert it to Core ML and copy it into
+the app's Documents folder:
+
+```sh
+pip install tflite2onnx onnx onnx2torch torch coremltools numpy ai-edge-litert
+python benchmarks/analysis/convert_iris.py benchmarks/data/iris_landmark.tflite benchmarks/data/coreml
+xcrun devicectl device copy to --device <DEVICE> --domain-type appDataContainer \
+  --domain-identifier <BUNDLE_ID> \
+  --source benchmarks/data/coreml/iris_landmark.mlpackage \
+  --destination Documents/iris_landmark.mlpackage
+```
+
+Each sample's `estimator` is `iris` when the model ran and `arkit` otherwise.
+
 ### Recording plan
 
 About 10 sessions: each posture (sitting phone at face, phone at chest,
@@ -493,3 +521,13 @@ the RFC's feasibility section needs (1 cm of gaze ≈ 1.3 camera px), and
 megabytes of base64 in every sample would slow the JS thread and make the
 JSON too big to AirDrop. Detectors that want 64×64 (MediaPipe Iris) can
 resample offline.
+
+Next to each crop file, `<name>.vision.csv` holds Apple Vision's pupils for
+the same frames (`VNDetectFaceLandmarksRequest`, 76-point constellation, run
+on the whole camera image): `timestampMs` (matches the crop frame),
+`orientation` (the EXIF orientation Vision was given; the tracker tries
+another after 5 misses in a row), `lx, ly, rx, ry` (the user's left and right
+pupil in mm, crop coordinates: x right, y down, origin at the crop centre,
+the same as the MediaPipe iris centre) and `confidence`. NaN when Vision found
+no face or a pupil fell outside both crops. Vision adds roughly 10-30 ms per
+frame, so recordings with crops on may drop some frames.

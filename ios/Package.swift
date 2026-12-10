@@ -40,7 +40,7 @@ let package = Package(
             ],
             path: ".",
             exclude: ["Package.swift"],
-            sources: ["RNGaze.mm", "RNGazeTracker.mm"],
+            sources: ["RNGaze.mm", "RNGazeTracker.mm", "RNGazeIris.mm"],
             publicHeadersPath: "include",
             cSettings: [.headerSearchPath(".")],
             cxxSettings: [
@@ -54,6 +54,8 @@ let package = Package(
                 .linkedFramework("Foundation"),
                 .linkedFramework("ARKit"),
                 .linkedFramework("AVFoundation"),
+                .linkedFramework("CoreML"),
+                .linkedFramework("Vision"),
             ]
         ),
     ],
