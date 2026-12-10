@@ -154,6 +154,94 @@ describe('ImplicitCalibration', () => {
     expect(c.observe({ x: 0.5, y: 0.5 }, screen, 1000)).toBe('no-data');
   });
 
+  describe('recenter', () => {
+    const corners = [
+      { x: 0.5, y: 0.5 },
+      { x: 0.1, y: 0.1 },
+      { x: 0.9, y: 0.1 },
+      { x: 0.1, y: 0.9 },
+      { x: 0.9, y: 0.9 },
+    ];
+    // Yesterday: the estimate moves a third as far as the gaze.
+    const yesterday = (p: { x: number; y: number }) => ({
+      x: 0.5 + (p.x - 0.5) / 3,
+      y: 0.5 + (p.y - 0.5) / 3,
+    });
+    // Today the eyes sit a little differently: the same, shifted.
+    const today = (p: { x: number; y: number }) => {
+      const q = yesterday(p);
+      return { x: q.x + 0.03, y: q.y - 0.05 };
+    };
+    const two = [
+      { x: 0.5, y: 0.35 },
+      { x: 0.5, y: 0.65 },
+    ];
+    const calibrated = () => {
+      const c = new ImplicitCalibration();
+      for (const d of corners) c.add(yesterday(d), d);
+      return c;
+    };
+    const error = (c: ImplicitCalibration, p: { x: number; y: number }) => {
+      const out = c.apply(today(p));
+      return Math.hypot(out.x - p.x, out.y - p.y);
+    };
+
+    // Mean error over a grid, of today's estimates (or yesterday's).
+    const grid: { x: number; y: number }[] = [];
+    for (const x of [0.2, 0.5, 0.8]) {
+      for (const y of [0.15, 0.5, 0.85]) grid.push({ x, y });
+    }
+    const meanError = (
+      c: ImplicitCalibration,
+      day: (p: { x: number; y: number }) => { x: number; y: number }
+    ) =>
+      grid.reduce((sum, p) => {
+        const out = c.apply(day(p));
+        return sum + Math.hypot(out.x - p.x, out.y - p.y);
+      }, 0) / grid.length;
+
+    it('removes a shift from two dots and keeps the stretch', () => {
+      const c = calibrated();
+      const stale = meanError(c, today);
+      const asCalibrated = meanError(c, yesterday);
+      const scale = c.correction.x.scale;
+      c.recenter(two.map((d) => ({ estimate: today(d), target: d })));
+      // Back to about as good as on the day it was calibrated.
+      expect(meanError(c, today)).toBeLessThan(stale * 0.7);
+      expect(meanError(c, today)).toBeLessThan(asCalibrated * 1.15);
+      expect(c.correction.x.scale).toBeCloseTo(scale, 0);
+    });
+
+    it('is not undone by later taps', () => {
+      const c = calibrated();
+      c.recenter(two.map((d) => ({ estimate: today(d), target: d })));
+      const probe = { x: 0.2, y: 0.8 };
+      const right = error(c, probe);
+      for (const d of [
+        { x: 0.3, y: 0.3 },
+        { x: 0.7, y: 0.6 },
+      ]) {
+        c.add(today(d), d);
+      }
+      expect(error(c, probe)).toBeLessThan(Math.max(right * 1.5, 0.01));
+    });
+
+    it('reports the offset change and works with nothing learned', () => {
+      const c = calibrated();
+      const moved = c.recenter([
+        { estimate: today({ x: 0.5, y: 0.5 }), target: { x: 0.5, y: 0.5 } },
+      ]);
+      expect(moved.x).toBeLessThan(0);
+      expect(moved.y).toBeGreaterThan(0);
+      const fresh = new ImplicitCalibration();
+      fresh.recenter([
+        { estimate: { x: 0.55, y: 0.5 }, target: { x: 0.5, y: 0.5 } },
+      ]);
+      expect(fresh.apply({ x: 0.55, y: 0.5 }).x).toBeLessThan(0.55);
+      expect(new ImplicitCalibration().recenter([])).toEqual({ x: 0, y: 0 });
+    });
+  });
+
   it('round-trips through JSON', () => {
     const c = new ImplicitCalibration();
     c.add({ x: 0.3, y: 0.3 }, { x: 0.2, y: 0.25 });

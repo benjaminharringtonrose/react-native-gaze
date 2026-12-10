@@ -375,7 +375,9 @@ export function HowItWorks({
         posture. This example offers three ways to correct that.
       </Body>
 
-      <Text style={styles.h3}>5-dot calibration (runs at launch)</Text>
+      <Text style={styles.h3}>
+        5-dot calibration (runs at the first launch)
+      </Text>
       <Body>
         A dot appears in the centre and then near each corner (10% in from the
         edges). For each dot the app waits 0.7 s for your eyes to land, then
@@ -385,6 +387,33 @@ export function HowItWorks({
         the 5 dots. The pairs “where the model said” and “where the dot was”
         then seed the implicit calibration below, replacing whatever it had
         learned before (your posture may have changed).
+      </Body>
+
+      <Text style={styles.h3}>Re-centre (runs at every later launch)</Text>
+      <Body>
+        Two dots, above and below the centre, timed like the 5-dot calibration.
+        From one session to the next the estimate mostly shifts: ARKit places
+        your eyes a little differently each time, and the iris model reads the
+        iris against that place, so 1 mm there moves the dot by 3 to 5 cm. A
+        shift needs only one or two points to measure, while the stretch needs
+        the corners. So the re-centre keeps the stretch already learned and
+        measures only the shift. It moves every saved observation by that shift,
+        so taps keep refining from there instead of pulling it back.
+      </Body>
+      <Body>
+        On the recorded sessions (calibrated in one session, used in another),
+        average error in cm:
+      </Body>
+      <Readout
+        rows={[
+          ['saved, as is', '2.99'],
+          ['2-dot re-centre', '1.45'],
+          ['fresh 5-dot', '1.29'],
+        ]}
+      />
+      <Body>
+        “Full 5-dot” on the re-centre screen runs the full calibration instead,
+        for a new position.
       </Body>
 
       <Text style={styles.h3}>Implicit calibration (learns from taps)</Text>

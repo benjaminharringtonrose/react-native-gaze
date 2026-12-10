@@ -10,12 +10,20 @@ import { Gaze, type NormalizedPoint } from 'react-native-gaze';
 import { brandGradient, themedStyles } from './theme';
 
 /** Centre first, then the corners: corners pin down the stretch. */
-const DOTS: NormalizedPoint[] = [
+export const FIVE_DOTS: NormalizedPoint[] = [
   { x: 0.5, y: 0.5 },
   { x: 0.1, y: 0.1 },
   { x: 0.9, y: 0.1 },
   { x: 0.1, y: 0.9 },
   { x: 0.9, y: 0.9 },
+];
+/**
+ * The re-centre: above and below the centre. Only the shift is measured, and
+ * two dots average out a stretch that is a little off.
+ */
+export const RECENTER_DOTS: NormalizedPoint[] = [
+  { x: 0.5, y: 0.35 },
+  { x: 0.5, y: 0.65 },
 ];
 const SETTLE_MS = 700;
 const RECORD_MS = 1000;
@@ -35,10 +43,15 @@ type Props = {
   skipLabel: string;
   /** Start the tracker with the experimental iris model. */
   irisModel?: boolean;
+  /** The dots, in order. Default: the 5-dot calibration. */
+  dots?: NormalizedPoint[];
+  /** A second button beside "Skip", e.g. switching to the full calibration. */
+  alt?: { label: string; onPress: () => void };
 };
 
 /**
- * A 5-dot calibration of the built-in model's estimate: records where the
+ * A 5-dot calibration (or, with `dots`, a 2-dot re-centre) of the model's
+ * estimate: records where the
  * model puts the gaze while the user looks at each dot. The pairs seed an
  * ImplicitCalibration (a per-axis shift and stretch), which taps then keep
  * refining.
@@ -48,6 +61,8 @@ export function QuickCalibration({
   onSkip,
   skipLabel,
   irisModel = false,
+  dots: DOTS = FIVE_DOTS,
+  alt,
 }: Props) {
   const styles = useStyles();
   const { width, height } = useWindowDimensions();
@@ -147,6 +162,17 @@ export function QuickCalibration({
       >
         <Text style={styles.skipText}>{skipLabel}</Text>
       </Pressable>
+      {alt ? (
+        <Pressable
+          style={styles.alt}
+          onPress={() => {
+            cancelled.current = true;
+            alt.onPress();
+          }}
+        >
+          <Text style={styles.skipText}>{alt.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -188,6 +214,7 @@ const useStyles = themedStyles((colors) =>
       fontVariant: ['tabular-nums'],
     },
     skip: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
+    alt: { position: 'absolute', bottom: 12, left: 16, padding: 8 },
     skipText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
   })
 );

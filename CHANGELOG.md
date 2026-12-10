@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `ImplicitCalibration.recenter(pairs)`: re-centres a saved calibration from
+  one or two dots, keeping the learned stretch, for a later session (the
+  estimate mostly shifts between sessions). On recorded sessions with the iris
+  model: 3.0 cm as saved, 1.45 cm after a 2-dot re-centre, 1.3 cm after a
+  fresh 5-dot calibration. The example app runs it at launch when a
+  calibration is saved, instead of the 5-dot calibration.
 - `ImplicitCalibration` option and property `horizontalReach: 'full'`: fits
   the horizontal stretch so the point travels as far as the eyes and reaches
   the screen's left and right edges. The default, `'balanced'`, keeps the

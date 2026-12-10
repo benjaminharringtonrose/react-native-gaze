@@ -61,6 +61,7 @@ new ImplicitCalibration({
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `observe(target, screen, now?)`                   | The user is looking at `target` (normalized 0..1). Returns `'accepted'`, `'too-far'` or `'no-data'`. `screen` is `{ width, height }` in points. |
 | `add(estimate, target)`                           | Adds a pair directly, without the distance check.                                                                                               |
+| `recenter(pairs)`                                 | Re-centres from one or two `{ estimate, target }` pairs, keeping the learned stretch. Returns the offset change `{ x, y }`.                     |
 | `apply(point)`                                    | The corrected point.                                                                                                                            |
 | `addSample(timestamp, point)`                     | Records an uncorrected estimate. `useGaze` does this for you.                                                                                   |
 | `reset()`                                         | Back to no correction.                                                                                                                          |
@@ -68,5 +69,7 @@ new ImplicitCalibration({
 | `correction`                                      | `{ x: { scale, offset }, y: { scale, offset } }`                                                                                                |
 | `horizontalReach`                                 | `'balanced'` or `'full'`; settable.                                                                                                             |
 | `toJSON()` / `ImplicitCalibration.fromJSON(data)` | Save it between launches, for example with AsyncStorage or MMKV.                                                                                |
+
+`recenter` is for a saved calibration used in a later session. Between sessions the estimate mostly shifts (ARKit places the eyes a little differently each time), and a shift needs only one or two dots to measure: show the user a dot or two (for example at 50% across, 35% and 65% down), take the median estimate while they look at each, and pass the pairs. The stretch is kept, and every stored observation is moved by the shift so later taps refine from there. On recorded sessions with the iris model (calibrated in one session, used in another): 3.0 cm as saved, 1.45 cm after a 2-dot re-centre, 1.3 cm after a fresh 5-dot calibration.
 
 `observeTouch(calibration, event, screen, now?)` is also exported as a standalone function, for use outside `useGaze`.

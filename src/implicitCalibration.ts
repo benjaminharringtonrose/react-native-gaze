@@ -201,7 +201,15 @@ export class ImplicitCalibration {
    * looking. Skips the distance check.
    */
   add(estimate: NormalizedPoint, target: NormalizedPoint): void {
-    const { decay, scalePrior, offsetPrior } = this.options;
+    this.addPair(estimate, target, this.options.decay);
+  }
+
+  private addPair(
+    estimate: NormalizedPoint,
+    target: NormalizedPoint,
+    decay: number
+  ): void {
+    const { scalePrior, offsetPrior } = this.options;
     const pairs: [number, number][] = [
       [estimate.x - 0.5, target.x - 0.5],
       [estimate.y - 0.5, target.y - 0.5],
@@ -219,6 +227,56 @@ export class ImplicitCalibration {
     }
     this.observations += 1;
     this.solve(scalePrior, offsetPrior);
+  }
+
+  /**
+   * Re-centres the correction from a quick look at one or two dots, keeping
+   * the learned stretch: for when the saved calibration is from an earlier
+   * session. Between sessions the estimate mostly shifts (ARKit places the
+   * eyes a little differently each time), and a shift needs only one or two
+   * points to measure, where the stretch needs the corners.
+   *
+   * Every stored observation is moved by the measured shift, so taps keep
+   * refining from the re-centred state instead of pulling it back, and then
+   * the pairs are added as observations (without fading the older ones). On recorded sessions (iris model,
+   * calibrated in one session and used in another): 3.0 cm as saved, 1.45 cm
+   * after a 2-dot re-centre, 1.3 cm after a fresh 5-dot calibration.
+   *
+   * @param pairs the uncorrected estimate while the user looked at each dot,
+   *   and the dot (normalized)
+   * @returns the change in the correction's offset per axis (normalized)
+   */
+  recenter(pairs: { estimate: NormalizedPoint; target: NormalizedPoint }[]): {
+    x: number;
+    y: number;
+  } {
+    if (pairs.length === 0) return { x: 0, y: 0 };
+    const before = this.correction;
+    const axes = ['x', 'y'] as const;
+    for (let k = 0; k < 2; k++) {
+      const [scale, offset] = this.params[k]!;
+      const axis = axes[k]!;
+      // How far the uncorrected estimate has moved since the fit: the shift
+      // that puts each dot where the current correction expects it.
+      let d = 0;
+      for (const { estimate, target } of pairs) {
+        d += estimate[axis] - 0.5 - (target[axis] - 0.5 - offset) / scale;
+      }
+      d /= pairs.length;
+      // Move every stored estimate p by d: Σpp, Σp and Σpt follow.
+      const s = this.stats[k]!;
+      s[0] = s[0]! + 2 * d * s[1]! + d * d * s[2]!;
+      s[1] = s[1]! + d * s[2]!;
+      s[3] = s[3]! + d * s[4]!;
+    }
+    // The dots join the observations, without fading the older ones: they
+    // hold the stretch this keeps.
+    for (const { estimate, target } of pairs) this.addPair(estimate, target, 1);
+    const after = this.correction;
+    return {
+      x: after.x.offset - before.x.offset,
+      y: after.y.offset - before.y.offset,
+    };
   }
 
   /** Back to no correction. */

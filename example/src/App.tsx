@@ -20,7 +20,7 @@ import {
 import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
-import { QuickCalibration } from './QuickCalibration';
+import { QuickCalibration, RECENTER_DOTS } from './QuickCalibration';
 import { Shell, type DrawerGroup } from './Shell';
 import {
   DOCS_URL,
@@ -137,8 +137,10 @@ function Main({
     Gaze.getCameraPermissionStatus()
   );
   const [calibrating, setCalibrating] = useState(false);
-  // The 5-dot quick calibration runs once at launch (and from its button).
+  // At launch: a 2-dot re-centre when a calibration is saved, else the 5-dot
+  // quick calibration. Both also run from their buttons.
   const [quickCalibrating, setQuickCalibrating] = useState(false);
+  const [recentering, setRecentering] = useState(false);
   const [autoCalibrated, setAutoCalibrated] = useState(false);
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
@@ -187,15 +189,19 @@ function Main({
   useEffect(() => {
     if (supported && permission === 'granted' && !autoCalibrated) {
       setAutoCalibrated(true);
-      setQuickCalibrating(true);
+      // Between sessions the estimate mostly shifts; the stretch learned
+      // before still holds, so two dots are enough to line it up again.
+      if (implicit.count > 0) setRecentering(true);
+      else setQuickCalibrating(true);
     }
-  }, [supported, permission, autoCalibrated]);
+  }, [supported, permission, autoCalibrated, implicit]);
 
   const tracking =
     supported &&
     permission === 'granted' &&
     !calibrating &&
     !quickCalibrating &&
+    !recentering &&
     !benchmarking;
   const { point, faceDetected, status, error, observeTouch } = useGaze({
     enabled: tracking,
@@ -266,6 +272,32 @@ function Main({
             setImplicitOn(true);
           }
           setQuickCalibrating(false);
+        }}
+      />
+    );
+  }
+
+  if (recentering) {
+    return (
+      <QuickCalibration
+        dots={RECENTER_DOTS}
+        skipLabel="Skip"
+        irisModel={irisOn}
+        alt={{
+          label: 'Full 5-dot',
+          onPress: () => {
+            setRecentering(false);
+            setQuickCalibrating(true);
+          },
+        }}
+        onSkip={() => setRecentering(false)}
+        onComplete={(pairs) => {
+          if (pairs.length > 0) {
+            implicit.recenter(pairs);
+            saveImplicit(implicit);
+            setImplicitCount(implicit.count);
+          }
+          setRecentering(false);
         }}
       />
     );
@@ -449,14 +481,30 @@ function Main({
 
         <Card icon="⏱" title="5-dot calibration">
           <Text style={ui.note}>
-            Five dots, about 9 seconds. Runs at every launch; redo it when you
-            change position (sitting, standing, lying down). It restarts the tap
-            learning from the new dots.
+            Five dots, about 9 seconds. Runs at the first launch; redo it when
+            you change position (sitting, standing, lying down). It restarts the
+            tap learning from the new dots.
           </Text>
           <Button
             label="Start 5-dot"
             onTouch={onTouch}
             onPress={() => setQuickCalibrating(true)}
+          />
+          <Text style={ui.note}>
+            Re-centre: two dots, about 3.5 seconds. Runs at every later launch.
+            It keeps the stretch learned so far and only lines the estimate up
+            again, which is what mostly changes from one session to the next.
+          </Text>
+          <Button
+            label="Re-centre"
+            variant="alt"
+            onTouch={onTouch}
+            // Nothing learned yet to keep: the full calibration instead.
+            onPress={() =>
+              implicit.count > 0
+                ? setRecentering(true)
+                : setQuickCalibrating(true)
+            }
           />
         </Card>
 
