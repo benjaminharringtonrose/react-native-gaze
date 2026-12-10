@@ -419,7 +419,7 @@ const PIPELINE: { title: string; detail: string; tone: Bar['tone'] }[] = [
   },
   {
     title: 'Gaze model',
-    detail: '16 inputs × weights → 2 angles per eye',
+    detail: '17 inputs × weights → 2 angles per eye',
     tone: 'teal',
   },
   {
@@ -1292,12 +1292,12 @@ export function CalibrationLayersDiagram() {
     },
     {
       title: 'Adjusted weights',
-      detail: '64 small changes to the model, this session',
+      detail: '68 small changes to the model, this session',
       tone: 'teal',
     },
     {
       title: 'The fitted model',
-      detail: '64 weights from 9 recordings, built in',
+      detail: '68 weights from 21 recordings, built in',
       tone: 'brand',
     },
   ];
@@ -1425,7 +1425,7 @@ export function DotTimelineDiagram() {
   return (
     <Figure
       height={92}
-      caption="Each dot: 0.7 s for your eyes to land (nothing is kept), then 1 s of recording, about 30 frames. Every recorded frame keeps both eyes’ 16 inputs and eyeball positions, labelled with the dot. 5 dots × 1.7 s ≈ 8.5 s, after you tap Start."
+      caption="Each dot: 0.7 s for your eyes to land (nothing is kept), then 1 s of recording, about 30 frames. Every recorded frame keeps both eyes’ 17 inputs and eyeball positions, labelled with the dot. 5 dots × 1.7 s ≈ 8.5 s, after you tap Start."
     >
       {(w, c) => {
         const total = 1.7;

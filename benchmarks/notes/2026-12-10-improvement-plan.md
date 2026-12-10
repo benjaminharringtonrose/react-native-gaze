@@ -26,8 +26,8 @@ Effort: S = hours, M = a day or two, L = a week or more.
 | --- | --- | --- | --- | --- |
 | 8 | A physical eye model: gaze from the eyeball centre through the iris, plus a small per-person angle. Fewer free numbers should transfer better across people and postures. | L | ~possibly the largest | Not started |
 | 9 | Weight the two eyes by how well each is measured, rather than a plain average. | S | ~small to moderate | Tried: no gain on this data |
-| 10 | Remove inputs that repeat each other (ARKit eye angles, lookIn/lookOut vs the iris offset). | S | ~small, steadier 5-dot | Not started |
-| 11 | Fit to error on the screen rather than error in angles. | S | ~small | Not started |
+| 10 | Remove inputs that repeat each other (ARKit eye angles, lookIn/lookOut vs the iris offset). | S | ~small, steadier 5-dot | Tried: they do not repeat; removing any hurts. Adding browInnerUp helps (see Results) |
+| 11 | Fit to error on the screen rather than error in angles. | S | ~small | Tried: no change |
 | 12 | A small nonlinear model. Only once other people's data exists, or it memorises one person. | M | ~unclear | Not started |
 
 ## 3. Calibration
@@ -121,14 +121,14 @@ session. This points at items 4 (eyelids) and 3 (ellipse fit).
 
 Error per dot, cm, averaged over sessions; "–" = calibration dot.
 
-| y \ x | 0.06 | 0.28 | 0.50 | 0.72 | 0.94 |
+| y \ x | 0.06 | 0.28 | 0.50 | 0.72 |
 | --- | --- | --- | --- | --- | --- |
 | 0.06 | – | 0.63 | 0.60 | 1.00 | – |
-| 0.21 | 1.01 | 0.71 | 0.91 | 0.67 | 1.00 |
-| 0.35 | 0.98 | 0.88 | 0.77 | 0.90 | 0.98 |
+| 0.21 | 1.01 | 0.71 | 0.91 | 0.67 |
+| 0.35 | 0.98 | 0.88 | 0.77 | 0.90 |
 | 0.50 | 1.02 | 0.80 | 1.92* | 0.90 | 1.03 |
-| 0.65 | 1.52 | 1.08 | 1.28 | 1.17 | 1.53 |
-| 0.79 | 1.18 | 0.86 | 1.11 | 1.22 | 1.23 |
+| 0.65 | 1.52 | 1.08 | 1.28 | 1.17 |
+| 0.79 | 1.18 | 0.86 | 1.11 | 1.22 |
 | 0.94 | – | 1.02 | 0.87 | 1.42 | – |
 
 \* Only the openness sessions' wide and narrow repeats of the centre dot.
@@ -226,12 +226,12 @@ distance from the fixation's average while holding still.
 
 | Filter | Error, cm | Movement while still, mm/frame | Spread, mm | Lag, ms |
 | --- | --- | --- | --- | --- |
-| None | 0.97 | 4.04 | 5.2 | 333 |
-| One Euro (1.0 Hz, β 0.3; was the default) | 0.89 | 1.04 | 3.5 | 428 |
-| One Euro (0.5 Hz, β 1.0) | 0.89 | 1.04 | 3.6 | 389 |
-| Fixation, R 1.5 cm, 2 samples, plain EMA τ 0.6 s | 0.95 | 0.90 | 3.5 | 367 |
-| **Fixation, R 1.5 cm, 2 samples, running mean then τ 1 s** | 0.95 | 0.90 | 3.0 | 367 |
-| Fixation, R 2 cm, 3 samples, running mean then τ 1 s | 0.98 | 0.62 | 2.7 | 383 |
+| None | 0.97 | 4.04 | 5.2 |
+| One Euro (1.0 Hz, β 0.3; was the default) | 0.89 | 1.04 | 3.5 |
+| One Euro (0.5 Hz, β 1.0) | 0.89 | 1.04 | 3.6 |
+| Fixation, R 1.5 cm, 2 samples, plain EMA τ 0.6 s | 0.95 | 0.90 | 3.5 |
+| **Fixation, R 1.5 cm, 2 samples, running mean then τ 1 s** | 0.95 | 0.90 | 3.0 |
+| Fixation, R 2 cm, 3 samples, running mean then τ 1 s | 0.98 | 0.62 | 2.7 |
 
 Shipped (bold) as `GazeFilter` `kind: 'fixation'`, on by default in the
 example app behind "Fixation smoothing" so it can be compared with One Euro on
@@ -267,19 +267,54 @@ strength 0.1) was tried on the phone and reverted.
 
 Nothing dropped blinks before: not training, not the 5-dot. Two ways, each
 applied to training and to the 5-dot (chunks with a blink frame left out),
-scored on every test chunk (22 sessions, held out by session, after the 5-dot):
+scored on every test chunk (21 sessions, held out by session, after the 5-dot):
 
-| | chunks dropped | first person (21) | second person |
-|---|---|---|---|
-| Keep everything (shipped) | 0 | 1.268 | 2.41 |
-| ARKit eyeBlink > 0.5 | 5.3% | 1.302 | 2.79 |
-| Brief spikes only (< 400 ms, 0.25 over the dot's median) | 0.9% | 1.266 | 2.88 |
+| | chunks dropped | cm |
+|---|---|---|
+| Keep everything (shipped) | 0 | 1.255 |
+| ARKit eyeBlink > 0.5 | 5.4% | 1.295 |
+| Brief spikes only (< 400 ms, 0.25 over the dot's median) | 0.5% | 1.253 |
 
 ARKit's blink reading also rises with low lids (squinting, looking down with
 the phone at face height: 30% of one such session), so a plain threshold
-throws away real data and hurts (one session 1.06 to 1.55 cm). Real blinks
-are under 1% of the data and dropping them changes nothing for the first
-person; the second person gets worse, as her 5-dot loses frames. Not shipped.
+throws away real data and hurts. Real blinks are under 1% of the data and
+dropping them changes nothing. Not shipped.
+
+### 10 + 11. Model clean-up (2026-12-10)
+
+The 21 sessions, held out by session; cm after the 5-dot (before
+calibration):
+
+| Model | all | still | moving |
+|---|---|---|---|
+| All 16 inputs (shipped) | 1.255 (2.00) | 1.076 | 2.013 |
+| Without ARKit eye angles | 1.270 | 1.083 | 2.064 |
+| Without lookIn/lookOut | 1.267 | 1.092 | 2.010 |
+| Without lookUp/lookDown | 1.252 | 1.063 | 2.055 |
+| Without eye angles and lookIn/Out | 1.396 | 1.200 | 2.229 |
+| Without any ARKit eye input | 1.540 | 1.282 | 2.635 |
+| Without the iris squares | 1.329 | 1.171 | 2.001 |
+| Without squint/wide | 1.270 | 1.096 | 2.011 |
+| Fitted to screen error (distance squared) | 1.258 | 1.079 | 2.018 |
+| Plus the slant toward the dot | 1.259 | 1.079 | 2.021 |
+
+The ARKit eye inputs do not repeat the iris: together they are worth 0.29 cm.
+Fitting to screen error changes nothing (distance varies too little within a
+session to matter).
+
+Adding the ARKit readings the model does not use yet:
+
+| Added input | all | still | moving |
+|---|---|---|---|
+| eyeBlink | 1.269 | 1.097 | 1.998 |
+| **browInnerUp** | **1.227** | **1.049** | **1.984** |
+| Eye distance | 1.256 | 1.056 | 2.106 |
+| Head roll | 1.262 | 1.081 | 2.031 |
+| All four | 1.233 | 1.040 | 2.055 |
+
+browInnerUp (the inner brows raised) improves 15 of the 21 sessions and hurts
+5, most on the eye-openness sessions (1.61 to 1.52) and lying down (0.99 to
+0.95): the brows move with the upper lids, which shift the iris reading.
 
 ## Feel test (to build)
 

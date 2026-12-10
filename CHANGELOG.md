@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Research (iOS, iris model): a 17th input, ARKit's `browInnerUp` (the
+  brows move with the upper lids, which shift the iris reading). Held out by
+  session, after the 5-dot: 1.23 cm instead of 1.26. The calibration
+  adjustment is now 68 numbers; a saved 64-number one is ignored.
 - The iris model is refitted on 21 sessions (a second one walking around,
   one standing outside, and another with the phone at the chest).
 
