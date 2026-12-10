@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The iris model is refitted on 20 sessions (a second one walking around,
+  and one standing outside).
+
 ## 0.3.0
 
 The research iris model on iOS adapts to each session, the implicit
