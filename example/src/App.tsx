@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   Linking,
   Platform,
-  ScrollView,
   Settings,
   StatusBar,
   StyleSheet,
@@ -22,16 +21,25 @@ import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
 import { QuickCalibration } from './QuickCalibration';
-import { DOCS_URL, REPO_URL, colors, pointerColor } from './theme';
+import { Shell, type DrawerGroup } from './Shell';
+import {
+  DOCS_URL,
+  REPO_URL,
+  ThemeProvider,
+  palettes,
+  themedStyles,
+  useColors,
+} from './theme';
 import {
   Badge,
   Button,
   Callout,
   Card,
   Logo,
+  Page,
   Readout,
   SwitchRow,
-  ui,
+  useUi,
 } from './ui';
 
 // The library's root package.json (this example lives in its repo).
@@ -41,6 +49,9 @@ const libraryVersion: string = require('../../package.json').version;
 const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
 const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
 const IRIS_KEY = 'rngaze.example.irisModel';
+const LIGHT_KEY = 'rngaze.example.lightMode';
+
+type Section = 'home' | 'calibration' | 'learn' | 'settings';
 
 function loadImplicit(): ImplicitCalibration {
   try {
@@ -79,7 +90,39 @@ function loadIrisOn(): boolean {
   }
 }
 
+function loadLight(): boolean {
+  try {
+    return Settings.get(LIGHT_KEY) === true;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
+  const [light, setLightState] = useState(loadLight);
+  const setLight = (on: boolean) => {
+    setLightState(on);
+    try {
+      Settings.set({ [LIGHT_KEY]: on });
+    } catch {}
+  };
+  return (
+    <ThemeProvider value={light ? palettes.light : palettes.dark}>
+      <Main light={light} onLightChange={setLight} />
+    </ThemeProvider>
+  );
+}
+
+function Main({
+  light,
+  onLightChange,
+}: {
+  light: boolean;
+  onLightChange: (on: boolean) => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  const ui = useUi();
   const supported = Gaze.isSupported();
   const [permission, setPermission] = useState<CameraPermissionStatus>(() =>
     Gaze.getCameraPermissionStatus()
@@ -91,7 +134,8 @@ export default function App() {
   const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [buttons, setButtons] = useState(false);
-  const [explaining, setExplaining] = useState(false);
+  // The section shown in the app's frame (the drawer switches it).
+  const [section, setSection] = useState<Section>('home');
   // A per-axis shift and stretch of the built-in model's estimate, seeded by
   // the quick calibration and refined by every tap. Kept when switched off.
   const [implicit] = useState(loadImplicit);
@@ -227,28 +271,6 @@ export default function App() {
     );
   }
 
-  if (explaining) {
-    return (
-      <View style={styles.container}>
-        <StatusBar barStyle="light-content" />
-        <HowItWorks
-          point={point}
-          faceDetected={faceDetected}
-          implicit={implicitOn ? implicit : null}
-          nineDot={calibration !== null}
-          irisOn={irisOn}
-          onTouch={onTouch}
-          onClose={() => setExplaining(false)}
-        />
-        <GazePointer
-          point={point}
-          visible={faceDetected}
-          color={pointerColor}
-        />
-      </View>
-    );
-  }
-
   if (buttons) {
     return (
       <GazeButtons
@@ -273,20 +295,213 @@ export default function App() {
       ? 'green'
       : 'muted';
 
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      <ScrollView contentContainerStyle={styles.content} indicatorStyle="white">
-        <View style={styles.hero}>
-          <Logo size={64} />
-          <Text style={styles.heroName}>react-native-gaze</Text>
-          <Text style={styles.heroText}>
-            Know where your users are looking.
+  const groups: DrawerGroup[] = [
+    {
+      items: [
+        {
+          key: 'home',
+          label: 'Live gaze',
+          icon: '👁',
+          hint: 'The dot and live values',
+        },
+        { key: 'calibration', label: 'Calibration', icon: '🧭', hint: mode },
+      ],
+    },
+    {
+      title: 'Explore',
+      items: [
+        {
+          key: 'buttons',
+          label: 'Gaze buttons',
+          icon: '🎯',
+          hint: 'Press by looking',
+          opensScreen: true,
+        },
+        {
+          key: 'learn',
+          label: 'How it works',
+          icon: '🔬',
+          hint: 'Camera to dot, in detail',
+        },
+      ],
+    },
+    {
+      title: 'Research',
+      items: [
+        {
+          key: 'benchmark',
+          label: 'Benchmark',
+          icon: '📊',
+          hint: 'Accuracy tests and data',
+          opensScreen: true,
+        },
+      ],
+    },
+    {
+      title: 'App',
+      items: [
+        {
+          key: 'settings',
+          label: 'Settings',
+          icon: '⚙️',
+          hint: 'Light mode, model, about',
+        },
+      ],
+    },
+  ];
+
+  const select = (key: string) => {
+    if (key === 'buttons') setButtons(true);
+    else if (key === 'benchmark') setBenchmarking(true);
+    else setSection(key as Section);
+  };
+
+  const links = (
+    <View style={styles.buttonRow}>
+      <Button
+        label="Docs"
+        variant="alt"
+        onTouch={onTouch}
+        onPress={() => Linking.openURL(DOCS_URL)}
+      />
+      <Button
+        label="GitHub"
+        variant="alt"
+        onTouch={onTouch}
+        onPress={() => Linking.openURL(REPO_URL)}
+      />
+    </View>
+  );
+
+  let content: React.ReactNode;
+  if (section === 'learn') {
+    content = (
+      <HowItWorks
+        point={point}
+        faceDetected={faceDetected}
+        implicit={implicitOn ? implicit : null}
+        nineDot={calibration !== null}
+        irisOn={irisOn}
+        onTouch={onTouch}
+      />
+    );
+  } else if (section === 'calibration') {
+    content = (
+      <Page>
+        <Text style={ui.body}>
+          The built-in model is fitted to other people. Calibration measures how
+          it is off for you, in the way you are holding the phone now.
+          Currently: {mode}.
+        </Text>
+
+        <Card icon="👆" title="Learn from taps">
+          <SwitchRow
+            label="Implicit calibration"
+            value={implicitOn}
+            onValueChange={setImplicitOn}
+          />
+          <Text style={ui.note}>
+            {implicitOn && calibration
+              ? 'Paused: the 9-dot calibration is set and takes precedence.'
+              : implicitOn
+                ? `Starts from the 5-dot calibration and learns from every tap anywhere in the app: look at what you tap. ${implicitCount} taps learned.`
+                : 'Off: the built-in model is used as is.'}
           </Text>
-          <Text style={styles.tagline}>
-            On-device eye gaze tracking for React Native. The teal dot follows
-            your eyes; tap things while looking at them to sharpen it.
+          {implicitCount > 0 ? (
+            <Button
+              label="Reset taps"
+              variant="danger"
+              onTouch={onTouch}
+              onPress={() => {
+                implicit.reset();
+                saveImplicit(implicit);
+                setImplicitCount(0);
+              }}
+            />
+          ) : null}
+        </Card>
+
+        <Card icon="⏱" title="5-dot calibration">
+          <Text style={ui.note}>
+            Five dots, about 9 seconds. Runs at every launch; redo it when you
+            change position (sitting, standing, lying down). It restarts the tap
+            learning from the new dots.
           </Text>
+          <Button
+            label="Start 5-dot"
+            onTouch={onTouch}
+            onPress={() => setQuickCalibrating(true)}
+          />
+        </Card>
+
+        <Card icon="🧭" title="9-dot calibration">
+          <Text style={ui.note}>
+            The library’s full calibration (GazeCalibrationView): nine dots and
+            a more flexible model. While it is set it replaces the tap learning.
+          </Text>
+          {calibration ? (
+            <Readout
+              rows={[
+                [
+                  'fit error',
+                  `${(calibration.trainingError * 100).toFixed(1)}% of screen`,
+                ],
+              ]}
+            />
+          ) : null}
+          <View style={styles.buttonRow}>
+            <Button
+              label={calibration ? 'Redo 9-dot' : 'Start 9-dot'}
+              variant="alt"
+              onTouch={onTouch}
+              onPress={() => setCalibrating(true)}
+            />
+            {calibration ? (
+              <Button
+                label="Clear 9-dot"
+                variant="danger"
+                onTouch={onTouch}
+                onPress={() => setCalibration(null)}
+              />
+            ) : null}
+          </View>
+        </Card>
+      </Page>
+    );
+  } else if (section === 'settings') {
+    content = (
+      <Page>
+        <Card icon={light ? '☀️' : '🌙'} title="Display">
+          <SwitchRow
+            label="Light mode"
+            value={light}
+            onValueChange={onLightChange}
+          />
+          <Text style={ui.note}>
+            {light
+              ? 'On: a mostly white screen lights your face, which helps the camera in a dim room. Calibration dots appear on white.'
+              : 'Off: the dark theme. In a dim room, light mode lights your face and can help the camera.'}
+          </Text>
+        </Card>
+
+        {Platform.OS === 'ios' ? (
+          <Card icon="🧪" title="Gaze model">
+            <SwitchRow
+              label="Iris model (experimental)"
+              value={irisOn}
+              onValueChange={setIrisOn}
+            />
+            <Text style={ui.note}>
+              {irisOn
+                ? point?.sample.estimator === 'iris'
+                  ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
+                  : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
+                : 'Off: the built-in ARKit model. Switching on recalibrates.'}
+            </Text>
+          </Card>
+        ) : null}
+
+        <Card icon="ℹ️" title="About">
           <View style={styles.badges}>
             <Badge label={`v${libraryVersion}`} />
             <Badge
@@ -294,9 +509,28 @@ export default function App() {
               tone="muted"
             />
           </View>
+          <Text style={ui.note}>
+            On-device eye gaze tracking for React Native. Released under the MIT
+            License. Every camera frame stays on this device.
+          </Text>
+          {links}
+        </Card>
+      </Page>
+    );
+  } else {
+    content = (
+      <Page>
+        <View style={styles.hero}>
+          <Text style={styles.heroText}>
+            Know where your users are looking.
+          </Text>
+          <Text style={styles.tagline}>
+            The teal dot follows your eyes. Every tap teaches it where you were
+            looking, so tap things while looking at them.
+          </Text>
         </View>
 
-        <Card title="Live tracking">
+        <Card>
           <View style={styles.badges}>
             <Badge
               label={faceDetected ? 'Face in view' : 'No face'}
@@ -306,11 +540,20 @@ export default function App() {
               label={mode}
               tone={calibration || implicitOn ? 'brand' : 'muted'}
             />
+            {Platform.OS === 'ios' ? (
+              <Badge
+                label={
+                  point?.sample.estimator === 'iris'
+                    ? 'iris model'
+                    : 'ARKit model'
+                }
+                tone="muted"
+              />
+            ) : null}
           </View>
           <Readout
             rows={[
               ['status', status],
-              ['model', point?.sample.estimator ?? '—'],
               [
                 'gaze',
                 point
@@ -331,14 +574,6 @@ export default function App() {
                   ? `${(point.sample.faceDistance * 100).toFixed(0)} cm`
                   : '—',
               ],
-              ...(calibration
-                ? ([
-                    [
-                      'fit error',
-                      `${(calibration.trainingError * 100).toFixed(1)}% of screen`,
-                    ],
-                  ] as [string, string][])
-                : []),
             ]}
           />
           {error ? (
@@ -348,185 +583,107 @@ export default function App() {
           ) : null}
         </Card>
 
-        <Card icon="🔬" title="How it works">
-          <Text style={ui.note}>
-            Every step from the camera to the dot, in detail: the gaze model,
-            the iris experiment, calibration and smoothing, with live values and
-            what has been measured so far.
-          </Text>
+        <View style={styles.buttonRow}>
           <Button
-            label="Read it"
-            variant="alt"
+            label="Recalibrate"
             onTouch={onTouch}
-            onPress={() => setExplaining(true)}
+            onPress={() => setQuickCalibrating(true)}
           />
-        </Card>
-
-        <Card icon="🎯" title="Gaze buttons">
-          <Text style={ui.note}>
-            Six large buttons you press by looking at one for 0.8 s, built on
-            useGaze in this example's GazeButtons.tsx.
-          </Text>
           <Button
-            label="Try it"
+            label="Gaze buttons"
+            variant="alt"
             onTouch={onTouch}
             onPress={() => setButtons(true)}
           />
-        </Card>
-
-        <Card icon="🧭" title="Calibration">
-          {Platform.OS === 'ios' ? (
-            <>
-              <SwitchRow
-                label="Iris model (experimental)"
-                value={irisOn}
-                onValueChange={setIrisOn}
-              />
-              <Text style={ui.note}>
-                {irisOn
-                  ? point?.sample.estimator === 'iris'
-                    ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
-                    : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
-                  : 'Off: the built-in ARKit model.'}
-              </Text>
-            </>
-          ) : null}
-          <SwitchRow
-            label="Implicit calibration"
-            value={implicitOn}
-            onValueChange={setImplicitOn}
-          />
-          <Text style={ui.note}>
-            {implicitOn && calibration
-              ? 'Paused: the 9-dot feature calibration is set and takes precedence.'
-              : implicitOn
-                ? `Starts from the 5-dot calibration and learns from every tap: look at what you tap. ${implicitCount} taps learned.`
-                : 'Off: the built-in model is used as is.'}
-          </Text>
-          <View style={styles.buttonRow}>
-            <Button
-              label="5-dot calibration"
-              onTouch={onTouch}
-              onPress={() => setQuickCalibrating(true)}
-            />
-            <Button
-              label={calibration ? 'Redo 9-dot' : '9-dot calibration'}
-              variant="alt"
-              onTouch={onTouch}
-              onPress={() => setCalibrating(true)}
-            />
-          </View>
-          {implicitCount > 0 || calibration ? (
-            <View style={styles.buttonRow}>
-              {implicitCount > 0 ? (
-                <Button
-                  label="Reset implicit"
-                  variant="danger"
-                  onTouch={onTouch}
-                  onPress={() => {
-                    implicit.reset();
-                    saveImplicit(implicit);
-                    setImplicitCount(0);
-                  }}
-                />
-              ) : null}
-              {calibration ? (
-                <Button
-                  label="Clear 9-dot"
-                  variant="danger"
-                  onTouch={onTouch}
-                  onPress={() => setCalibration(null)}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </Card>
-
-        <Card icon="📊" title="Benchmark">
-          <Text style={ui.note}>
-            Accuracy, CPU and latency tests, and data collection for model
-            development. Results are shared as JSON.
-          </Text>
-          <Button
-            label="Open benchmark"
-            variant="alt"
-            onTouch={onTouch}
-            onPress={() => setBenchmarking(true)}
-          />
-        </Card>
-
-        <View style={styles.footer}>
-          <View style={styles.buttonRow}>
-            <Button
-              label="Docs"
-              variant="alt"
-              onTouch={onTouch}
-              onPress={() => Linking.openURL(DOCS_URL)}
-            />
-            <Button
-              label="GitHub"
-              variant="alt"
-              onTouch={onTouch}
-              onPress={() => Linking.openURL(REPO_URL)}
-            />
-          </View>
-          <Text style={[ui.note, styles.center]}>
-            Released under the MIT License. Every frame stays on this device.
-          </Text>
         </View>
-      </ScrollView>
-      <GazePointer point={point} visible={faceDetected} color={pointerColor} />
+        <Text style={ui.note}>
+          More in the menu (top left): calibration options, how it works, the
+          benchmark and settings.
+        </Text>
+      </Page>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <Shell
+        groups={groups}
+        active={section}
+        onSelect={select}
+        onTouch={onTouch}
+        right={<Badge label={faceDetected ? 'Face' : 'No face'} tone={tone} />}
+        footer={
+          <>
+            <Text style={ui.note}>
+              v{libraryVersion} ·{' '}
+              {Platform.OS === 'ios' ? 'ARKit' : 'MediaPipe'}
+            </Text>
+            {links}
+          </>
+        }
+      >
+        {content}
+      </Shell>
+      <GazePointer
+        point={point}
+        visible={faceDetected}
+        color={colors.pointer}
+      />
     </View>
   );
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={[styles.container, styles.centered]}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={colors.statusBar} />
       {children}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 16,
-  },
-  center: { textAlign: 'center' },
-  centerSelf: { alignSelf: 'center' },
-  content: {
-    paddingTop: 72,
-    paddingHorizontal: 20,
-    paddingBottom: 48,
-    gap: 16,
-  },
-  hero: { gap: 10, marginBottom: 12 },
-  heroName: {
-    fontSize: 34,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-    color: colors.brand1,
-  },
-  heroText: {
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    color: colors.text1,
-  },
-  tagline: { fontSize: 16, lineHeight: 24, color: colors.text2 },
-  badges: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  buttonRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  footer: {
-    marginTop: 16,
-    paddingTop: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-    alignItems: 'center',
-    gap: 14,
-  },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    centered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+      gap: 16,
+    },
+    center: { textAlign: 'center' },
+    centerSelf: { alignSelf: 'center' },
+    content: {
+      paddingTop: 72,
+      paddingHorizontal: 20,
+      paddingBottom: 48,
+      gap: 16,
+    },
+    hero: { gap: 10, marginBottom: 12 },
+    heroName: {
+      fontSize: 34,
+      fontWeight: '800',
+      letterSpacing: -0.8,
+      color: colors.brand1,
+    },
+    heroText: {
+      fontSize: 26,
+      fontWeight: '700',
+      letterSpacing: -0.5,
+      color: colors.text1,
+    },
+    tagline: { fontSize: 16, lineHeight: 24, color: colors.text2 },
+    badges: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+    buttonRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+    footer: {
+      marginTop: 16,
+      paddingTop: 24,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.divider,
+      alignItems: 'center',
+      gap: 14,
+    },
+  })
+);

@@ -47,7 +47,7 @@ import {
   ReanimatedGazePointer,
   useGazeSharedValue,
 } from 'react-native-gaze/reanimated';
-import { brandGradient, colors, mono, radius } from './theme';
+import { brandGradient, mono, radius, themedStyles, useColors } from './theme';
 import { Button, Page } from './ui';
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
@@ -221,6 +221,8 @@ export function Benchmark({
   /** Collect runs use the experimental iris model (research). */
   irisModel?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
   const [eyeCrops, setEyeCrops] = useState(false);
   const cancelled = useRef(false);
@@ -985,6 +987,7 @@ const SCENE_ROWS = 120;
 const ROW_KEYS = Array.from({ length: SCENE_ROWS }, (_, i) => i);
 
 function Rows() {
+  const styles = useStyles();
   return (
     <View style={styles.rows}>
       {ROW_KEYS.map((i) => (
@@ -1048,6 +1051,7 @@ function TargetScreen({
   /** Makes the dot tappable; reports where the finger landed. */
   onPressTarget?: (touch: { pageX: number; pageY: number }) => void;
 }) {
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const size = 28;
   return (
@@ -1104,6 +1108,7 @@ function AccuracyRow({
   name: string;
   report: AccuracyReport;
 }) {
+  const styles = useStyles();
   const o = report.overall;
   return (
     <View style={styles.card}>
@@ -1130,6 +1135,7 @@ function AccuracyRow({
 }
 
 function DeviceLine({ report }: { report: Meta }) {
+  const styles = useStyles();
   const d = report.device;
   return (
     <Text style={styles.small}>
@@ -1150,6 +1156,7 @@ function ShareButton({ report }: { report: AccuracyRun | PerformanceRun }) {
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
@@ -1162,98 +1169,100 @@ const f = (v: number, digits: number) =>
   Number.isFinite(v) ? v.toFixed(digits) : '—';
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.bg },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 12,
-  },
-  title: { fontSize: 20, fontWeight: '600', color: colors.text1 },
-  big: {
-    fontSize: 56,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    color: colors.brand1,
-  },
-  body: { fontSize: 15, color: colors.text1, lineHeight: 22 },
-  note: { fontSize: 13, color: colors.text2, lineHeight: 19 },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginVertical: 6,
-  },
-  small: { fontSize: 12, color: colors.text2, fontFamily: mono },
-  gap: { marginTop: 16 },
-  error: { color: colors.red },
-  link: { color: colors.brand1, fontSize: 16 },
-  card: {
-    backgroundColor: colors.bgSoft,
-    borderRadius: radius.md,
-    padding: 16,
-    gap: 6,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 4,
-    color: colors.text1,
-  },
-  metric: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  metricLabel: { fontSize: 13, color: colors.text2, flexShrink: 1 },
-  metricValue: {
-    fontSize: 13,
-    fontWeight: '600',
-    fontFamily: mono,
-    color: colors.text1,
-  },
-  targetScreen: { flex: 1, backgroundColor: colors.bgAlt },
-  rows: { paddingTop: 60, opacity: 0.25 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 6,
-    paddingHorizontal: 12,
-    gap: 6,
-  },
-  rowIcon: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.text3,
-  },
-  rowText: { fontSize: 5, flex: 1, color: colors.text2 },
-  rowDetail: { fontSize: 5, color: colors.text2 },
-  target: {
-    position: 'absolute',
-    experimental_backgroundImage: brandGradient,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  targetCenter: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.white,
-  },
-  prompt: {
-    position: 'absolute',
-    width: 120,
-    textAlign: 'center',
-    color: colors.white,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  progress: {
-    position: 'absolute',
-    bottom: 20,
-    alignSelf: 'center',
-    color: colors.text3,
-    fontSize: 13,
-  },
-  // Bottom corner, clear of the targets at 10 % from the edges.
-  cancel: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
-  cancelText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: colors.bg },
+    centered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+      gap: 12,
+    },
+    title: { fontSize: 20, fontWeight: '600', color: colors.text1 },
+    big: {
+      fontSize: 56,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+      color: colors.brand1,
+    },
+    body: { fontSize: 15, color: colors.text1, lineHeight: 22 },
+    note: { fontSize: 13, color: colors.text2, lineHeight: 19 },
+    switchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginVertical: 6,
+    },
+    small: { fontSize: 12, color: colors.text2, fontFamily: mono },
+    gap: { marginTop: 16 },
+    error: { color: colors.red },
+    link: { color: colors.brand1, fontSize: 16 },
+    card: {
+      backgroundColor: colors.bgSoft,
+      borderRadius: radius.md,
+      padding: 16,
+      gap: 6,
+    },
+    cardTitle: {
+      fontSize: 15,
+      fontWeight: '600',
+      marginBottom: 4,
+      color: colors.text1,
+    },
+    metric: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+    metricLabel: { fontSize: 13, color: colors.text2, flexShrink: 1 },
+    metricValue: {
+      fontSize: 13,
+      fontWeight: '600',
+      fontFamily: mono,
+      color: colors.text1,
+    },
+    targetScreen: { flex: 1, backgroundColor: colors.bgAlt },
+    rows: { paddingTop: 60, opacity: 0.25 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 6,
+      paddingHorizontal: 12,
+      gap: 6,
+    },
+    rowIcon: {
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.text3,
+    },
+    rowText: { fontSize: 5, flex: 1, color: colors.text2 },
+    rowDetail: { fontSize: 5, color: colors.text2 },
+    target: {
+      position: 'absolute',
+      experimental_backgroundImage: brandGradient,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    targetCenter: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.white,
+    },
+    prompt: {
+      position: 'absolute',
+      width: 120,
+      textAlign: 'center',
+      color: colors.text1,
+      fontSize: 15,
+      fontWeight: '600',
+    },
+    progress: {
+      position: 'absolute',
+      bottom: 20,
+      alignSelf: 'center',
+      color: colors.text3,
+      fontSize: 13,
+    },
+    // Bottom corner, clear of the targets at 10 % from the edges.
+    cancel: { position: 'absolute', bottom: 12, right: 16, padding: 8 },
+    cancelText: { color: colors.brand1, fontSize: 15, fontWeight: '500' },
+  })
+);

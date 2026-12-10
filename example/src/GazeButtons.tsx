@@ -7,8 +7,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { GazePointer, type GazePoint } from 'react-native-gaze';
-import { colors, pointerColor, radius } from './theme';
-import { Badge, Button, ui } from './ui';
+import { radius, themedStyles, useColors } from './theme';
+import { Badge, Button, useUi } from './ui';
 
 /** Look at a button this long to press it. */
 const DWELL_MS = 800;
@@ -58,6 +58,9 @@ export function GazeButtons({
   implicitCount,
   onClose,
 }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
+  const ui = useUi();
   const { width, height } = useWindowDimensions();
 
   // Laid out absolutely from the window size, so hit tests need no measuring.
@@ -212,40 +215,46 @@ export function GazeButtons({
         );
       })}
 
-      <GazePointer point={point} visible={faceDetected} color={pointerColor} />
+      <GazePointer
+        point={point}
+        visible={faceDetected}
+        color={colors.pointer}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    paddingTop: 56,
-    paddingHorizontal: MARGIN,
-    gap: 6,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  badges: { flexDirection: 'row', gap: 8 },
-  button: {
-    position: 'absolute',
-    backgroundColor: colors.bgSoft,
-    borderWidth: 2,
-    borderRadius: radius.md + 8,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fill: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    opacity: 0.3,
-  },
-  label: { fontSize: 48, fontWeight: '700' },
-  labelFlash: { color: colors.white },
-});
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    header: {
+      paddingTop: 56,
+      paddingHorizontal: MARGIN,
+      gap: 6,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    badges: { flexDirection: 'row', gap: 8 },
+    button: {
+      position: 'absolute',
+      backgroundColor: colors.bgSoft,
+      borderWidth: 2,
+      borderRadius: radius.md + 8,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    fill: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      opacity: 0.3,
+    },
+    label: { fontSize: 48, fontWeight: '700' },
+    labelFlash: { color: colors.white },
+  })
+);
