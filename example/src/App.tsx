@@ -47,19 +47,28 @@ const libraryVersion: string = require('../../package.json').version;
 
 // Saved on the device (iOS NSUserDefaults) between launches.
 const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
-const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
-const IRIS_KEY = 'rngaze.example.irisModel';
-const REACH_KEY = 'rngaze.example.fullReach';
+// The three flags below got new defaults (taps off, iris and full reach on);
+// new keys so existing installs start from them once.
+const IMPLICIT_ON_KEY = 'rngaze.example.learnFromTaps';
+const IRIS_KEY = 'rngaze.example.irisModel.v2';
+const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
 
 type Section = 'home' | 'calibration' | 'learn' | 'about';
 
-function loadFullReach(): boolean {
+/** A saved boolean flag, or `fallback` when none is saved. */
+function loadFlag(key: string, fallback: boolean): boolean {
   try {
-    return Settings.get(REACH_KEY) === true;
+    const saved = Settings.get(key);
+    return typeof saved === 'boolean' ? saved : fallback;
   } catch {
-    return false;
+    return fallback;
   }
+}
+
+// On by default: the dot reaches the left and right edges.
+function loadFullReach(): boolean {
+  return loadFlag(REACH_KEY, true);
 }
 
 function loadImplicit(): ImplicitCalibration {
@@ -82,21 +91,16 @@ function saveImplicit(c: ImplicitCalibration) {
   }
 }
 
+// Off by default: the 5-dot calibration and the re-centre still apply; taps
+// only refine them when this is on.
 function loadImplicitOn(): boolean {
-  try {
-    const saved = Settings.get(IMPLICIT_ON_KEY);
-    return typeof saved === 'boolean' ? saved : true;
-  } catch {
-    return true;
-  }
+  return loadFlag(IMPLICIT_ON_KEY, false);
 }
 
+// On by default (iOS). Without the model file on the phone the built-in
+// model runs anyway.
 function loadIrisOn(): boolean {
-  try {
-    return Settings.get(IRIS_KEY) === true;
-  } catch {
-    return false;
-  }
+  return loadFlag(IRIS_KEY, true);
 }
 
 function loadLight(): boolean {
@@ -206,14 +210,16 @@ function Main({
   const { point, faceDetected, status, error, observeTouch } = useGaze({
     enabled: tracking,
     calibration,
-    implicitCalibration: implicitOn ? implicit : null,
+    // The 5-dot calibration and re-centre always apply.
+    implicitCalibration: implicit,
     irisModel: irisOn,
   });
-  // Every tap in the app is an observation of where the user is looking.
+  // With "Learn from taps" on, every tap in the app is an observation of
+  // where the user is looking.
   const onTouch = (event: {
     nativeEvent: { pageX: number; pageY: number };
   }) => {
-    if (observeTouch(event) === 'accepted') {
+    if (implicitOn && observeTouch(event) === 'accepted') {
       setImplicitCount(implicit.count);
       saveImplicit(implicit);
     }
@@ -269,7 +275,6 @@ function Main({
             for (const p of pairs) implicit.add(p.estimate, p.target);
             saveImplicit(implicit);
             setImplicitCount(implicit.count);
-            setImplicitOn(true);
           }
           setQuickCalibrating(false);
         }}
@@ -340,9 +345,11 @@ function Main({
 
   const mode = calibration
     ? '9-dot calibration'
-    : implicitOn
-      ? `implicit · ${implicitCount} taps`
-      : 'uncalibrated';
+    : implicitCount === 0
+      ? 'uncalibrated'
+      : implicitOn
+        ? `calibrated + taps · ${implicitCount}`
+        : 'calibrated';
   const tone = !faceDetected
     ? 'yellow'
     : status === 'running'
@@ -440,7 +447,7 @@ function Main({
       <HowItWorks
         point={point}
         faceDetected={faceDetected}
-        implicit={implicitOn ? implicit : null}
+        implicit={implicit}
         nineDot={calibration !== null}
         irisOn={irisOn}
         onTouch={onTouch}
@@ -460,8 +467,8 @@ function Main({
             {implicitOn && calibration
               ? 'Paused: the 9-dot calibration is set and takes precedence.'
               : implicitOn
-                ? `Starts from the 5-dot calibration and learns from every tap anywhere in the app: look at what you tap. ${implicitCount} taps learned.`
-                : 'Off: the built-in model is used as is.'}{' '}
+                ? `On: starts from the 5-dot calibration and learns from every tap anywhere in the app: look at what you tap. ${implicitCount} observations.`
+                : 'Off (default): the 5-dot calibration and re-centre are used as they are; taps change nothing.'}{' '}
             Turn it on or off, and choose full horizontal reach, in ⚑ Feature
             flags.
           </Text>
@@ -582,7 +589,7 @@ function Main({
             />
             <Badge
               label={mode}
-              tone={calibration || implicitOn ? 'brand' : 'muted'}
+              tone={calibration || implicitCount > 0 ? 'brand' : 'muted'}
             />
             {Platform.OS === 'ios' ? (
               <Badge
@@ -679,7 +686,9 @@ function Main({
               <Text style={ui.note}>
                 {implicitOn && calibration
                   ? 'Paused while the 9-dot calibration is set.'
-                  : `Implicit calibration: starts from the 5-dot calibration and learns from every tap. ${implicitCount} taps learned.`}
+                  : implicitOn
+                    ? `On: taps refine the 5-dot calibration. ${implicitCount} observations.`
+                    : 'Off (default): taps change nothing; the 5-dot calibration and re-centre still apply.'}
               </Text>
               <SwitchRow
                 label="Full horizontal reach"
@@ -705,7 +714,7 @@ function Main({
                     ? point?.sample.estimator === 'iris'
                       ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
                       : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
-                    : 'Off: the built-in ARKit model. Switching on recalibrates.'}
+                    : 'Off: the built-in ARKit model. Switching recalibrates. On by default.'}
                 </Text>
               </FlagGroup>
             ) : null}

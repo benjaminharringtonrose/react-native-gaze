@@ -136,7 +136,7 @@ export function HowItWorks({
           'The front camera sees your face. On iPhone, ARKit and the TrueDepth (Face ID) camera turn each frame into a 3D face: where the head is, which way it points, where each eyeball is and which way ARKit thinks it is turned, plus about 50 “blendshapes” (how far each eyelid is closed, how much each eye looks up, down, in or out).',
           'A small mathematical model turns those measurements into the direction each eye is actually looking. This is the part this project has been improving.',
           'Each eye’s line of sight is followed until it hits the plane of the phone’s screen. The two hits are averaged and converted to a point on the screen.',
-          'A personal correction (your 5-dot calibration plus every tap you make, or the 9-dot calibration) removes what is left of the error for you, in your posture.',
+          'A personal correction (your 5-dot calibration and launch re-centre, plus taps when “Learn from taps” is on, or the 9-dot calibration) removes what is left of the error for you, in your posture.',
           'A smoothing filter takes out the tiny frame-to-frame jitter without making the dot slow.',
           'The app draws the dot, and the gaze buttons check where it rests.',
         ]}
@@ -291,8 +291,8 @@ export function HowItWorks({
             ARKit never actually looks for your pupil, which limits the model
             above. The iris model, behind the “Iris model” switch in ⚑ Feature
             flags, adds what the camera really sees: where the iris is in each
-            eye. It is off by default and only works if the model file has been
-            copied onto the phone.
+            eye. It is on by default in this app, but only runs if the model
+            file has been copied onto the phone; otherwise the model above runs.
           </Body>
           <Body>How it finds the iris, every frame and for each eye:</Body>
           <Steps
@@ -416,7 +416,9 @@ export function HowItWorks({
         for a new position.
       </Body>
 
-      <Text style={styles.h3}>Implicit calibration (learns from taps)</Text>
+      <Text style={styles.h3}>
+        Implicit calibration (learns from taps, off by default)
+      </Text>
       <Body>
         When you tap something, you are almost always looking at it. Every tap
         in this app is used as a free calibration point: the app takes the
@@ -439,7 +441,7 @@ export function HowItWorks({
           'Sceptical: a tap more than 250 points (about 4 cm) from where the gaze currently is gets ignored; you were probably not looking at what you tapped.',
           'Never mirrored: the stretch cannot go below 0.2. A bad calibration once produced a negative horizontal stretch, which swapped left and right; that can no longer happen, and saved calibrations are re-checked when loaded.',
           'Saved on the phone, so it carries on where it left off at the next launch. “Reset taps” on the Calibration screen clears it.',
-          'Full horizontal reach (a feature flag, off by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. With the flag on, the stretch is fitted the other way round (how far the estimate moves per unit of eye movement, then inverted), so the dot travels as far as your eyes. On recordings with the iris model: 96% of the way instead of 85%, for 0.72 cm horizontal error instead of 0.66.',
+          'Full horizontal reach (a feature flag, on by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. With the flag on, the stretch is fitted the other way round (how far the estimate moves per unit of eye movement, then inverted), so the dot travels as far as your eyes. On recordings with the iris model: 96% of the way instead of 85%, for 0.72 cm horizontal error instead of 0.66.',
         ]}
       />
       <Callout>
