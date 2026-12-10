@@ -289,8 +289,8 @@ export function HowItWorks({
           <H2>4b · The iris model (experimental)</H2>
           <Body>
             ARKit never actually looks for your pupil, which limits the model
-            above. The iris model, behind the “Iris model (experimental)”
-            switch, adds what the camera really sees: where the iris is in each
+            above. The iris model, behind the “Iris model” switch in ⚑ Feature
+            flags, adds what the camera really sees: where the iris is in each
             eye. It is off by default and only works if the model file has been
             copied onto the phone.
           </Body>
@@ -394,7 +394,8 @@ export function HowItWorks({
           'Forgetful: each new tap keeps 90% of the weight of what came before, so roughly the last 10 taps matter and it follows you when you change how you sit or hold the phone.',
           'Sceptical: a tap more than 250 points (about 4 cm) from where the gaze currently is gets ignored; you were probably not looking at what you tapped.',
           'Never mirrored: the stretch cannot go below 0.2. A bad calibration once produced a negative horizontal stretch, which swapped left and right; that can no longer happen, and saved calibrations are re-checked when loaded.',
-          'Saved on the phone, so it carries on where it left off at the next launch. “Reset implicit” clears it.',
+          'Saved on the phone, so it carries on where it left off at the next launch. “Reset taps” on the Calibration screen clears it.',
+          'Full horizontal reach (a feature flag, off by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. With the flag on, the stretch is fitted the other way round (how far the estimate moves per unit of eye movement, then inverted), so the dot travels as far as your eyes. On recordings with the iris model: 96% of the way instead of 85%, for 0.72 cm horizontal error instead of 0.66.',
         ]}
       />
       <Callout>

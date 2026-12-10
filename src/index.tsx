@@ -56,6 +56,7 @@ export {
   ImplicitCalibration,
   observeTouch,
   type ImplicitCalibrationOptions,
+  type HorizontalReach,
   type ImplicitObservationResult,
   type SerializedImplicitCalibration,
 } from './implicitCalibration';

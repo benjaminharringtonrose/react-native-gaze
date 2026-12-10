@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `ImplicitCalibration` option and property `horizontalReach: 'full'`: fits
+  the horizontal stretch so the point travels as far as the eyes and reaches
+  the screen's left and right edges. The default, `'balanced'`, keeps the
+  smallest average error but stops short (about 85% of the way with the iris
+  model). Saved calibrations gain a sixth sum per axis (Σtt); older saves
+  still load and use the balanced fit until reset.
 - `ImplicitCalibration` never mirrors an axis: its stretch stays at 0.2 or
   more. A calibration during which the estimate barely moved, or moved the
   wrong way, used to fit a negative stretch and swap left and right.

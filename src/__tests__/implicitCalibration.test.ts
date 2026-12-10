@@ -98,6 +98,49 @@ describe('ImplicitCalibration', () => {
     expect(right.x).toBeGreaterThan(left.x);
   });
 
+  it('full horizontal reach stretches x further than balanced', () => {
+    // A squashed, noisy x estimate (65% of the movement, jittered): the
+    // balanced fit under-stretches it; full reach undoes the squash.
+    const noise = [0.03, -0.02, 0.025, -0.03, 0.01, -0.015, 0.02, -0.01];
+    const targets = [0.1, 0.9, 0.3, 0.7, 0.5, 0.2, 0.8, 0.6];
+    const balanced = new ImplicitCalibration();
+    const full = new ImplicitCalibration({ horizontalReach: 'full' });
+    targets.forEach((x, i) => {
+      const pair = [
+        { x: 0.5 + (x - 0.5) * 0.65 + noise[i]!, y: 0.5 },
+        { x, y: 0.5 },
+      ] as const;
+      balanced.add(...pair);
+      full.add(...pair);
+    });
+    expect(full.correction.x.scale).toBeGreaterThan(
+      balanced.correction.x.scale
+    );
+    expect(full.correction.x.scale).toBeGreaterThan(1.4);
+    // y is untouched by the setting.
+    expect(full.correction.y).toEqual(balanced.correction.y);
+    // Switching re-fits at once, and survives a save.
+    balanced.horizontalReach = 'full';
+    expect(balanced.correction.x.scale).toBeCloseTo(full.correction.x.scale);
+    const restored = ImplicitCalibration.fromJSON(
+      JSON.parse(JSON.stringify(full.toJSON())),
+      {
+        horizontalReach: 'full',
+      }
+    );
+    expect(restored.correction.x.scale).toBeCloseTo(full.correction.x.scale);
+  });
+
+  it('falls back to balanced reach for saves without Σtt', () => {
+    const c = new ImplicitCalibration();
+    c.add({ x: 0.3, y: 0.5 }, { x: 0.1, y: 0.5 });
+    c.add({ x: 0.7, y: 0.5 }, { x: 0.9, y: 0.5 });
+    const old = c.toJSON();
+    old.stats = [old.stats[0].slice(0, 5), old.stats[1].slice(0, 5)];
+    const r = ImplicitCalibration.fromJSON(old, { horizontalReach: 'full' });
+    expect(r.correction.x.scale).toBeCloseTo(c.correction.x.scale);
+  });
+
   it('ignores taps far from the estimate', () => {
     const c = new ImplicitCalibration({ maxDistance: 100 });
     const now = feed(c, { x: 0.5, y: 0.5 }, 0);

@@ -41,7 +41,18 @@ export type ImplicitCalibrationOptions = {
    * before it up to the observation. Default 400.
    */
   windowMs?: number;
+  /**
+   * How the horizontal stretch is chosen. 'balanced' (default): the smallest
+   * average error, which on noisy estimates leaves the point short of the
+   * left and right edges (it reaches ~85% of the way with the iris model).
+   * 'full': the stretch that makes the point travel as far as the eyes, so
+   * it reaches the edges, at a little more error and jitter. Can be changed
+   * later with the `horizontalReach` property.
+   */
+  horizontalReach?: HorizontalReach;
 };
+
+export type HorizontalReach = 'balanced' | 'full';
 
 export type ImplicitObservationResult =
   | 'accepted'
@@ -53,7 +64,10 @@ export type ImplicitObservationResult =
 /** Plain-JSON form, for storage between app launches. */
 export type SerializedImplicitCalibration = {
   version: 1;
-  /** Per axis [x, y]: weighted sums [Σpp, Σp, Σ1, Σpt, Σt] about 0.5. */
+  /**
+   * Per axis [x, y]: weighted sums [Σpp, Σp, Σ1, Σpt, Σt, Σtt] about 0.5.
+   * Older saves have no Σtt; until the next reset they use 'balanced' reach.
+   */
   stats: [number[], number[]];
   count: number;
 };
@@ -63,10 +77,13 @@ type Sample = { t: number; x: number; y: number };
 const HISTORY_MS = 2000;
 
 export class ImplicitCalibration {
-  readonly options: Required<ImplicitCalibrationOptions>;
+  readonly options: Required<
+    Omit<ImplicitCalibrationOptions, 'horizontalReach'>
+  >;
+  private reach: HorizontalReach;
   private stats: [number[], number[]] = [
-    [0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
   ];
   private params: [number, number][] = [
     [1, 0],
@@ -83,6 +100,17 @@ export class ImplicitCalibration {
       maxDistance: options.maxDistance ?? 250,
       windowMs: options.windowMs ?? 400,
     };
+    this.reach = options.horizontalReach ?? 'balanced';
+  }
+
+  /** See `horizontalReach` in the options. Changing it re-fits at once. */
+  get horizontalReach(): HorizontalReach {
+    return this.reach;
+  }
+
+  set horizontalReach(reach: HorizontalReach) {
+    this.reach = reach;
+    this.solve(this.options.scalePrior, this.options.offsetPrior);
   }
 
   /** Observations accepted so far (not decayed). */
@@ -181,12 +209,13 @@ export class ImplicitCalibration {
     for (let k = 0; k < 2; k++) {
       const s = this.stats[k]!;
       const [p, t] = pairs[k]!;
-      for (let i = 0; i < 5; i++) s[i] = s[i]! * decay;
+      for (let i = 0; i < 6; i++) s[i] = s[i]! * decay;
       s[0] = s[0]! + p * p;
       s[1] = s[1]! + p;
       s[2] = s[2]! + 1;
       s[3] = s[3]! + p * t;
       s[4] = s[4]! + t;
+      s[5] = s[5]! + t * t;
     }
     this.observations += 1;
     this.solve(scalePrior, offsetPrior);
@@ -195,8 +224,8 @@ export class ImplicitCalibration {
   /** Back to no correction. */
   reset(): void {
     this.stats = [
-      [0, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0],
     ];
     this.params = [
       [1, 0],
@@ -221,27 +250,49 @@ export class ImplicitCalibration {
       throw new Error('Unsupported implicit calibration data.');
     }
     const c = new ImplicitCalibration(options);
-    c.stats = [data.stats[0].slice(), data.stats[1].slice()];
+    // Σtt: missing (older saves) or null (NaN through JSON) -> NaN.
+    const axis = (a: number[]) =>
+      [0, 1, 2, 3, 4, 5].map((i) => (typeof a[i] === 'number' ? a[i]! : NaN));
+    c.stats = [axis(data.stats[0]), axis(data.stats[1])];
     c.observations = data.count;
     c.solve(c.options.scalePrior, c.options.offsetPrior);
     return c;
   }
 
   private solve(scalePrior: number, offsetPrior: number): void {
-    // Minimize Σw(s·p + o − t)² + λs(s − 1)² + λo·o², per axis. The prior
-    // on the scale is in units of edge observations (p = ±0.5, p² = 0.25).
-    // The scale stays at or above MIN_SCALE: an estimate that barely moves
-    // (or moves the wrong way) during calibration may be flattened by noise,
-    // but never mirrored.
+    // Balanced: minimize Σw(s·p + o − t)² + λs(s − 1)² + λo·o², per axis
+    // (the least error). Full reach (x only, when asked): fit the estimate
+    // from the target instead, Σw(g·t + c − p)² + the same priors on g and
+    // c, and invert it (s = 1/g, o = −c/g), so the point travels as far as
+    // the eyes. The prior on the scale is in units of edge observations
+    // (p = ±0.5, p² = 0.25). The scale stays at or above MIN_SCALE: an
+    // estimate that barely moves (or moves the wrong way) during calibration
+    // may be flattened by noise, but never mirrored.
     const ls = scalePrior * 0.25;
     for (let k = 0; k < 2; k++) {
-      const [spp, sp, s1, spt, st] = this.stats[k] as [
+      const [spp, sp, s1, spt, st, stt] = this.stats[k] as [
+        number,
         number,
         number,
         number,
         number,
         number,
       ];
+      if (k === 0 && this.reach === 'full' && Number.isFinite(stt)) {
+        const a = stt + ls;
+        const b = st;
+        const d = s1 + offsetPrior;
+        const det = a * d - b * b;
+        if (det > 1e-12) {
+          const g = ((spt + ls) * d - b * sp) / det;
+          const c = (a * sp - b * (spt + ls)) / det;
+          // g < MAX_SCALE⁻¹ would blow tiny movements up; fall through.
+          if (g >= 1 / MAX_SCALE && g <= 1 / MIN_SCALE) {
+            this.params[k] = [1 / g, -c / g];
+            continue;
+          }
+        }
+      }
       const a = spp + ls;
       const b = sp;
       const d = s1 + offsetPrior;
@@ -262,6 +313,8 @@ export class ImplicitCalibration {
 
 /** Smallest stretch the fit may use: below it an axis would barely move. */
 const MIN_SCALE = 0.2;
+/** Full reach never stretches more than this (5x). */
+const MAX_SCALE = 5;
 
 function median(values: number[]): number {
   const v = values.slice().sort((a, b) => a - b);

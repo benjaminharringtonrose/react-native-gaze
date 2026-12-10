@@ -31,6 +31,8 @@ export type DrawerItem = {
   hint?: string;
   /** Opens full screen (with its own Back) instead of switching section. */
   opensScreen?: boolean;
+  /** Opens the feature-flags drawer. */
+  opensFlags?: boolean;
 };
 
 export type DrawerGroup = { title?: string; items: DrawerItem[] };
@@ -40,6 +42,7 @@ export function Shell({
   active,
   onSelect,
   footer,
+  flags,
   onTouch,
   right,
   children,
@@ -48,18 +51,168 @@ export function Shell({
   /** The key of the section on screen. */
   active: string;
   onSelect: (key: string) => void;
-  /** Bottom of the drawer: version, links. */
+  /** Bottom of the menu: version, links. */
   footer?: ReactNode;
+  /** Contents of the feature-flags drawer (from the right). */
+  flags?: ReactNode;
   onTouch?: TouchHandler;
-  /** Small element at the right end of the top bar (a status badge). */
+  /** Small element in the top bar, left of the flags button (a badge). */
   right?: ReactNode;
   children: ReactNode;
 }) {
   const colors = useColors();
   const styles = useStyles();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [flagsOpen, setFlagsOpen] = useState(false);
+
+  const title =
+    groups.flatMap((g) => g.items).find((i) => i.key === active)?.label ?? '';
+
+  return (
+    <View style={styles.root}>
+      <StatusBar barStyle={colors.statusBar} />
+      <View style={styles.topBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open menu"
+          onPressIn={onTouch}
+          onPress={() => setMenuOpen(true)}
+          hitSlop={10}
+          style={({ pressed }) => [
+            styles.menuButton,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View style={styles.menuLine} />
+          <View style={styles.menuLine} />
+          <View style={styles.menuLine} />
+        </Pressable>
+        <Text style={styles.topTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        <View style={styles.topRight}>{right}</View>
+        {flags ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open feature flags"
+            onPressIn={onTouch}
+            onPress={() => setFlagsOpen(true)}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.menuButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.flagIcon}>⚑</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.body}>{children}</View>
+
+      <SideDrawer
+        side="left"
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+      >
+        <View style={styles.brand}>
+          <Logo size={44} />
+          <Text style={styles.brandName}>react-native-gaze</Text>
+        </View>
+        {groups.map((group, gi) => (
+          <View key={gi} style={styles.group}>
+            {group.title ? (
+              <Text style={styles.groupTitle}>{group.title}</Text>
+            ) : null}
+            {group.items.map((item) => {
+              const selected =
+                item.key === active && !item.opensScreen && !item.opensFlags;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPressIn={onTouch}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    if (item.opensFlags) setFlagsOpen(true);
+                    else onSelect(item.key);
+                  }}
+                  style={({ pressed }) => [
+                    styles.item,
+                    selected && styles.itemSelected,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.itemIcon}>{item.icon}</Text>
+                  <View style={styles.itemTextBox}>
+                    <Text
+                      style={[
+                        styles.itemLabel,
+                        selected && styles.itemLabelSelected,
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                    {item.hint ? (
+                      <Text style={styles.itemHint}>{item.hint}</Text>
+                    ) : null}
+                  </View>
+                  {item.opensScreen || item.opensFlags ? (
+                    <Text style={styles.chevron}>›</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </SideDrawer>
+
+      {flags ? (
+        <SideDrawer
+          side="right"
+          open={flagsOpen}
+          onClose={() => setFlagsOpen(false)}
+        >
+          <View style={styles.flagsHeader}>
+            <Text style={styles.flagsTitle}>Feature flags</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close feature flags"
+              onPressIn={onTouch}
+              onPress={() => setFlagsOpen(false)}
+              hitSlop={12}
+            >
+              <Text style={styles.close}>Done</Text>
+            </Pressable>
+          </View>
+          {flags}
+        </SideDrawer>
+      ) : null}
+    </View>
+  );
+}
+
+/** A panel that slides in from one side over a dimmed backdrop. */
+function SideDrawer({
+  side,
+  open,
+  onClose,
+  children,
+}: {
+  side: 'left' | 'right';
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
   const { width } = useWindowDimensions();
-  const drawerWidth = Math.min(320, Math.round(width * 0.82));
-  const [open, setOpen] = useState(false);
+  const drawerWidth = Math.min(
+    side === 'left' ? 320 : 360,
+    Math.round(width * (side === 'left' ? 0.82 : 0.9))
+  );
   const [visible, setVisible] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
 
@@ -79,135 +232,47 @@ export function Shell({
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setOpen(false);
+      onClose();
       return true;
     });
     return () => sub.remove();
-  }, [open]);
+  }, [open, onClose]);
 
-  const title =
-    groups.flatMap((g) => g.items).find((i) => i.key === active)?.label ?? '';
-
+  if (!visible) return null;
+  const hidden = side === 'left' ? -drawerWidth : drawerWidth;
   return (
-    <View style={styles.root}>
-      <StatusBar barStyle={colors.statusBar} />
-      <View style={styles.topBar}>
+    <View style={styles.overlay}>
+      <Animated.View style={[styles.backdrop, { opacity: progress }]}>
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open menu"
-          onPressIn={onTouch}
-          onPress={() => setOpen(true)}
-          hitSlop={10}
-          style={({ pressed }) => [
-            styles.menuButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <View style={styles.menuLine} />
-          <View style={styles.menuLine} />
-          <View style={styles.menuLine} />
-        </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.topRight}>{right}</View>
-      </View>
-
-      <View style={styles.body}>{children}</View>
-
-      {visible ? (
-        <View style={styles.overlay}>
-          <Animated.View
-            style={[
-              styles.backdrop,
+          style={styles.fill}
+          accessibilityLabel="Close"
+          onPress={onClose}
+        />
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.drawer,
+          side === 'left' ? styles.drawerLeft : styles.drawerRight,
+          {
+            width: drawerWidth,
+            transform: [
               {
-                opacity: progress.interpolate({
+                translateX: progress.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, 1],
+                  outputRange: [hidden, 0],
                 }),
               },
-            ]}
-          >
-            <Pressable
-              style={styles.fill}
-              accessibilityLabel="Close menu"
-              onPress={() => setOpen(false)}
-            />
-          </Animated.View>
-          <Animated.View
-            style={[
-              styles.drawer,
-              {
-                width: drawerWidth,
-                transform: [
-                  {
-                    translateX: progress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [-drawerWidth, 0],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <ScrollView
-              contentContainerStyle={styles.drawerContent}
-              indicatorStyle={colors.scrollIndicator}
-            >
-              <View style={styles.brand}>
-                <Logo size={44} />
-                <Text style={styles.brandName}>react-native-gaze</Text>
-              </View>
-              {groups.map((group, gi) => (
-                <View key={gi} style={styles.group}>
-                  {group.title ? (
-                    <Text style={styles.groupTitle}>{group.title}</Text>
-                  ) : null}
-                  {group.items.map((item) => {
-                    const selected = item.key === active && !item.opensScreen;
-                    return (
-                      <Pressable
-                        key={item.key}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        onPressIn={onTouch}
-                        onPress={() => {
-                          setOpen(false);
-                          onSelect(item.key);
-                        }}
-                        style={({ pressed }) => [
-                          styles.item,
-                          selected && styles.itemSelected,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text style={styles.itemIcon}>{item.icon}</Text>
-                        <View style={styles.itemTextBox}>
-                          <Text
-                            style={[
-                              styles.itemLabel,
-                              selected && styles.itemLabelSelected,
-                            ]}
-                          >
-                            {item.label}
-                          </Text>
-                          {item.hint ? (
-                            <Text style={styles.itemHint}>{item.hint}</Text>
-                          ) : null}
-                        </View>
-                        {item.opensScreen ? (
-                          <Text style={styles.chevron}>›</Text>
-                        ) : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-              {footer ? <View style={styles.footer}>{footer}</View> : null}
-            </ScrollView>
-          </Animated.View>
-        </View>
-      ) : null}
+            ],
+          },
+        ]}
+      >
+        <ScrollView
+          contentContainerStyle={styles.drawerContent}
+          indicatorStyle={colors.scrollIndicator}
+        >
+          {children}
+        </ScrollView>
+      </Animated.View>
     </View>
   );
 }
@@ -273,11 +338,20 @@ const useStyles = themedStyles((colors) =>
       position: 'absolute',
       top: 0,
       bottom: 0,
-      left: 0,
       backgroundColor: colors.bgSoft,
-      borderRightWidth: 0.5,
-      borderRightColor: colors.divider,
+      borderColor: colors.divider,
     },
+    drawerLeft: { left: 0, borderRightWidth: 0.5 },
+    drawerRight: { right: 0, borderLeftWidth: 0.5 },
+    flagIcon: { fontSize: 18, color: colors.text1 },
+    flagsHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 8,
+    },
+    flagsTitle: { fontSize: 22, fontWeight: '700', color: colors.text1 },
+    close: { fontSize: 16, fontWeight: '600', color: colors.brand1 },
     drawerContent: {
       paddingTop: TOP_INSET + 8,
       paddingHorizontal: 12,
