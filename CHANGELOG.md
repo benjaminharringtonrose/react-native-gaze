@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-- The iris model is refitted on 20 sessions (a second one walking around,
-  and one standing outside).
+- The iris model is refitted on 22 sessions (a second one walking around,
+  one standing outside, another with the phone at the chest, and the first
+  from a second person).
+- Research (iOS): optional head-pose smoothing before the iris model (a One
+  Euro filter on the face pose; the user default
+  `rngaze.research.smoothHeadPose`). The example app turns it on, with a
+  switch. Recorded raw features always keep ARKit's raw pose.
 
 ## 0.3.0
 

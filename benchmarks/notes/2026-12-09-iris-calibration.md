@@ -339,3 +339,25 @@ out, after the 5-dot: 0.82 cm (1.86 before calibration), one of the better
 sessions. Shipped the 20-session fit: the moving and walking sessions improved
 slightly (1.84 to 1.77, 2.30 to 2.29, 2.00 to 1.98, 2.08 to 2.05 cm), the 15
 still sessions stay at 1.09 cm.
+
+### Another phone-at-chest session, and head-pose smoothing
+
+`chest-2026-12-10T2025.json`, recorded with the new head-pose smoothing on.
+That build also wrote the smoothed pose into the raw features while the eye
+crops used the raw pose; the recording now always keeps the raw pose. Within
+100 ms chunks of a held dot the difference is small, and the session is not
+out of line: held out, after the 5-dot, 1.14 cm (1.66 before), against
+0.78–1.00 cm for the other phone-at-chest sessions. Shipped the 21-session
+fit; every other session moves by 0.02 cm or less.
+
+### A second person
+
+`p2-chest-2026-12-10T2032.json`: the first session from someone else (phone
+at the chest). Scored with the model fitted on the 21 sessions of the first
+person, it is far worse: 3.17 cm before calibration and 2.41 cm after the
+5-dot, against about 1.1 cm for the first person. Per dot the error is large
+and structured (mean |y| 1.73 cm, |x| 0.96 cm) and the spread within a dot is
+1.13 cm. A looser calibration (ridge strength 2 down to 0.07) only brings it
+to 2.14 cm. The model has learned one person's eyes, and the 5-dot cannot
+re-learn them. Shipped the 22-session fit; the first person's 21 sessions go
+from 1.25 to 1.27 cm.
