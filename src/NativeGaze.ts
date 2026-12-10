@@ -157,7 +157,7 @@ export type NativeIrisCalibrationDot = {
 };
 
 export type NativeIrisCalibrationResult = {
-  /** The adjustment to the iris model's weights (64 numbers); save it. */
+  /** The adjustment to the iris model's weights (68 numbers); save it. */
   adjustment: ReadonlyArray<number>;
   dots: ReadonlyArray<NativeIrisCalibrationDot>;
 };

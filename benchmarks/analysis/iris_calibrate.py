@@ -35,8 +35,8 @@ SIDES = ("left", "right")
 STRENGTH = 2.0  # kIrisCalibrationStrength
 TERMS = ["1", "headYaw", "headPitch", "irisX", "irisY", "eyeYaw", "eyePitch", "lookUp",
          "lookDown", "lookIn", "lookOut", "squint", "wide", "irisX^2", "irisY^2",
-         "irisX*irisY"]
-ALL = list(range(16))
+         "irisX*irisY", "browInnerUp"]
+ALL = list(range(17))
 
 
 def design(s, side, rng):
@@ -46,7 +46,7 @@ def design(s, side, rng):
     ir = ir / 12.0
     he = fg.head_eye_design(s, side)
     return np.column_stack([he[:, :3], ir, he[:, 3:], ir[:, 0] ** 2, ir[:, 1] ** 2,
-                            ir[:, 0] * ir[:, 1]])
+                            ir[:, 0] * ir[:, 1], s["raw"]["browInnerUp"]])
 
 
 def ytrue(s, side):
@@ -94,7 +94,7 @@ GROUPS = {
     "offset+iris": [0, 3, 4],
     "offset+iris+eye": [0, 3, 4, 5, 6],
     "offset+iris+eye+head": [0, 1, 2, 3, 4, 5, 6],
-    "all": list(range(16)),
+    "all": list(range(17)),
 }
 
 

@@ -68,7 +68,7 @@ export function HowItWorks({ onClose, onTouch }: Props) {
           'The front camera sees your face. On iPhone, ARKit and the TrueDepth (Face ID) camera turn each frame into a 3D face: where the head is and which way it points, where each eyeball is and which way ARKit thinks it is turned, and 52 “blendshapes” (how far each eyelid is closed, how much each eye looks up, down, in or out).',
           'Each eye is cut out of the camera picture as a small square that is fixed to your face.',
           'A neural network finds the centre of the iris in each square.',
-          'A small mathematical model (16 inputs per eye, each multiplied by a weight and added up) turns all of that into the direction each eye is actually looking.',
+          'A small mathematical model (17 inputs per eye, each multiplied by a weight and added up) turns all of that into the direction each eye is actually looking.',
           'Each eye’s line of sight is followed until it hits the glass. The two hits are averaged and converted to a point on the screen.',
           'Your calibration corrects what is left of the error for you, in this posture, today.',
           'A smoothing filter takes out the tiny frame-to-frame jitter without making the dot slow.',
@@ -243,13 +243,13 @@ export function HowItWorks({ onClose, onTouch }: Props) {
 
       <H2>{ios ? '5' : '4'} · The gaze model</H2>
       <Body>
-        For each eye separately, the gaze angles are a weighted sum of 16 inputs
+        For each eye separately, the gaze angles are a weighted sum of 17 inputs
         (with the iris model; the ARKit-only model uses the same inputs minus
-        the five iris ones):
+        the five iris ones and the brows):
       </Body>
       <Code>
         {
-          'gaze yaw = w₀\n  + w₁·headYaw  + w₂·headPitch\n  + w₃·irisX    + w₄·irisY\n  + w₅·eyeYaw   + w₆·eyePitch      (ARKit)\n  + w₇·lookUp   + w₈·lookDown\n  + w₉·lookIn   + w₁₀·lookOut\n  + w₁₁·squint  + w₁₂·wide\n  + w₁₃·irisX²  + w₁₄·irisY²  + w₁₅·irisX·irisY\n\ngaze pitch = the same 16 inputs, other weights'
+          'gaze yaw = w₀\n  + w₁·headYaw  + w₂·headPitch\n  + w₃·irisX    + w₄·irisY\n  + w₅·eyeYaw   + w₆·eyePitch      (ARKit)\n  + w₇·lookUp   + w₈·lookDown\n  + w₉·lookIn   + w₁₀·lookOut\n  + w₁₁·squint  + w₁₂·wide\n  + w₁₃·irisX²  + w₁₄·irisY²  + w₁₅·irisX·irisY\n  + w₁₆·browInnerUp\n\ngaze pitch = the same 17 inputs, other weights'
         }
       </Code>
       <Body>
@@ -260,18 +260,22 @@ export function HowItWorks({ onClose, onTouch }: Props) {
       </Body>
       <CurveDiagram />
       <Body>
-        So each eye has 16 weights for yaw and 16 for pitch: 64 numbers for both
+        browInnerUp is how far ARKit sees the inner brows raised: the brows move
+        with the upper lids, and the lids shift where the iris appears.
+      </Body>
+      <Body>
+        So each eye has 17 weights for yaw and 17 for pitch: 68 numbers for both
         eyes. They were fitted offline (benchmarks/analysis/iris_calibrate.py)
-        on 9 recorded sessions: sitting with the phone at the face and at the
-        chest, standing, lying down three times, and three sessions of opening
-        the eyes wide and narrowing them. In each you looked at 35 to 45 dots at
-        known places. A ridge regression (a least-squares fit that is
-        discouraged from extreme weights) picked the weights that put the gaze
-        closest to the dots. Inputs that barely changed in those recordings are
-        left out (their weights are zero), because a fit can give such an input
-        a huge weight that would throw the dot off the first time it does
-        change. They are compiled into the app as kLeftIrisModel and
-        kRightIrisModel in RNGazeTracker.mm.
+        on 21 recorded sessions: sitting with the phone at the face and at the
+        chest, standing indoors and outside, lying down, opening the eyes wide
+        and narrowing them, moving the phone, and walking around. In each you
+        looked at 35 to 45 dots at known places. A ridge regression (a
+        least-squares fit that is discouraged from extreme weights) picked the
+        weights that put the gaze closest to the dots. Inputs that barely
+        changed in those recordings are left out (their weights are zero),
+        because a fit can give such an input a huge weight that would throw the
+        dot off the first time it does change. They are compiled into the app as
+        kLeftIrisModel and kRightIrisModel in RNGazeTracker.mm.
       </Body>
       <Body>What the fitted model listens to:</Body>
       <WeightsDiagram />
@@ -335,7 +339,7 @@ export function HowItWorks({ onClose, onTouch }: Props) {
         1 s. Two things are recorded at once. In JavaScript, the model’s
         estimate for every frame (for the stretch and shift, and as a fallback).
         In the native tracker, with the iris model, each frame’s full set of
-        inputs: both eyes’ 16 inputs and both eyeball positions, labelled with
+        inputs: both eyes’ 17 inputs and both eyeball positions, labelled with
         the dot. A dot needs at least 8 frames with your face in view to count.
       </Body>
 
@@ -354,7 +358,7 @@ export function HowItWorks({ onClose, onTouch }: Props) {
       </Body>
       <ResidualDiagram />
       <Body>
-        b) The gap. The model’s own yaw and pitch for that frame (its 16 inputs
+        b) The gap. The model’s own yaw and pitch for that frame (its 17 inputs
         times the fitted weights) are subtracted. What is left is what the
         adjustment should explain.
       </Body>
@@ -372,7 +376,7 @@ export function HowItWorks({ onClose, onTouch }: Props) {
         be fair to all of them.
       </Body>
       <Body>
-        d) The fit with a penalty. It looks for small changes Δ to the 16
+        d) The fit with a penalty. It looks for small changes Δ to the 17
         weights that close the gaps, while paying for every change:
       </Body>
       <Code>
@@ -382,7 +386,7 @@ export function HowItWorks({ onClose, onTouch }: Props) {
       </Code>
       <PenaltyDiagram />
       <Body>
-        Without the penalty, 16 free weights per angle would chase the noise in
+        Without the penalty, 17 free weights per angle would chase the noise in
         5 dots and make the model worse everywhere else. With it, the changes
         stay small unless the dots clearly ask for them. The constant (an
         overall shift of the angle) is free, because a shift is the most common
@@ -390,11 +394,11 @@ export function HowItWorks({ onClose, onTouch }: Props) {
       </Body>
       <Body>
         e) Solving it. The minimum is where the derivative is zero, which gives
-        16 linear equations in 16 unknowns per eye (with two right-hand sides,
+        17 linear equations in 17 unknowns per eye (with two right-hand sides,
         yaw and pitch). They are solved directly by Gaussian elimination in a
         fraction of a millisecond. The answer is converted back from
         standardised to the model’s own units and added to the fitted weights:
-        64 small changes, applied to every frame from then on.
+        68 small changes, applied to every frame from then on.
       </Body>
       <Body>
         f) Safety checks. With fewer than 30 frames or fewer than 3 dots it does
