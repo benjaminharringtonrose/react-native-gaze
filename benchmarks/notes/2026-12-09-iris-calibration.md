@@ -361,3 +361,9 @@ and structured (mean |y| 1.73 cm, |x| 0.96 cm) and the spread within a dot is
 to 2.14 cm. The model has learned one person's eyes, and the 5-dot cannot
 re-learn them. Shipped the 22-session fit; the first person's 21 sessions go
 from 1.25 to 1.27 cm.
+
+Head-pose smoothing was later reverted after trying it on the phone.
+
+The second person's session was later taken out of the fit again: the
+shipped model is back to the first person's 21 sessions. Her session stays in
+benchmarks/data as a test of how the model does on someone new.
