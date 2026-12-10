@@ -53,6 +53,9 @@ const IMPLICIT_ON_KEY = 'rngaze.example.learnFromTaps';
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
 const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
+// What the "Full horizontal reach" flag sets: halfway between the balanced
+// and the full stretch. Full overshot (up to ~112% of the way to the edges).
+const REACH_ON = 0.5;
 
 type Section = 'home' | 'calibration' | 'learn' | 'about';
 
@@ -155,14 +158,14 @@ function Main({
   // the quick calibration and refined by every tap. Kept when switched off.
   const [implicit] = useState(() => {
     const c = loadImplicit();
-    c.horizontalReach = loadFullReach() ? 'full' : 'balanced';
+    c.horizontalReach = loadFullReach() ? REACH_ON : 'balanced';
     return c;
   });
   // Feature flag: fit the horizontal stretch for full reach to the edges.
   const [fullReach, setFullReachState] = useState(loadFullReach);
   const setFullReach = (on: boolean) => {
     setFullReachState(on);
-    implicit.horizontalReach = on ? 'full' : 'balanced';
+    implicit.horizontalReach = on ? REACH_ON : 'balanced';
     try {
       Settings.set({ [REACH_KEY]: on });
     } catch {}
@@ -697,7 +700,7 @@ function Main({
               />
               <Text style={ui.note}>
                 {fullReach
-                  ? `On: the dot travels as far as your eyes and reaches the left and right edges, with a little more error and shake. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`
+                  ? `On: a stronger stretch, so the dot gets closer to the left and right edges (about 91% of the way, instead of 85%), for a little more error and shake. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`
                   : `Off: the stretch with the least average error, which stops the dot about 15% short of the left and right edges. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`}
               </Text>
             </FlagGroup>

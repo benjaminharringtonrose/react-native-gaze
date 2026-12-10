@@ -10,7 +10,10 @@
   calibration is saved, instead of the 5-dot calibration.
 - `ImplicitCalibration` option and property `horizontalReach: 'full'`: fits
   the horizontal stretch so the point travels as far as the eyes and reaches
-  the screen's left and right edges. The default, `'balanced'`, keeps the
+  the screen's left and right edges (on some sessions it overshoots, up to
+  about 112%). A number from 0 to 1 picks a stretch in between; 0.5 travels
+  about 91% of the way, at most about 103%. The example app's "Full
+  horizontal reach" flag uses 0.5. The default, `'balanced'`, keeps the
   smallest average error but stops short (about 85% of the way with the iris
   model). Saved calibrations gain a sixth sum per axis (Σtt); older saves
   still load and use the balanced fit until reset.

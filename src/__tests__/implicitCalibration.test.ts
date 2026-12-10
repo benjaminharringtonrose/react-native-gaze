@@ -131,6 +131,33 @@ describe('ImplicitCalibration', () => {
     expect(restored.correction.x.scale).toBeCloseTo(full.correction.x.scale);
   });
 
+  it('a reach between 0 and 1 stretches part of the way', () => {
+    const noise = [0.03, -0.02, 0.025, -0.03, 0.01, -0.015, 0.02, -0.01];
+    const targets = [0.1, 0.9, 0.3, 0.7, 0.5, 0.2, 0.8, 0.6];
+    const c = new ImplicitCalibration();
+    targets.forEach((x, i) => {
+      c.add({ x: 0.5 + (x - 0.5) * 0.65 + noise[i]!, y: 0.5 }, { x, y: 0.5 });
+    });
+    const at = (reach: number | 'balanced' | 'full') => {
+      c.horizontalReach = reach;
+      return c.correction.x.scale;
+    };
+    const balanced = at('balanced');
+    const full = at('full');
+    expect(at(0.5)).toBeCloseTo((balanced + full) / 2, 6);
+    expect(at(0)).toBeCloseTo(balanced, 6);
+    expect(at(1)).toBeCloseTo(full, 6);
+    // Out of range or not a number: clamped, or balanced.
+    expect(at(3)).toBeCloseTo(full, 6);
+    expect(at(-1)).toBeCloseTo(balanced, 6);
+    expect(at(NaN)).toBeCloseTo(balanced, 6);
+    // Halfway, the offset is the best one for that stretch: the mean point
+    // still lands on the mean target.
+    c.horizontalReach = 0.5;
+    const mean = c.apply({ x: 0.5 + (0.5125 - 0.5) * 0.65 + 0.00125, y: 0.5 });
+    expect(Math.abs(mean.x - 0.5125)).toBeLessThan(0.03);
+  });
+
   it('falls back to balanced reach for saves without Σtt', () => {
     const c = new ImplicitCalibration();
     c.add({ x: 0.3, y: 0.5 }, { x: 0.1, y: 0.5 });

@@ -45,14 +45,24 @@ export type ImplicitCalibrationOptions = {
    * How the horizontal stretch is chosen. 'balanced' (default): the smallest
    * average error, which on noisy estimates leaves the point short of the
    * left and right edges (it reaches ~85% of the way with the iris model).
-   * 'full': the stretch that makes the point travel as far as the eyes, so
-   * it reaches the edges, at a little more error and jitter. Can be changed
-   * later with the `horizontalReach` property.
+   * 'full': the stretch that makes the point travel as far as the eyes on
+   * average (~97%), at a little more error and jitter; after only a few
+   * calibration dots it can overshoot (up to ~112% on recorded sessions).
+   * A number from 0 to 1 goes part of the way from balanced (0) to full (1):
+   * 0.5 reaches ~91% on average and at most ~103%. Can be changed later with
+   * the `horizontalReach` property.
    */
   horizontalReach?: HorizontalReach;
 };
 
-export type HorizontalReach = 'balanced' | 'full';
+export type HorizontalReach = 'balanced' | 'full' | number;
+
+/** The reach as a fraction from balanced (0) to full (1). */
+function reachAmount(reach: HorizontalReach): number {
+  if (reach === 'full') return 1;
+  if (typeof reach !== 'number' || !Number.isFinite(reach)) return 0;
+  return Math.min(1, Math.max(0, reach));
+}
 
 export type ImplicitObservationResult =
   | 'accepted'
@@ -322,7 +332,8 @@ export class ImplicitCalibration {
     // (the least error). Full reach (x only, when asked): fit the estimate
     // from the target instead, Σw(g·t + c − p)² + the same priors on g and
     // c, and invert it (s = 1/g, o = −c/g), so the point travels as far as
-    // the eyes. The prior on the scale is in units of edge observations
+    // the eyes. A reach between 0 and 1 takes the stretch that far from
+    // balanced to full, with the best offset for it. The prior on the scale is in units of edge observations
     // (p = ±0.5, p² = 0.25). The scale stays at or above MIN_SCALE: an
     // estimate that barely moves (or moves the wrong way) during calibration
     // may be flattened by noise, but never mirrored.
@@ -336,7 +347,10 @@ export class ImplicitCalibration {
         number,
         number,
       ];
-      if (k === 0 && this.reach === 'full' && Number.isFinite(stt)) {
+      // The full-reach stretch and offset, when asked for and defined.
+      let full: [number, number] | null = null;
+      const amount = k === 0 ? reachAmount(this.reach) : 0;
+      if (amount > 0 && Number.isFinite(stt)) {
         const a = stt + ls;
         const b = st;
         const d = s1 + offsetPrior;
@@ -345,11 +359,12 @@ export class ImplicitCalibration {
           const g = ((spt + ls) * d - b * sp) / det;
           const c = (a * sp - b * (spt + ls)) / det;
           // g < MAX_SCALE⁻¹ would blow tiny movements up; fall through.
-          if (g >= 1 / MAX_SCALE && g <= 1 / MIN_SCALE) {
-            this.params[k] = [1 / g, -c / g];
-            continue;
-          }
+          if (g >= 1 / MAX_SCALE && g <= 1 / MIN_SCALE) full = [1 / g, -c / g];
         }
+      }
+      if (full && amount >= 1) {
+        this.params[k] = full;
+        continue;
       }
       const a = spp + ls;
       const b = sp;
@@ -363,6 +378,12 @@ export class ImplicitCalibration {
       if (scale < MIN_SCALE) {
         scale = MIN_SCALE;
         offset = (r1 - b * scale) / d; // best offset for that scale
+      }
+      if (full) {
+        // Part of the way to full reach: the stretch in between, and the
+        // best offset for it.
+        scale = Math.max(MIN_SCALE, scale + amount * (full[0] - scale));
+        offset = (r1 - b * scale) / d;
       }
       this.params[k] = [scale, offset];
     }

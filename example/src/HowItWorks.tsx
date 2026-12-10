@@ -441,7 +441,7 @@ export function HowItWorks({
           'Sceptical: a tap more than 250 points (about 4 cm) from where the gaze currently is gets ignored; you were probably not looking at what you tapped.',
           'Never mirrored: the stretch cannot go below 0.2. A bad calibration once produced a negative horizontal stretch, which swapped left and right; that can no longer happen, and saved calibrations are re-checked when loaded.',
           'Saved on the phone, so it carries on where it left off at the next launch. “Reset taps” on the Calibration screen clears it.',
-          'Full horizontal reach (a feature flag, on by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. With the flag on, the stretch is fitted the other way round (how far the estimate moves per unit of eye movement, then inverted), so the dot travels as far as your eyes. On recordings with the iris model: 96% of the way instead of 85%, for 0.72 cm horizontal error instead of 0.66.',
+          'Full horizontal reach (a feature flag, on by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. A stretch fitted the other way round (how far the estimate moves per unit of eye movement, then inverted) makes the dot travel as far as your eyes, but on some sessions it overshoots, up to 112% of the way. With the flag on, the app goes halfway between the two. On recordings with the iris model: 91% of the way on average (at most 103%) instead of 85%, for 0.65 cm horizontal error instead of 0.63.',
         ]}
       />
       <Callout>
