@@ -5,6 +5,7 @@ import NativeGaze, {
   type NativeGazeStats,
   type NativeGazeSample,
   type NativeGazeStartOptions,
+  type NativeIrisCalibrationResult,
 } from './NativeGaze';
 
 export type GazeSample = NativeGazeSample;
@@ -29,6 +30,7 @@ export type GazeStartOptions = Omit<
   androidDelegate?: 'gpu' | 'cpu';
 };
 export type GazeStats = NativeGazeStats;
+export type IrisCalibrationResult = NativeIrisCalibrationResult;
 export type GazeDeviceInfo = NativeGazeDeviceInfo;
 export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
 
@@ -126,6 +128,39 @@ export const Gaze = {
   /** Screen size and density, for converting errors to cm. Null when not linked. */
   getDeviceInfo(): GazeDeviceInfo | null {
     return NativeGaze?.getDeviceInfo() ?? null;
+  },
+
+  /**
+   * Research (iOS, `irisModel`): a calibration that adjusts the iris model's
+   * own weights to the session, from a few dots. On recorded sessions, after
+   * 5 dots: 1.26 cm instead of 1.33 with a per-axis stretch and shift alone.
+   * It is fitted to the session (posture, distance): it does not help a later
+   * session, so calibrate again rather than re-centring a saved one.
+   *
+   * Call `start()`, then for each dot `record(x, y)` while the user looks at
+   * it and `pause()` before moving on, then `solve()`. The solved adjustment
+   * applies at once to every later sample; save `adjustment` and pass it to
+   * `set()` to restore it. No-ops (solve: null) on Android and without the
+   * native module.
+   */
+  irisCalibration: {
+    start(): void {
+      NativeGaze?.irisCalibrationStart();
+    },
+    record(x: number, y: number): void {
+      NativeGaze?.irisCalibrationRecord(x, y);
+    },
+    pause(): void {
+      NativeGaze?.irisCalibrationPause();
+    },
+    /** Null when too little was recorded; nothing changes then. */
+    solve(): IrisCalibrationResult | null {
+      return NativeGaze?.irisCalibrationSolve() ?? null;
+    },
+    /** Restores a saved adjustment; an empty array removes it. */
+    set(adjustment: ReadonlyArray<number>): void {
+      NativeGaze?.setIrisCalibration(adjustment);
+    },
   },
 
   addSampleListener(listener: (sample: GazeSample) => void): EventSubscription {

@@ -139,6 +139,31 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   return info;
 }
 
+- (void)irisCalibrationStart
+{
+  [_tracker startIrisCalibration];
+}
+
+- (void)irisCalibrationRecord:(double)x y:(double)y
+{
+  [_tracker recordIrisCalibrationAtX:x y:y];
+}
+
+- (void)irisCalibrationPause
+{
+  [_tracker pauseIrisCalibration];
+}
+
+- (NSDictionary *)irisCalibrationSolve
+{
+  return [_tracker solveIrisCalibration];
+}
+
+- (void)setIrisCalibration:(NSArray *)adjustment
+{
+  [_tracker setIrisCalibration:adjustment];
+}
+
 #pragma mark - RNGazeTrackerDelegate
 
 - (void)gazeTracker:(RNGazeTracker *)tracker didOutputSample:(NSDictionary *)sample

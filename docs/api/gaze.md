@@ -58,3 +58,23 @@ Gaze.addErrorListener((error: GazeError) => void): EventSubscription
 ```
 
 Subscribing doesn't start the tracker; combine it with `acquire`. Call `.remove()` on the returned subscription to unsubscribe. See [`GazeSample`](/api/types#gazesample).
+
+## irisCalibration
+
+```ts
+Gaze.irisCalibration.start(): void
+Gaze.irisCalibration.record(x: number, y: number): void
+Gaze.irisCalibration.pause(): void
+Gaze.irisCalibration.solve(): IrisCalibrationResult | null
+Gaze.irisCalibration.set(adjustment: ReadonlyArray<number>): void
+```
+
+Research (iOS, with the `irisModel` start option). A calibration that adjusts the iris model's own weights to the session from a few dots, instead of only stretching and shifting its estimate.
+
+Call `start()`. For each dot, call `record(x, y)` (the dot's normalized screen point) while the user looks at it, and `pause()` before moving on. Then call `solve()`. It refits each eye's 16 weights to the recorded frames, with a penalty that keeps every weight near the fitted model, and applies the result at once. It returns `{ adjustment, dots }`: `adjustment` is 64 numbers to save, and `dots` holds each dot's median estimate with the adjusted model (`x`, `y`, `estimateX`, `estimateY`, `frames`). Seed an [`ImplicitCalibration`](/api/implicit-calibration) with those estimates to keep its shift, stretch and `horizontalReach` on top. `solve()` returns `null`, changing nothing, with fewer than 30 frames or 3 dots.
+
+`set(adjustment)` restores a saved adjustment; an empty array removes it. The adjustment stays applied across `start` and `stop`. It only fits the model weights it was made on, so save it with your app's version of the library.
+
+On recorded sessions (one person, held out by session, 5 dots): 1.26 cm after calibration instead of 1.33 with a shift and stretch alone. The adjustment is specific to the session's posture and distance: used in a later session it is no better than the shift and stretch alone, so calibrate again rather than re-centring a saved calibration.
+
+On Android every call is a no-op and `solve()` returns `null`.

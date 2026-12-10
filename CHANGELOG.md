@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Research (iOS, iris model): `Gaze.irisCalibration` adjusts the iris
+  model's own weights to the session from a few calibration dots (ridge
+  toward the fitted weights), instead of only stretching and shifting its
+  estimate. On recorded sessions: 1.26 cm after 5 dots instead of 1.33. The
+  adjustment does not carry over to a later session.
+- The iris model is refitted on 18 sessions (more lying down, standing,
+  sitting at the face and at the chest, one with the eyes held wide, two
+  with the phone moving throughout, and one walking around).
+  Terms that barely varied in training are left out.
+- Example app: the 5-dot calibration runs at every launch (it adjusts the
+  iris model too) instead of re-centring a saved calibration, which no
+  longer fits once the posture changes: 1.26 cm against 1.66 on recorded
+  sessions. The re-centre stays as a button.
 - `ImplicitCalibration.recenter(pairs)`: re-centres a saved calibration from
   one or two dots, keeping the learned stretch, for a later session (the
   estimate mostly shifts between sessions). On recorded sessions with the iris

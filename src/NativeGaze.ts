@@ -145,6 +145,23 @@ export type NativeGazeStartOptions = {
   irisModel?: boolean;
 };
 
+/** One calibration dot, as the adjusted iris model now sees it. */
+export type NativeIrisCalibrationDot = {
+  /** The dot, normalized to the screen. */
+  x: number;
+  y: number;
+  /** Median estimate over the dot's frames with the adjusted model. */
+  estimateX: number;
+  estimateY: number;
+  frames: number;
+};
+
+export type NativeIrisCalibrationResult = {
+  /** The adjustment to the iris model's weights (64 numbers); save it. */
+  adjustment: ReadonlyArray<number>;
+  dots: ReadonlyArray<NativeIrisCalibrationDot>;
+};
+
 export interface Spec extends TurboModule {
   /** Whether this device can run the tracker (iOS: TrueDepth camera). */
   isSupported(): boolean;
@@ -161,6 +178,21 @@ export interface Spec extends TurboModule {
    */
   now(): number;
   getDeviceInfo(): NativeGazeDeviceInfo;
+
+  /**
+   * Research (iOS, iris model): the 5-dot calibration adjusts the iris
+   * model's weights to the session. Start drops recorded frames; between
+   * record (the point the user looks at) and pause, the iris model's frames
+   * are kept for that dot. Solve fits and applies the adjustment, or returns
+   * null (changing nothing) when too little was recorded. Android: no-ops,
+   * solve returns null.
+   */
+  irisCalibrationStart(): void;
+  irisCalibrationRecord(x: number, y: number): void;
+  irisCalibrationPause(): void;
+  irisCalibrationSolve(): NativeIrisCalibrationResult | null;
+  /** Applies a saved adjustment; an empty array removes it. */
+  setIrisCalibration(adjustment: ReadonlyArray<number>): void;
 
   readonly onGazeSample: CodegenTypes.EventEmitter<NativeGazeSample>;
   readonly onGazeError: CodegenTypes.EventEmitter<NativeGazeError>;

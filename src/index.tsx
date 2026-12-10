@@ -6,6 +6,7 @@ export {
   type GazeMode,
   type GazeSample,
   type GazeStats,
+  type IrisCalibrationResult,
   type GazeStartOptions,
 } from './Gaze';
 export {

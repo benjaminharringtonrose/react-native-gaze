@@ -49,6 +49,22 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, readonly) BOOL isRunning;
 
+/// Research (iris model): the 5-dot calibration adjusts the iris model's own
+/// weights to the session. `startIrisCalibration` drops recorded frames;
+/// between `recordIrisCalibrationAtX:y:` (a normalized screen point the user
+/// is looking at) and `pauseIrisCalibration` the iris model's frames are
+/// kept for that dot. `solveIrisCalibration` fits and applies the adjustment
+/// and returns `{adjustment: 64 numbers, dots: [{x, y, estimateX, estimateY,
+/// frames}]}` (each dot's median estimate with the adjusted model), or nil
+/// when too little was recorded (nothing changes then).
+/// `setIrisCalibration:` applies a saved adjustment (nil or empty: none).
+/// The adjustment is kept across start and stop.
+- (void)startIrisCalibration;
+- (void)recordIrisCalibrationAtX:(double)x y:(double)y;
+- (void)pauseIrisCalibration;
+- (nullable NSDictionary *)solveIrisCalibration;
+- (void)setIrisCalibration:(nullable NSArray<NSNumber *> *)adjustment;
+
 - (void)start;
 - (void)stop;
 
