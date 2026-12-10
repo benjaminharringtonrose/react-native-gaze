@@ -18,7 +18,7 @@ Effort: S = hours, M = a day or two, L = a week or more.
 | 4 | Correct the iris centre when the upper lid covers part of the iris (it drops, reading as looking down). Openness sessions are the worst at 1.4–1.8 cm. | M | ~moderate | Tried 3 ways: no gain (see Results) |
 | 5 | A dedicated pupil detector (RFC 0002), or fine-tune iris_landmark on crops from this phone. | L | ~unclear | Not started |
 | 6 | Normalise crop brightness and contrast before the network. | S | ~small, larger in poor light | Not started |
-| 7 | Smooth head pose separately; its jitter feeds straight into gaze. | S | ~small | Not started |
+| 7 | Smooth head pose separately; its jitter feeds straight into gaze. | S | ~small | Tried and reverted: a One Euro filter on the face pose, judged on the phone |
 
 ## 2. The model
 
@@ -35,12 +35,12 @@ Effort: S = hours, M = a day or two, L = a week or more.
 | # | Idea | Effort | Expected | Status |
 | --- | --- | --- | --- | --- |
 | 13 | Stretch left–right only, with a fixed vertical reach. | S | 0.04 cm measured | Tried and reverted: better offline, felt worse on the phone |
-| 14 | Calibrate by following a moving dot: many more pairs in the same time, covering the whole screen. | M | ~moderate | Not started |
+| 14 | Calibrate by following a moving dot: many more pairs in the same time, covering the whole screen. | M | ~moderate | Tried and reverted: worse than the 5 dots offline, no better on the phone (see Results) |
 | 15 | Better dot placement, or 3–4 dots instead of 5, for a faster calibration at every launch. | S | shorter calibration | Tried and reverted: better offline, felt worse on the phone |
 | 16 | Keep adjusting from taps during use, following posture changes. | M | ~moderate over long use | Not started |
 | 17 | Start the 5-dot from last session's adjustment instead of from zero. | S | ~small | Not started |
 | 18 | Detect a posture change (head distance or angle far from calibration) and prompt a re-centre. | S | fewer bad stretches | Not started |
-| 19 | Drop blink and eye-moving frames from calibration; fit with a robust loss. | S | ~small | Not started |
+| 19 | Drop blink and eye-moving frames from calibration; fit with a robust loss. | S | ~small | Blinks tried: no gain (see Results) |
 | 20 | A check dot after calibration; redo it when the error is large. | S | fewer bad calibrations | Not started |
 
 ## 4. After the estimate
@@ -243,6 +243,43 @@ jumps it can sit on a wrong spot; the offline numbers (median lag, average
 spread) don't capture either. Third change today that scored better offline
 and felt worse in use: before the next one, build an on-device test that
 scores what the user feels (see "Feel test" below).
+
+### 14. Gliding dot (2026-12-10)
+
+A collect mode where the dot glides (about 5 cm/s, eased) between the 35 dots
+and pauses at each. One session, `glide-sitface-2026-12-10T2048.json`. The
+eyes trail the dot by about 250 ms (camera and screen included); with that
+lag, the model reads the glide frames to 1.02 cm, as well as still dots. But:
+
+| Calibration, on the session's 30 still test dots | cm |
+|---|---|
+| 5 dots (shipped) | 1.38 |
+| 10 / 20 / 40 s of glides alone | 1.89 / 1.76 / 1.62 |
+| Glides + 5 dots, strength 0.1 | 1.17–1.37 |
+
+Glides alone calibrate worse than 5 still dots: the eyes following a target
+sit differently from fixating ones. As training data the glides changed the
+other sessions by 0.001 cm. The iris also wobbled twice as much on the still
+dots of that run. A glide + 5-dot calibration (about 12 s of glides,
+strength 0.1) was tried on the phone and reverted.
+
+### 19. Dropping blinks (2026-12-10)
+
+Nothing dropped blinks before: not training, not the 5-dot. Two ways, each
+applied to training and to the 5-dot (chunks with a blink frame left out),
+scored on every test chunk (22 sessions, held out by session, after the 5-dot):
+
+| | chunks dropped | first person (21) | second person |
+|---|---|---|---|
+| Keep everything (shipped) | 0 | 1.268 | 2.41 |
+| ARKit eyeBlink > 0.5 | 5.3% | 1.302 | 2.79 |
+| Brief spikes only (< 400 ms, 0.25 over the dot's median) | 0.9% | 1.266 | 2.88 |
+
+ARKit's blink reading also rises with low lids (squinting, looking down with
+the phone at face height: 30% of one such session), so a plain threshold
+throws away real data and hurts (one session 1.06 to 1.55 cm). Real blinks
+are under 1% of the data and dropping them changes nothing for the first
+person; the second person gets worse, as her 5-dot loses frames. Not shipped.
 
 ## Feel test (to build)
 

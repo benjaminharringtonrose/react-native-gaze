@@ -51,8 +51,6 @@ const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
 // new keys so existing installs start from them once.
 const IMPLICIT_ON_KEY = 'rngaze.example.learnFromTaps';
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
-// Read by the native tracker on every frame (research).
-const SMOOTH_HEAD_KEY = 'rngaze.research.smoothHeadPose';
 const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
 // The 5-dot calibration's adjustment to the iris model's weights. Versioned
@@ -109,15 +107,6 @@ function loadImplicitOn(): boolean {
 // model runs anyway.
 function loadIrisOn(): boolean {
   return loadFlag(IRIS_KEY, true);
-}
-
-// On by default; written back at launch so the native side sees the default.
-function loadSmoothHeadOn(): boolean {
-  const on = loadFlag(SMOOTH_HEAD_KEY, true);
-  try {
-    Settings.set({ [SMOOTH_HEAD_KEY]: on });
-  } catch {}
-  return on;
 }
 
 function loadIrisAdjustment(): number[] | null {
@@ -228,15 +217,6 @@ function Main({
     saveImplicit(implicit);
     setImplicitCount(0);
     setQuickCalibrating(true);
-  };
-  // Research: smooth the head pose before the model (iOS). Takes effect on
-  // the next frame; no recalibration.
-  const [smoothHeadOn, setSmoothHeadOnState] = useState(loadSmoothHeadOn);
-  const setSmoothHeadOn = (on: boolean) => {
-    setSmoothHeadOnState(on);
-    try {
-      Settings.set({ [SMOOTH_HEAD_KEY]: on });
-    } catch {}
   };
   const setImplicitOn = (on: boolean) => {
     setImplicitOnState(on);
@@ -767,16 +747,6 @@ function Main({
                       ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
                       : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
                     : 'Off: the built-in ARKit model. Switching recalibrates. On by default.'}
-                </Text>
-                <SwitchRow
-                  label="Smooth head pose"
-                  value={smoothHeadOn}
-                  onValueChange={setSmoothHeadOn}
-                />
-                <Text style={ui.note}>
-                  {smoothHeadOn
-                    ? 'On: the face’s pose is smoothed before the model, steadying the dot while the phone or head moves a little. Applies at once.'
-                    : 'Off: the raw pose from ARKit. Applies at once.'}
                 </Text>
               </FlagGroup>
             ) : null}

@@ -84,60 +84,59 @@ constexpr double kRightEyeModel[11][2] = {
 // eye crop (mm in the face-fixed crop, x right / y down, / 12 mm) to the
 // head + eye model above, plus its squares and product, which bend the
 // iris-to-angle mapping toward the edges of the eye. Fitted by
-// benchmarks/analysis on 22 sessions with eye crops (two people, one of
-// them in 21, iPhone 17;
+// benchmarks/analysis on 21 sessions with eye crops (one person, iPhone 17;
 // ridge 0.01 on standardised inputs; terms that barely varied in training,
 // such as lookUp, are left out). Research only: see `irisModel`.
 // Columns: yaw, pitch (radians).
 constexpr int kIrisModelTerms = 16;
 constexpr double kLeftIrisModel[kIrisModelTerms][2] = {
-    { -0.170439,  -0.171221},  // 1
-    {  1.176371,  -0.480587},  // headYaw
-    {  0.157457,   0.814767},  // headPitch
-    {  0.425061,   0.191845},  // irisX
-    { -0.094750,  -0.455711},  // irisY
-    {  0.871402,   0.380058},  // eyeYaw
-    { -0.033816,   0.437531},  // eyePitch
-    { -0.212344,   0.012205},  // lookUp
-    {  0.010407,  -0.243371},  // lookDown
-    { -0.048309,   0.659172},  // lookIn
-    {  0.533857,  -0.280740},  // lookOut
-    {  0.059310,   0.055766},  // squint
-    {  0.031152,  -0.025231},  // wide
-    {  0.152138,  -0.397870},  // irisX^2
-    {  0.922681,  -0.741428},  // irisY^2
-    {  0.265105,  -0.172736},  // irisX*irisY
+    { -0.171511,  -0.167857},  // 1
+    {  1.078963,  -0.377573},  // headYaw
+    {  0.133690,   0.819648},  // headPitch
+    {  0.439362,   0.247576},  // irisX
+    { -0.098032,  -0.408591},  // irisY
+    {  0.802872,   0.587958},  // eyeYaw
+    { -0.055304,   0.432713},  // eyePitch
+    { -0.191407,   0.041574},  // lookUp
+    {  0.021179,  -0.250120},  // lookDown
+    { -0.161799,   0.803150},  // lookIn
+    {  0.563341,  -0.428127},  // lookOut
+    {  0.071074,   0.049155},  // squint
+    {  0.017588,  -0.084064},  // wide
+    {  0.156152,  -0.741334},  // irisX^2
+    {  0.901461,  -0.921067},  // irisY^2
+    {  0.190571,  -0.413408},  // irisX*irisY
 };
 constexpr double kRightIrisModel[kIrisModelTerms][2] = {
-    {  0.015974,  -0.180624},  // 1
-    {  1.219042,  -0.633009},  // headYaw
-    { -0.019533,   0.958579},  // headPitch
-    {  0.288286,   0.097786},  // irisX
-    { -0.227567,  -0.270352},  // irisY
-    {  0.973600,   0.414031},  // eyeYaw
-    {  0.045440,   0.633111},  // eyePitch
-    { -0.200490,   0.001047},  // lookUp
-    { -0.016141,  -0.248402},  // lookDown
-    {  0.389474,  -0.373020},  // lookIn
+    {  0.010782,  -0.163182},  // 1
+    {  1.090667,  -0.341380},  // headYaw
+    { -0.034535,   0.972356},  // headPitch
+    {  0.335937,  -0.055931},  // irisX
+    { -0.186917,  -0.274904},  // irisY
+    {  0.848827,   0.923374},  // eyeYaw
+    {  0.033902,   0.627735},  // eyePitch
+    { -0.201932,   0.045293},  // lookUp
+    { -0.022404,  -0.228914},  // lookDown
+    {  0.450660,  -0.702610},  // lookIn
     {  0.000000,   0.000000},  // lookOut
-    { -0.037093,   0.010133},  // squint
-    {  0.053461,  -0.034435},  // wide
-    { -0.315644,   0.063313},  // irisX^2
-    {  0.116043,  -0.321828},  // irisY^2
-    {  1.126995,  -0.153591},  // irisX*irisY
+    { -0.038367,  -0.010103},  // squint
+    {  0.068968,  -0.129868},  // wide
+    { -0.215837,   0.371785},  // irisX^2
+    {  0.108531,  -0.461117},  // irisY^2
+    {  0.898707,  -0.063458},  // irisX*irisY
 };
 // Mean and standard deviation of each term over the training frames (1 and 0
 // for terms left out). The calibration adjusts the weights in these units, so
 // one penalty suits every term.
-constexpr double kLeftIrisTermMean[kIrisModelTerms] = {0, -0.016075, 0.364047, 0.0433105, 0.10947, 0.0204336, -0.183188, 0.00573944, 0.304286, 0.00733969, 0.0413652, 0.064745, 0.00958734, 0.00885918, 0.0208733, 0.00243187};
-constexpr double kLeftIrisTermScale[kIrisModelTerms] = {1, 0.0411759, 0.109491, 0.0835666, 0.094285, 0.0330269, 0.0934809, 0.0360493, 0.143199, 0.0273461, 0.0278393, 0.0606744, 0.036085, 0.0120239, 0.0221392, 0.012487};
-constexpr double kRightIrisTermMean[kIrisModelTerms] = {0, -0.016075, 0.364047, 0.118765, 0.163009, 0.0920665, -0.183825, 0.0057068, 0.303102, 0.149108, 0, 0.0647328, 0.00949907, 0.0200767, 0.0418989, 0.0219604};
-constexpr double kRightIrisTermScale[kIrisModelTerms] = {1, 0.0411759, 0.109491, 0.077275, 0.123801, 0.0301242, 0.0926028, 0.0358194, 0.142675, 0.0408757, 1, 0.060696, 0.0357917, 0.0199559, 0.0393009, 0.0219215};
+constexpr double kLeftIrisTermMean[kIrisModelTerms] = {0, -0.0219365, 0.362264, 0.0487913, 0.111965, 0.0239023, -0.18629, 0.0059908, 0.309576, 0.0037321, 0.0432565, 0.0656439, 0.00847638, 0.00880352, 0.0214399, 0.00280026};
+constexpr double kLeftIrisTermScale[kIrisModelTerms] = {1, 0.0313191, 0.111627, 0.0801432, 0.0943601, 0.0289385, 0.0936174, 0.0368416, 0.142792, 0.0205936, 0.0269935, 0.0618054, 0.0347126, 0.0118156, 0.0223042, 0.0123023};
+constexpr double kRightIrisTermMean[kIrisModelTerms] = {0, -0.0219365, 0.362264, 0.124674, 0.171571, 0.095179, -0.186964, 0.00595644, 0.308337, 0.154056, 0, 0.0656313, 0.00838498, 0.0206265, 0.0435178, 0.0228317};
+constexpr double kRightIrisTermScale[kIrisModelTerms] = {1, 0.0313191, 0.111627, 0.0712949, 0.118665, 0.0264377, 0.0926644, 0.0366065, 0.142288, 0.0337946, 1, 0.0618276, 0.0343928, 0.0193694, 0.0394017, 0.021872};
 // The iris centres seen in training (mm). A reading outside them is clamped,
 // so a bad detection can't run the squared terms off to a far corner.
 // {minX, maxX, minY, maxY}.
-constexpr double kLeftIrisRange[4] = {-4.78, 4.05, -3.40, 4.73};
-constexpr double kRightIrisRange[4] = {-1.75, 6.54, -2.71, 6.80};
+constexpr double kLeftIrisRange[4] = {-3.42, 4.05, -3.40, 4.73};
+constexpr double kRightIrisRange[4] = {-1.46, 4.68, -2.71, 6.80};
 // How strongly the 5-dot calibration keeps the weights near the fitted model
 // (ridge on standardised terms, per calibration frame). Held out by session,
 // 1 to 3 gave the least error after calibration; weaker overfits 5 dots.
@@ -381,76 +380,6 @@ NSString *describeFormats(NSArray<ARVideoFormat *> *formats) {
   return [parts componentsJoinedByString:@","];
 }
 
-// ---- Head-pose smoothing (research) ----------------------------------------
-// Off unless the user default below is set (the example app's switch). The
-// face's pose relative to the camera goes through a One Euro filter: strong
-// smoothing while it is nearly still, little lag once it moves. The smoothed
-// pose places the eye crops and feeds the iris model, so the iris is measured
-// against the same steady frame the model uses. Eye-crop recordings keep the
-// raw pose.
-NSString *const kSmoothHeadPoseKey = @"rngaze.research.smoothHeadPose";
-
-struct OneEuro {
-  double minCutoff, beta, dCutoff;
-  double x = 0, dx = 0;
-  bool primed = false;
-
-  static double alpha(double cutoff, double dt) {
-    double tau = 1.0 / (2.0 * M_PI * cutoff);
-    return 1.0 / (1.0 + tau / dt);
-  }
-  double operator()(double v, double dt) {
-    if (!primed) {
-      x = v;
-      dx = 0;
-      primed = true;
-      return v;
-    }
-    double d = (v - x) / dt;
-    dx += alpha(dCutoff, dt) * (d - dx);
-    double cutoff = minCutoff + beta * std::fabs(dx);
-    x += alpha(cutoff, dt) * (v - x);
-    return x;
-  }
-};
-
-struct PoseFilter {
-  // Position in metres, rotation as quaternion components.
-  OneEuro pos[3] = {{1.0, 10.0, 1.0}, {1.0, 10.0, 1.0}, {1.0, 10.0, 1.0}};
-  OneEuro rot[4] = {{1.0, 0.5, 1.0}, {1.0, 0.5, 1.0}, {1.0, 0.5, 1.0},
-                    {1.0, 0.5, 1.0}};
-  simd_quatf last = simd_quaternion(0.0f, 0.0f, 0.0f, 1.0f);
-  double lastTime = -1;
-
-  void reset() { *this = PoseFilter(); }
-
-  // `pose`: the face in camera space. Returns the smoothed pose.
-  simd_float4x4 operator()(simd_float4x4 pose, double time) {
-    double dt = time - lastTime;
-    if (lastTime < 0 || dt <= 0 || dt > 0.5) {
-      reset();
-      dt = 1.0 / 30.0;
-    }
-    lastTime = time;
-    simd_float3x3 r = simd_matrix(xyz(pose.columns[0]), xyz(pose.columns[1]),
-                                  xyz(pose.columns[2]));
-    simd_quatf q = simd_quaternion(r);
-    if (simd_dot(q.vector, last.vector) < 0) {
-      q.vector = -q.vector;  // stay on the same hemisphere
-    }
-    simd_float4 qs;
-    for (int i = 0; i < 4; i++) {
-      qs[i] = (float)rot[i](q.vector[i], dt);
-    }
-    last = simd_quaternion(simd_normalize(qs));
-    simd_float4x4 out = simd_matrix4x4(last);
-    for (int i = 0; i < 3; i++) {
-      out.columns[3][i] = (float)pos[i](pose.columns[3][i], dt);
-    }
-    return out;
-  }
-};
-
 // ---- Eye crops (RFC 0002, Milestone 0) -------------------------------------
 // Research recording: each eye cut out of the camera's luma plane as a square
 // patch that is fixed on the face (so it follows head roll and foreshortens
@@ -640,10 +569,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
   std::vector<IrisCalibrationFrame> _irisCalFrames;
   int _irisCalDot;
   double _irisCalTarget[2];
-  // Head-pose smoothing (research): the filter, and this frame's face pose
-  // (world space) for the crops and the model. Used only on _queue.
-  PoseFilter _poseFilter;
-  simd_float4x4 _facePose;
 }
 
 + (BOOL)isSupported
@@ -984,10 +909,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
   size_t height = CVPixelBufferGetHeightOfPlane(buffer, 0);
   size_t stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0);
   const size_t pixels = (size_t)kEyeCropSize * kEyeCropSize;
-  EyeCropGeometry left = cropEye(frame.camera, _facePose,
+  EyeCropGeometry left = cropEye(frame.camera, face.transform,
                                  face.leftEyeTransform, luma, width, height,
                                  stride, _irisCrops.data());
-  EyeCropGeometry right = cropEye(frame.camera, _facePose,
+  EyeCropGeometry right = cropEye(frame.camera, face.transform,
                                   face.rightEyeTransform, luma, width, height,
                                   stride, _irisCrops.data() + pixels);
   CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
@@ -1077,7 +1002,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
   id<RNGazeTrackerDelegate> delegate = self.delegate;
 
   if (face == nil || !face.isTracked) {
-    _poseFilter.reset();
     [delegate gazeTracker:self
           didOutputSample:@{
             @"timestamp" : @(timestampMs),
@@ -1100,15 +1024,7 @@ double pointsPerInchForScreen(UIScreen *screen) {
   // camera is at the origin and the screen lies in the z = 0 plane).
   simd_float4x4 view =
       [frame.camera viewMatrixForOrientation:UIInterfaceOrientationPortrait];
-  _facePose = face.transform;
-  if ([NSUserDefaults.standardUserDefaults boolForKey:kSmoothHeadPoseKey]) {
-    simd_float4x4 cam = frame.camera.transform;
-    simd_float4x4 inCamera = simd_mul(simd_inverse(cam), face.transform);
-    _facePose = simd_mul(cam, _poseFilter(inCamera, frame.timestamp));
-  } else {
-    _poseFilter.reset();
-  }
-  simd_float4x4 faceToView = simd_mul(view, _facePose);
+  simd_float4x4 faceToView = simd_mul(view, face.transform);
 
   simd_float3 leftEye =
       xyz(simd_mul(faceToView, face.leftEyeTransform.columns[3]));
@@ -1204,13 +1120,7 @@ double pointsPerInchForScreen(UIScreen *screen) {
   if (self.includeRaw) {
     // Order must match RAW_FEATURE_NAMES in src/benchmark.ts. View space:
     // meters, x right, y up, z toward the user, camera at the origin.
-    // Always ARKit's raw pose, whether or not head-pose smoothing is on, so
-    // recordings match the eye crops (also cut with the raw pose).
-    simd_float4x4 rawToView = simd_mul(view, face.transform);
-    auto rawPoint = [&](simd_float4 p) { return xyz(simd_mul(rawToView, p)); };
-    auto rawAxis = [&](simd_float4 v) {
-      return simd_normalize(xyz(simd_mul(rawToView, v)));
-    };
+    simd_float3 faceY = simd_normalize(xyz(faceToView.columns[1]));
     auto b = ^double(ARBlendShapeLocation key) {
       return [blend[key] doubleValue];
     };
@@ -1220,15 +1130,15 @@ double pointsPerInchForScreen(UIScreen *screen) {
       [raw addObject:@(v.y)];
       [raw addObject:@(v.z)];
     };
-    push3(rawPoint(face.leftEyeTransform.columns[3]));
-    push3(rawPoint(face.rightEyeTransform.columns[3]));
-    push3(rawAxis(face.leftEyeTransform.columns[2]));
-    push3(rawAxis(face.rightEyeTransform.columns[2]));
-    push3(rawPoint(simd_make_float4(lookAt, 1.0f)));
+    push3(leftEye);
+    push3(rightEye);
+    push3(leftDir);
+    push3(rightDir);
+    push3(target);
     push3(lookAt);
-    push3(rawAxis(simd_make_float4(1, 0, 0, 0)));
-    push3(rawAxis(simd_make_float4(0, 1, 0, 0)));
-    push3(rawAxis(simd_make_float4(0, 0, 1, 0)));
+    push3(faceX);
+    push3(faceY);
+    push3(faceZ);
     for (ARBlendShapeLocation key in @[
            ARBlendShapeLocationEyeLookUpLeft, ARBlendShapeLocationEyeLookUpRight,
            ARBlendShapeLocationEyeLookDownLeft, ARBlendShapeLocationEyeLookDownRight,
