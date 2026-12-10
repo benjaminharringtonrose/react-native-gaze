@@ -1,6 +1,6 @@
 {
   "name": "react-native-gaze",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "On-device eye gaze tracking for React Native (ARKit on iOS, MediaPipe on Android)",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",

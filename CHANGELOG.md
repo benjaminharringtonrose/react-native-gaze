@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+The research iris model on iOS adapts to each session, the implicit
+calibration can re-centre at launch and reach further toward the edges,
+and the example app calibrates at every launch.
 
 - Research (iOS, iris model): `Gaze.irisCalibration` adjusts the iris
   model's own weights to the session from a few calibration dots (ridge
