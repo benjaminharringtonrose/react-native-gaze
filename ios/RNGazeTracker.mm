@@ -3,6 +3,7 @@
 
 #import <ARKit/ARKit.h>
 #import <UIKit/UIKit.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -80,40 +81,53 @@ constexpr double kRightEyeModel[11][2] = {
 // ---- Experimental iris model (RFC 0002, Milestone 1) ----------------------
 // Adds the iris centre found by MediaPipe's iris_landmark network in each
 // eye crop (mm in the face-fixed crop, x right / y down, / 12 mm) to the
-// head + eye model above. Fitted by benchmarks/analysis on 7 sessions with
-// eye crops (one person, iPhone 17). Research only: see `irisModel`.
-// Rows: 1, headYaw, headPitch, irisX, irisY, eyeYaw, eyePitch, lookUp,
-// lookDown, lookIn, lookOut, squint, wide. Columns: yaw, pitch (radians).
-constexpr double kLeftIrisModel[13][2] = {
-    {-0.233138, -0.150003},  // 1
-    { 0.911799, -0.046484},  // headYaw
-    { 0.216724,  0.990861},  // headPitch
-    { 0.612557,  0.135956},  // irisX
-    { 0.304135, -0.795274},  // irisY
-    { 0.680306,  0.118514},  // eyeYaw
-    { 0.005247,  0.283055},  // eyePitch
+// head + eye model above, plus its squares and product, which bend the
+// iris-to-angle mapping toward the edges of the eye. Fitted by
+// benchmarks/analysis on 7 sessions with eye crops (one person, iPhone 17;
+// ridge 0.01 on standardised inputs). Research only: see `irisModel`.
+// Columns: yaw, pitch (radians).
+constexpr int kIrisModelTerms = 16;
+constexpr double kLeftIrisModel[kIrisModelTerms][2] = {
+    {-0.251901, -0.167220},  // 1
+    { 1.188356, -0.017010},  // headYaw
+    { 0.292844,  0.996693},  // headPitch
+    { 0.705354,  0.303095},  // irisX
+    {-0.125110, -0.568626},  // irisY
+    { 1.086455,  0.191774},  // eyeYaw
+    {-0.038702,  0.485829},  // eyePitch
     { 0.000000,  0.000000},  // lookUp
-    { 0.061824, -0.410763},  // lookDown
-    {-0.095788, -0.039380},  // lookIn
-    { 0.258825, -0.042439},  // lookOut
-    { 0.126726,  0.176144},  // squint
-    {-0.010964,  0.129976},  // wide
+    { 0.037251, -0.277173},  // lookDown
+    {-0.699454, -0.030366},  // lookIn
+    { 0.024671, -0.134097},  // lookOut
+    { 0.188321,  0.190603},  // squint
+    { 0.134090,  0.179876},  // wide
+    { 0.699765, -0.280951},  // irisX^2
+    { 1.667517, -0.828095},  // irisY^2
+    {-0.289233, -1.087555},  // irisX*irisY
 };
-constexpr double kRightIrisModel[13][2] = {
-    {-0.096144, -0.256469},  // 1
-    { 1.142300,  0.213490},  // headYaw
-    { 0.216451,  1.323850},  // headPitch
-    { 0.613724, -0.032347},  // irisX
-    { 0.099382, -0.641005},  // irisY
-    { 0.548387,  0.460661},  // eyeYaw
-    { 0.155204,  0.503598},  // eyePitch
+constexpr double kRightIrisModel[kIrisModelTerms][2] = {
+    {-0.117390, -0.238223},  // 1
+    { 1.474805,  0.419816},  // headYaw
+    { 0.248484,  1.236926},  // headPitch
+    { 0.543106, -0.274134},  // irisX
+    {-0.040669, -0.326597},  // irisY
+    { 0.944145,  1.575705},  // eyeYaw
+    { 0.196940,  0.597947},  // eyePitch
     { 0.000000,  0.000000},  // lookUp
-    {-0.126645, -0.346745},  // lookDown
-    { 0.602774,  0.004295},  // lookIn
+    {-0.094341, -0.197769},  // lookDown
+    { 0.588093, -0.777125},  // lookIn
     { 0.000000,  0.000000},  // lookOut
-    { 0.053024,  0.240609},  // squint
-    {-0.003140,  0.067689},  // wide
+    { 0.094249,  0.239889},  // squint
+    {-0.014697,  0.165641},  // wide
+    {-0.342710,  1.364373},  // irisX^2
+    { 0.026344, -0.953216},  // irisY^2
+    { 0.698571, -0.509155},  // irisX*irisY
 };
+// The iris centres seen in training (mm, min - 1 / max + 1). A reading
+// outside them is clamped, so a bad detection can't run the squared terms
+// off to a far corner. {minX, maxX, minY, maxY}.
+constexpr double kLeftIrisRange[4] = {-4.35, 3.84, -2.03, 4.94};
+constexpr double kRightIrisRange[4] = {-1.17, 5.63, -1.54, 6.39};
 
 struct Angles {
   double yaw;
@@ -168,19 +182,22 @@ inline simd_double2 modelEyeHit(const double (&model)[11][2],
 }
 
 // The iris model: `iris` is the iris centre in the eye crop, mm.
-inline simd_double2 irisEyeHit(const double (&model)[13][2],
+inline simd_double2 irisEyeHit(const double (&model)[kIrisModelTerms][2],
+                               const double (&range)[4],
                                simd_float3 eyePos,
                                simd_float3 eyeDir,
                                Angles head,
                                simd_float2 iris,
                                const double (&blend)[6]) {
   Angles eye = anglesOf(eyeDir);
-  const double x[13] = {
+  const double ix = std::clamp<double>(iris.x, range[0], range[1]) / 12.0;
+  const double iy = std::clamp<double>(iris.y, range[2], range[3]) / 12.0;
+  const double x[kIrisModelTerms] = {
       1.0,
       head.yaw,
       head.pitch,
-      iris.x / 12.0,
-      iris.y / 12.0,
+      ix,
+      iy,
       eye.yaw - head.yaw,
       eye.pitch - head.pitch,
       blend[0],
@@ -189,10 +206,13 @@ inline simd_double2 irisEyeHit(const double (&model)[13][2],
       blend[3],
       blend[4],
       blend[5],
+      ix * ix,
+      iy * iy,
+      ix * iy,
   };
   double yaw = 0;
   double pitch = 0;
-  for (int i = 0; i < 13; i++) {
+  for (int i = 0; i < kIrisModelTerms; i++) {
     yaw += x[i] * model[i][0];
     pitch += x[i] * model[i][1];
   }
@@ -806,9 +826,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
   BOOL usedIris = _irisNet != nil && [self irisForFrame:frame face:face out:iris];
   simd_double2 hit =
       usedIris
-      ? (irisEyeHit(kLeftIrisModel, leftEye, leftDir, head, iris[0], leftBlend) +
-         irisEyeHit(kRightIrisModel, rightEye, rightDir, head, iris[1],
-                    rightBlend)) *
+      ? (irisEyeHit(kLeftIrisModel, kLeftIrisRange, leftEye, leftDir, head,
+                    iris[0], leftBlend) +
+         irisEyeHit(kRightIrisModel, kRightIrisRange, rightEye, rightDir,
+                    head, iris[1], rightBlend)) *
           0.5
       : (modelEyeHit(kLeftEyeModel, leftEye, leftDir, head, leftBlend) +
          modelEyeHit(kRightEyeModel, rightEye, rightDir, head, rightBlend)) *

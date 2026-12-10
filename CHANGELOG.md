@@ -16,6 +16,10 @@
   model. The network is not bundled (see "Trying the iris model on a phone"
   in benchmarks/README.md); without it the usual model runs, and samples say
   which in `estimator`. The example app has a switch for it.
+  The iris centre enters with its squares and x*y product, which bend the
+  mapping toward the edges of the eye (1.50 cm before calibration and 1.19
+  after a 5-dot calibration on 7 recorded sessions, each held out, from 1.56
+  and 1.26), and is clamped to the range seen in training.
 - Research option `eyeCropFile` (iOS): records both eyes, cut out of every
   camera frame, to a file on the device, for developing an image-based gaze
   model (RFC 0002). Off by default; the example app's data collection has a

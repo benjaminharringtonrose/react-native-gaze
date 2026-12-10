@@ -304,19 +304,34 @@ export function HowItWorks({
             ]}
           />
           <Body>
-            The iris centre (divided by 12 mm) is added to the 11 inputs, so
-            each eye has 13 inputs and 26 weights. Those weights were fitted the
-            same way, on 7 recorded sessions that saved eye images
-            (kLeftIrisModel, kRightIrisModel).
+            The iris centre (divided by 12 mm) is added to the 11 inputs, along
+            with its two squares and the product of its x and y. The squares let
+            the mapping bend: near the corners of the eye the iris moves less
+            for the same turn of the eye, because the eyeball is round. So each
+            eye has 16 inputs and 32 weights, fitted the same way on 7 recorded
+            sessions that saved eye images (kLeftIrisModel, kRightIrisModel). An
+            iris reading outside what those sessions saw (plus 1 mm) is clamped,
+            so one bad detection can't fling the dot to a corner.
           </Body>
-          <Body>What it gained on the recordings, average error in cm:</Body>
+          <Body>
+            What it gained on the recordings, average error in cm (each session
+            scored by a model fitted without it):
+          </Body>
           <Readout
             rows={[
               ['', 'iris · built-in'],
-              ['no calib', '1.56 · 2.88'],
-              ['5-dot', '1.26 · 1.78'],
+              ['no calib', '1.50 · 2.88'],
+              ['5-dot', '1.19 · 1.78'],
             ]}
           />
+          <Body>
+            The squared terms took off about 0.06 cm before calibration and 0.07
+            after (it was 1.56 and 1.26 without them). Two other ideas did not
+            help: measuring the iris from the corners of the eye instead of from
+            the cut-out square (worse: 1.80 before calibration, 1.54 after; the
+            corners MediaPipe finds jitter more than the square drifts), and
+            trusting the eye nearer the camera more when the head turns.
+          </Body>
           <Body>
             It roughly halves the uncalibrated error. The goal set for it (0.9
             cm after a 5-dot calibration, and staying within 1 cm when you open
