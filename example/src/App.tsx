@@ -49,9 +49,18 @@ const libraryVersion: string = require('../../package.json').version;
 const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
 const IMPLICIT_ON_KEY = 'rngaze.example.implicitOn';
 const IRIS_KEY = 'rngaze.example.irisModel';
+const REACH_KEY = 'rngaze.example.fullReach';
 const LIGHT_KEY = 'rngaze.example.lightMode';
 
-type Section = 'home' | 'calibration' | 'learn' | 'settings';
+type Section = 'home' | 'calibration' | 'learn' | 'about';
+
+function loadFullReach(): boolean {
+  try {
+    return Settings.get(REACH_KEY) === true;
+  } catch {
+    return false;
+  }
+}
 
 function loadImplicit(): ImplicitCalibration {
   try {
@@ -138,7 +147,20 @@ function Main({
   const [section, setSection] = useState<Section>('home');
   // A per-axis shift and stretch of the built-in model's estimate, seeded by
   // the quick calibration and refined by every tap. Kept when switched off.
-  const [implicit] = useState(loadImplicit);
+  const [implicit] = useState(() => {
+    const c = loadImplicit();
+    c.horizontalReach = loadFullReach() ? 'full' : 'balanced';
+    return c;
+  });
+  // Feature flag: fit the horizontal stretch for full reach to the edges.
+  const [fullReach, setFullReachState] = useState(loadFullReach);
+  const setFullReach = (on: boolean) => {
+    setFullReachState(on);
+    implicit.horizontalReach = on ? 'full' : 'balanced';
+    try {
+      Settings.set({ [REACH_KEY]: on });
+    } catch {}
+  };
   const [implicitOn, setImplicitOnState] = useState(loadImplicitOn);
   const [implicitCount, setImplicitCount] = useState(() => implicit.count);
   // Research: the experimental iris model (iOS, needs the Core ML model in
@@ -341,10 +363,17 @@ function Main({
       title: 'App',
       items: [
         {
-          key: 'settings',
-          label: 'Settings',
-          icon: '⚙️',
-          hint: 'Light mode, model, about',
+          key: 'flags',
+          label: 'Feature flags',
+          icon: '⚑',
+          hint: 'Light mode, iris model, reach…',
+          opensFlags: true,
+        },
+        {
+          key: 'about',
+          label: 'About',
+          icon: 'ℹ️',
+          hint: 'Version and links',
         },
       ],
     },
@@ -395,17 +424,14 @@ function Main({
         </Text>
 
         <Card icon="👆" title="Learn from taps">
-          <SwitchRow
-            label="Implicit calibration"
-            value={implicitOn}
-            onValueChange={setImplicitOn}
-          />
           <Text style={ui.note}>
             {implicitOn && calibration
               ? 'Paused: the 9-dot calibration is set and takes precedence.'
               : implicitOn
                 ? `Starts from the 5-dot calibration and learns from every tap anywhere in the app: look at what you tap. ${implicitCount} taps learned.`
-                : 'Off: the built-in model is used as is.'}
+                : 'Off: the built-in model is used as is.'}{' '}
+            Turn it on or off, and choose full horizontal reach, in ⚑ Feature
+            flags.
           </Text>
           {implicitCount > 0 ? (
             <Button
@@ -468,39 +494,9 @@ function Main({
         </Card>
       </Page>
     );
-  } else if (section === 'settings') {
+  } else if (section === 'about') {
     content = (
       <Page>
-        <Card icon={light ? '☀️' : '🌙'} title="Display">
-          <SwitchRow
-            label="Light mode"
-            value={light}
-            onValueChange={onLightChange}
-          />
-          <Text style={ui.note}>
-            {light
-              ? 'On: a mostly white screen lights your face, which helps the camera in a dim room. Calibration dots appear on white.'
-              : 'Off: the dark theme. In a dim room, light mode lights your face and can help the camera.'}
-          </Text>
-        </Card>
-
-        {Platform.OS === 'ios' ? (
-          <Card icon="🧪" title="Gaze model">
-            <SwitchRow
-              label="Iris model (experimental)"
-              value={irisOn}
-              onValueChange={setIrisOn}
-            />
-            <Text style={ui.note}>
-              {irisOn
-                ? point?.sample.estimator === 'iris'
-                  ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
-                  : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
-                : 'Off: the built-in ARKit model. Switching on recalibrates.'}
-            </Text>
-          </Card>
-        ) : null}
-
         <Card icon="ℹ️" title="About">
           <View style={styles.badges}>
             <Badge label={`v${libraryVersion}`} />
@@ -612,6 +608,61 @@ function Main({
         onSelect={select}
         onTouch={onTouch}
         right={<Badge label={faceDetected ? 'Face' : 'No face'} tone={tone} />}
+        flags={
+          <>
+            <FlagGroup title="Display">
+              <SwitchRow
+                label="Light mode"
+                value={light}
+                onValueChange={onLightChange}
+              />
+              <Text style={ui.note}>
+                A mostly white screen lights your face, which helps the camera
+                in a dim room. Calibration dots appear on white.
+              </Text>
+            </FlagGroup>
+
+            <FlagGroup title="Calibration">
+              <SwitchRow
+                label="Learn from taps"
+                value={implicitOn}
+                onValueChange={setImplicitOn}
+              />
+              <Text style={ui.note}>
+                {implicitOn && calibration
+                  ? 'Paused while the 9-dot calibration is set.'
+                  : `Implicit calibration: starts from the 5-dot calibration and learns from every tap. ${implicitCount} taps learned.`}
+              </Text>
+              <SwitchRow
+                label="Full horizontal reach"
+                value={fullReach}
+                onValueChange={setFullReach}
+              />
+              <Text style={ui.note}>
+                {fullReach
+                  ? `On: the dot travels as far as your eyes and reaches the left and right edges, with a little more error and shake. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`
+                  : `Off: the stretch with the least average error, which stops the dot about 15% short of the left and right edges. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`}
+              </Text>
+            </FlagGroup>
+
+            {Platform.OS === 'ios' ? (
+              <FlagGroup title="Gaze model · experimental">
+                <SwitchRow
+                  label="Iris model"
+                  value={irisOn}
+                  onValueChange={setIrisOn}
+                />
+                <Text style={ui.note}>
+                  {irisOn
+                    ? point?.sample.estimator === 'iris'
+                      ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
+                      : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
+                    : 'Off: the built-in ARKit model. Switching on recalibrates.'}
+                </Text>
+              </FlagGroup>
+            ) : null}
+          </>
+        }
         footer={
           <>
             <Text style={ui.note}>
@@ -633,6 +684,22 @@ function Main({
   );
 }
 
+function FlagGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.flagGroup}>
+      <Text style={styles.flagGroupTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
 function Centered({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   const styles = useStyles();
@@ -647,6 +714,19 @@ function Centered({ children }: { children: React.ReactNode }) {
 const useStyles = themedStyles((colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.bg },
+    flagGroup: {
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      padding: 14,
+      gap: 8,
+    },
+    flagGroupTitle: {
+      fontSize: 12,
+      fontWeight: '600',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.text3,
+    },
     centered: {
       alignItems: 'center',
       justifyContent: 'center',
