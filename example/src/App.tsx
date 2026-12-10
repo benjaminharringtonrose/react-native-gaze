@@ -53,6 +53,9 @@ const IMPLICIT_ON_KEY = 'rngaze.example.learnFromTaps';
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
 const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
+// The 5-dot calibration's adjustment to the iris model's weights. Versioned
+// with the model's weights: an adjustment only fits the weights it was made on.
+const IRIS_ADJUSTMENT_KEY = 'rngaze.example.irisAdjustment.v1';
 // What the "Full horizontal reach" flag sets: halfway between the balanced
 // and the full stretch. Full overshot (up to ~112% of the way to the edges).
 const REACH_ON = 0.5;
@@ -106,6 +109,29 @@ function loadIrisOn(): boolean {
   return loadFlag(IRIS_KEY, true);
 }
 
+function loadIrisAdjustment(): number[] | null {
+  try {
+    const saved = Settings.get(IRIS_ADJUSTMENT_KEY);
+    if (typeof saved !== 'string' || saved === '') return null;
+    const parsed: unknown = JSON.parse(saved);
+    return Array.isArray(parsed) && parsed.every((v) => typeof v === 'number')
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Applies and saves the iris model's adjustment; null removes it. */
+function setIrisAdjustment(adjustment: ReadonlyArray<number> | null) {
+  Gaze.irisCalibration.set(adjustment ?? []);
+  try {
+    Settings.set({
+      [IRIS_ADJUSTMENT_KEY]: adjustment ? JSON.stringify(adjustment) : '',
+    });
+  } catch {}
+}
+
 function loadLight(): boolean {
   try {
     return Settings.get(LIGHT_KEY) === true;
@@ -155,7 +181,7 @@ function Main({
   // The section shown in the app's frame (the drawer switches it).
   const [section, setSection] = useState<Section>('home');
   // A per-axis shift and stretch of the built-in model's estimate, seeded by
-  // the quick calibration and refined by every tap. Kept when switched off.
+  // the 5-dot calibration and refined by every tap. Kept when switched off.
   const [implicit] = useState(() => {
     const c = loadImplicit();
     c.horizontalReach = loadFullReach() ? REACH_ON : 'balanced';
@@ -175,12 +201,18 @@ function Main({
   // Research: the experimental iris model (iOS, needs the Core ML model in
   // the app's Documents folder). Its estimate differs from the built-in
   // model's, so switching recalibrates.
-  const [irisOn, setIrisOnState] = useState(loadIrisOn);
+  const [irisOn, setIrisOnState] = useState(() => {
+    const on = loadIrisOn();
+    // The last 5-dot calibration's adjustment, until the next one.
+    if (on) Gaze.irisCalibration.set(loadIrisAdjustment() ?? []);
+    return on;
+  });
   const setIrisOn = (on: boolean) => {
     setIrisOnState(on);
     try {
       Settings.set({ [IRIS_KEY]: on });
     } catch {}
+    setIrisAdjustment(null);
     implicit.reset();
     saveImplicit(implicit);
     setImplicitCount(0);
@@ -196,12 +228,12 @@ function Main({
   useEffect(() => {
     if (supported && permission === 'granted' && !autoCalibrated) {
       setAutoCalibrated(true);
-      // Between sessions the estimate mostly shifts; the stretch learned
-      // before still holds, so two dots are enough to line it up again.
-      if (implicit.count > 0) setRecentering(true);
-      else setQuickCalibrating(true);
+      // The full 5-dot calibration every launch: on recorded sessions it
+      // beats re-centring a saved calibration (1.26 cm against 1.66 with the
+      // iris model), which no longer fits once the posture changes.
+      setQuickCalibrating(true);
     }
-  }, [supported, permission, autoCalibrated, implicit]);
+  }, [supported, permission, autoCalibrated]);
 
   const tracking =
     supported &&
@@ -209,7 +241,9 @@ function Main({
     !calibrating &&
     !quickCalibrating &&
     !recentering &&
-    !benchmarking;
+    !benchmarking &&
+    // Nothing on How it works uses the gaze, so the camera is off there.
+    section !== 'learn';
   const { point, faceDetected, status, error, observeTouch } = useGaze({
     enabled: tracking,
     calibration,
@@ -270,8 +304,11 @@ function Main({
       <QuickCalibration
         skipLabel={implicit.count > 0 ? 'Use saved' : 'Skip'}
         irisModel={irisOn}
+        adaptIris
         onSkip={() => setQuickCalibrating(false)}
-        onComplete={(pairs) => {
+        onComplete={(pairs, irisAdjustment) => {
+          // Already applied by the solve: the pairs are its estimates.
+          if (irisAdjustment) setIrisAdjustment(irisAdjustment);
           if (pairs.length >= 3) {
             // A fresh start: the posture may have changed since last time.
             implicit.reset();
@@ -446,16 +483,7 @@ function Main({
 
   let content: React.ReactNode;
   if (section === 'learn') {
-    content = (
-      <HowItWorks
-        point={point}
-        faceDetected={faceDetected}
-        implicit={implicit}
-        nineDot={calibration !== null}
-        irisOn={irisOn}
-        onTouch={onTouch}
-      />
-    );
+    content = <HowItWorks onTouch={onTouch} />;
   } else if (section === 'calibration') {
     content = (
       <Page>
@@ -491,8 +519,9 @@ function Main({
 
         <Card icon="⏱" title="5-dot calibration">
           <Text style={ui.note}>
-            Five dots, about 9 seconds. Runs at the first launch; redo it when
-            you change position (sitting, standing, lying down). It restarts the
+            Five dots, about 9 seconds. Runs at every launch; redo it when you
+            change position (sitting, standing, lying down). With the iris model
+            it also adjusts the model to you and this session. It restarts the
             tap learning from the new dots.
           </Text>
           <Button
@@ -501,9 +530,9 @@ function Main({
             onPress={() => setQuickCalibrating(true)}
           />
           <Text style={ui.note}>
-            Re-centre: two dots, about 3.5 seconds. Runs at every later launch.
-            It keeps the stretch learned so far and only lines the estimate up
-            again, which is what mostly changes from one session to the next.
+            Re-centre: two dots, about 3.5 seconds. Quicker but less accurate
+            than the 5-dot calibration: it keeps the stretch learned so far and
+            only lines the estimate up again.
           </Text>
           <Button
             label="Re-centre"

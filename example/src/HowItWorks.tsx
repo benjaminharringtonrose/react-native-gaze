@@ -1,51 +1,48 @@
 // "How it works": a long, plain-language walk through everything between the
-// front camera and the teal dot, as the library and this example do it today.
-// The numbers quoted come from benchmarks/README.md and the constants in
-// ios/RNGazeTracker.mm, ios/RNGazeIris.mm and src/. Keep them in step.
+// front camera and the teal dot, as the library and this example do it today,
+// with diagrams (diagrams.tsx). The numbers quoted come from
+// benchmarks/analysis/iris_calibrate.py, benchmarks/README.md and the
+// constants in ios/RNGazeTracker.mm, ios/RNGazeIris.mm and src/. Keep them in
+// step.
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import type {
-  GazePoint,
-  ImplicitCalibration,
-  NormalizedPoint,
-} from 'react-native-gaze';
 import { mono, radius, themedStyles } from './theme';
-import { Body, Callout, Card, H2, Note, Page, Readout } from './ui';
+import {
+  AnglesDiagram,
+  BarChart,
+  CalibrationLayersDiagram,
+  CurveDiagram,
+  DotTimelineDiagram,
+  DwellDiagram,
+  EyeCropDiagram,
+  FiveDotsDiagram,
+  FrameRateDiagram,
+  IrisOffsetDiagram,
+  PairedBars,
+  PenaltyDiagram,
+  PipelineDiagram,
+  ReachDiagram,
+  ResidualDiagram,
+  SideViewDiagram,
+  SmoothingDiagram,
+  StretchShiftDiagram,
+  Table,
+  TapWindowDiagram,
+  TimidArkitDiagram,
+  TwoEyesDiagram,
+  WeightsDiagram,
+} from './diagrams';
+import { Body, Callout, H2, Note, Page } from './ui';
 
 type Props = {
-  point: GazePoint | null;
-  faceDetected: boolean;
-  /** The app's implicit calibration, when it is in use. */
-  implicit: ImplicitCalibration | null;
-  /** True when a 9-dot calibration is set (it takes precedence). */
-  nineDot: boolean;
-  irisOn: boolean;
   /** Shows the title and a Back link (when not inside the app's frame). */
   onClose?: () => void;
   onTouch?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
 };
 
-const deg = (rad: number) => `${((rad * 180) / Math.PI).toFixed(1)}°`;
-const pct = (p: NormalizedPoint) =>
-  `x ${(p.x * 100).toFixed(1).padStart(5)}%  y ${(p.y * 100)
-    .toFixed(1)
-    .padStart(5)}%`;
-
-export function HowItWorks({
-  point,
-  faceDetected,
-  implicit,
-  nineDot,
-  irisOn,
-  onClose,
-  onTouch,
-}: Props) {
+export function HowItWorks({ onClose, onTouch }: Props) {
   const styles = useStyles();
   const ios = Platform.OS === 'ios';
-  const s = point?.sample;
-  const raw = s ? { x: s.estimateX, y: s.estimateY } : null;
-  const corrected = raw && implicit && !nineDot ? implicit.apply(raw) : raw;
-  const c = implicit?.correction;
 
   return (
     <Page
@@ -60,83 +57,20 @@ export function HowItWorks({
         ones measured on a real phone.
       </Body>
 
-      <Card icon="📡" title="Right now, on this phone">
-        <Note>
-          Live values for each step below, updated every frame. Look around the
-          screen and watch them change.
-        </Note>
-        <Readout
-          rows={[
-            ['face', faceDetected ? 'in view' : 'not in view'],
-            ['model', s?.estimator ?? (ios ? '—' : 'mediapipe')],
-            ...(ios
-              ? ([['iris switch', irisOn ? 'on' : 'off']] as [string, string][])
-              : []),
-            [
-              'distance',
-              s && s.faceDistance > 0
-                ? `${(s.faceDistance * 100).toFixed(1)} cm`
-                : '—',
-            ],
-            ['head yaw', s ? deg(s.headYaw) : '—'],
-            ['head pitch', s ? deg(s.headPitch) : '—'],
-            ['head roll', s ? deg(s.headRoll) : '—'],
-            [
-              'blink L/R',
-              s
-                ? `${s.leftEyeBlink.toFixed(2)} / ${s.rightEyeBlink.toFixed(2)}`
-                : '—',
-            ],
-            ['1 model', raw ? pct(raw) : '—'],
-            [
-              '2 personal',
-              nineDot
-                ? '9-dot model'
-                : corrected && implicit
-                  ? pct(corrected)
-                  : 'off',
-            ],
-            [
-              '3 smoothed',
-              point ? pct({ x: point.normalizedX, y: point.normalizedY }) : '—',
-            ],
-            [
-              'dot (pt)',
-              point ? `x ${point.x.toFixed(0)}  y ${point.y.toFixed(0)}` : '—',
-            ],
-            ...(c && !nineDot
-              ? ([
-                  [
-                    'stretch',
-                    `x ×${c.x.scale.toFixed(2)}  y ×${c.y.scale.toFixed(2)}`,
-                  ],
-                  [
-                    'shift',
-                    `x ${(c.x.offset * 100).toFixed(1)}%  y ${(
-                      c.y.offset * 100
-                    ).toFixed(1)}%`,
-                  ],
-                  ['taps', String(implicit?.count ?? 0)],
-                ] as [string, string][])
-              : []),
-          ]}
-        />
-        <Note>
-          Screen positions are fractions of the screen: x 0% is the left edge,
-          100% the right; y 0% is the top, 100% the bottom. “1 model” is the
-          gaze model’s own guess, “2 personal” after your calibration, “3
-          smoothed” is where the dot is drawn.
-        </Note>
-      </Card>
-
       <H2>The big picture</H2>
-      <Body>About 30 times a second the app goes through the same chain:</Body>
+      <Body>
+        About 30 times a second the app runs the same chain, from the camera to
+        the teal dot. Each box below is a section of this page.
+      </Body>
+      <PipelineDiagram />
       <Steps
         items={[
-          'The front camera sees your face. On iPhone, ARKit and the TrueDepth (Face ID) camera turn each frame into a 3D face: where the head is, which way it points, where each eyeball is and which way ARKit thinks it is turned, plus about 50 “blendshapes” (how far each eyelid is closed, how much each eye looks up, down, in or out).',
-          'A small mathematical model turns those measurements into the direction each eye is actually looking. This is the part this project has been improving.',
-          'Each eye’s line of sight is followed until it hits the plane of the phone’s screen. The two hits are averaged and converted to a point on the screen.',
-          'A personal correction (your 5-dot calibration and launch re-centre, plus taps when “Learn from taps” is on, or the 9-dot calibration) removes what is left of the error for you, in your posture.',
+          'The front camera sees your face. On iPhone, ARKit and the TrueDepth (Face ID) camera turn each frame into a 3D face: where the head is and which way it points, where each eyeball is and which way ARKit thinks it is turned, and 52 “blendshapes” (how far each eyelid is closed, how much each eye looks up, down, in or out).',
+          'Each eye is cut out of the camera picture as a small square that is fixed to your face.',
+          'A neural network finds the centre of the iris in each square.',
+          'A small mathematical model (16 inputs per eye, each multiplied by a weight and added up) turns all of that into the direction each eye is actually looking.',
+          'Each eye’s line of sight is followed until it hits the glass. The two hits are averaged and converted to a point on the screen.',
+          'Your calibration corrects what is left of the error for you, in this posture, today.',
           'A smoothing filter takes out the tiny frame-to-frame jitter without making the dot slow.',
           'The app draws the dot, and the gaze buttons check where it rests.',
         ]}
@@ -160,10 +94,11 @@ export function HowItWorks({
             All of this comes from Apple; the library does not run its own face
             detector on iPhone.
           </Body>
+          <FrameRateDiagram />
           <Body>
             Frames arrive at the camera’s rate (often 60 a second). The library
             processes at most 30 a second by default (maxFrameRate) and skips
-            the rest. In the default “efficient” mode it also asks ARKit for the
+            the rest. In the default “efficient” mode it asks ARKit for the
             slowest camera format that still delivers 30, to save battery;
             “responsive” mode keeps ARKit’s default for the lowest delay.
           </Body>
@@ -175,19 +110,20 @@ export function HowItWorks({
           including the outline of each eye and the centre of each iris, plus
           the head’s rotation. Android phones have no depth camera, so the gaze
           model there is a rough one and calibration matters more. The rest of
-          this page describes iPhone in detail; steps 4 to 6 are the same on
-          both.
+          this page describes iPhone in detail; smoothing and the dot work the
+          same on both.
         </Body>
       )}
 
-      <H2>2 · Putting everything in one coordinate system</H2>
+      <H2>2 · One coordinate system</H2>
       <Body>
         Everything is converted into “view space”, measured in metres with the
         camera at the origin: x points to your right as you look at the screen,
         y points up, and z points out of the screen toward your face. The screen
         itself is the flat plane z = 0, hanging down from the camera.
       </Body>
-      <Body>From the face anchor the library takes, in view space:</Body>
+      <SideViewDiagram />
+      <Body>From ARKit’s face anchor the library takes, in view space:</Body>
       <Bullets
         items={[
           'The centre of each eyeball (a 3D point).',
@@ -197,10 +133,11 @@ export function HowItWorks({
         ]}
       />
       <Body>
-        Directions are then described by two angles, like a compass and a tilt:
-        yaw (turning left and right) and pitch (tilting up and down), both
-        measured toward the screen.
+        Directions are described by two angles, like a compass and a tilt: yaw
+        (turning left and right) and pitch (tilting up and down), both measured
+        from straight at the screen.
       </Body>
+      <AnglesDiagram />
       <Code>
         {'yaw   = atan2(d.x, d.z)\npitch = atan2(d.y, √(d.x² + d.z²))'}
       </Code>
@@ -212,236 +149,372 @@ export function HowItWorks({
 
       <H2>3 · Why ARKit’s own eye direction is not enough</H2>
       <Body>
-        The obvious approach is to take ARKit’s eye directions (or its look-at
-        point) and see where they hit the screen. That is what the very first
-        version did, and on an iPhone 17 it was off by 8.9 cm on average, about
-        16° of visual angle: most of the screen’s height.
+        The obvious approach is to take ARKit’s eye directions and see where
+        they hit the screen. That is what the very first version did, and on an
+        iPhone 17 it was off by 8.9 cm on average, about 16° of visual angle:
+        most of the screen’s height.
       </Body>
+      <TimidArkitDiagram />
       <Body>
         Recordings showed why. ARKit reports each eye’s rotation at only about a
-        half to a third of the real angle, and with an offset that changes when
-        you tilt your head. ARKit’s eye angles come from its face model, not
-        from finding the pupil in the image, so they are smooth and stable but
-        too timid. The error was almost entirely a consistent bias (8.9 cm), not
+        third to a half of the real angle, with an offset that changes when you
+        tilt your head. ARKit’s eye angles come from its face model, not from
+        finding the pupil in the picture, so they are smooth and stable but too
+        timid. The error was almost entirely a consistent bias (8.9 cm), not
         noise: the frame-to-frame jitter was only 0.06 cm. A consistent error
-        can be learned and removed, which is what the next step does.
+        can be learned and removed, which is what the gaze model does. Learning
+        it from ARKit’s signals alone took the error from 8.9 cm to 2.1 cm. To
+        do better, the model needed to see the eye itself.
       </Body>
-
-      <H2>4 · The gaze model</H2>
-      <Body>
-        For each eye separately, the library computes the real gaze angles as a
-        weighted sum of 11 inputs:
-      </Body>
-      <Code>
-        {
-          'gaze yaw   = w₀ + w₁·headYaw + w₂·headPitch\n           + w₃·eyeYaw + w₄·eyePitch\n           + w₅·lookUp + w₆·lookDown + w₇·lookIn\n           + w₈·lookOut + w₉·squint + w₁₀·wide\ngaze pitch = the same 11 inputs, other weights'
-        }
-      </Code>
-      <Body>
-        That is 22 numbers per eye (11 for yaw, 11 for pitch), 44 in all. They
-        were found offline by benchmarks/analysis/fit_gaze.py: you looked at
-        dots at known places on the screen in 8 recorded sessions (sitting,
-        standing, lying down, phone near and far), and a ridge regression (a
-        least-squares fit that is discouraged from using extreme weights) picked
-        the numbers that put the gaze closest to the dots. They are compiled
-        into the app as constants (kLeftEyeModel, kRightEyeModel in
-        RNGazeTracker.mm).
-      </Body>
-      <Body>
-        Some of the weights say exactly what the recordings showed. For the left
-        eye, the gaze yaw gets 1.64 × ARKit’s eye yaw: ARKit’s eye turn is
-        boosted by about 64% beyond its face value (plus help from the
-        blendshapes, which also move with the eye). The head’s own yaw and pitch
-        enter with weights near 1, because turning your head turns your gaze
-        with it. The lid shapes (squint, wide, look down) mostly move the
-        vertical angle, because the lids follow the eye up and down.
-      </Body>
-      <Body>
-        Each eye’s gaze direction is then followed from that eyeball’s centre
-        until it reaches the screen plane z = 0:
-      </Body>
-      <Code>
-        {
-          'direction = (tan yaw, tan pitch / cos yaw, 1)\nt = −eye.z\nhit = eye.xy + t · direction.xy'
-        }
-      </Code>
-      <Body>
-        The two eyes’ hit points are averaged. The average is in metres relative
-        to the camera, so it is converted to screen points: the camera sits
-        about 18 points above the top of the screen area, the screen centre is
-        half the screen width to its side, and iPhone screens have about 153
-        points per inch (163 on older 2× screens). The result is divided by the
-        screen size to give the 0–100% position in the live readout (“1 model”).
-        It is allowed to run off the screen (down to −100% and up to 200%)
-        rather than being pinned to the edge, so the next step can still correct
-        it.
-      </Body>
-      <Callout>
-        With this model, on fresh recordings it was not fitted to, the average
-        error dropped from 8.9 cm to 2.1 cm (3.6°) at 33 cm from the face, and
-        the bottom row of the screen, which the first version could not reach at
-        all, is tracked. It is fitted to one person so far; other people will
-        usually see a larger error until the personal correction kicks in.
-      </Callout>
 
       {ios ? (
         <>
-          <H2>4b · The iris model (experimental)</H2>
+          <H2>4 · Finding the iris</H2>
           <Body>
-            ARKit never actually looks for your pupil, which limits the model
-            above. The iris model, behind the “Iris model” switch in ⚑ Feature
-            flags, adds what the camera really sees: where the iris is in each
-            eye. It is on by default in this app, but only runs if the model
-            file has been copied onto the phone; otherwise the model above runs.
+            The iris model (the “Iris model” switch in ⚑ Feature flags, on by
+            default) adds what the camera really sees: where the iris is in each
+            eye. It runs only if the network file has been copied onto the
+            phone; otherwise the ARKit-only model runs, and the live readout’s
+            “model” row says “arkit” instead of “iris”.
           </Body>
-          <Body>How it finds the iris, every frame and for each eye:</Body>
+          <EyeCropDiagram />
           <Steps
             items={[
-              'Cut out the eye. A square 36 mm on a side is laid on your face, centred 10 mm in front of the eyeball’s centre (about where the iris sits) and turning with your head. It is sampled from the camera’s black-and-white (luma) image at 144 × 144 pixels, 0.25 mm per pixel, which is about the camera’s own resolution at 30 cm, so no detail is lost. Because the square is fixed to the face, tilting or turning your head does not move the eye around inside it.',
-              'Prepare it for the network. The 144-pixel square is padded on every side (by repeating its edge pixels) to 274 pixels, so the eye takes up the share of the picture the network was trained on. The left eye is flipped left-to-right, because the network expects a right-side eye. The result is shrunk to 64 × 64 pixels by averaging (area resampling), and the grey value is copied into red, green and blue, scaled to 0–1.',
-              'Run the network. This is Google MediaPipe’s iris_landmark network (Apache 2.0), converted to Apple’s Core ML format so it runs on the phone’s Neural Engine or GPU. It returns 5 iris points; the library uses the first, the iris centre.',
-              'Map it back. The centre is scaled back up to the 274-pixel picture, un-flipped for the left eye, the padding is removed, and it is converted to millimetres from the middle of the eye square: x to the right, y down.',
+              'Cut out the eye. A square 36 mm on a side is laid on your face, centred 10 mm in front of the eyeball’s centre (about where the iris sits) and turning with your head. It is sampled from the camera’s black-and-white (luma) image at 144 × 144 pixels, 0.25 mm per pixel: about the camera’s own resolution at 30 cm, so no detail is lost. Because the square is fixed to the face, turning or tilting your head does not move the eye around inside it.',
+              'Prepare it for the network. The square is padded on every side, by repeating its edge pixels, to 274 pixels, so the eye takes up the share of the picture the network was trained on. The left eye is flipped left-to-right, because the network expects a right eye. The result is shrunk to 64 × 64 pixels by averaging, and the grey value is copied into red, green and blue, scaled to 0–1.',
+              'Run the network: Google MediaPipe’s iris_landmark (Apache 2.0), converted to Apple’s Core ML format so it runs on the phone’s Neural Engine or GPU. It returns 5 iris points: the centre and 4 points on the edge. The library uses the centre.',
+              'Map it back: scaled up to the 274-pixel picture, un-flipped for the left eye, the padding removed, and converted to millimetres from the middle of the square, x to the right and y down.',
             ]}
           />
+          <IrisOffsetDiagram />
           <Body>
-            The iris centre (divided by 12 mm) is added to the 11 inputs, along
-            with its two squares and the product of its x and y. The squares let
-            the mapping bend: near the corners of the eye the iris moves less
-            for the same turn of the eye, because the eyeball is round. So each
-            eye has 16 inputs and 32 weights, fitted the same way on 7 recorded
-            sessions that saved eye images (kLeftIrisModel, kRightIrisModel). An
-            iris reading outside what those sessions saw (plus 1 mm) is clamped,
-            so one bad detection can't fling the dot to a corner.
+            The phone’s version of this was checked against a research version
+            on a Mac: over 6 recorded sessions (more than 11,000 frames) they
+            found the same iris centres to within 0.19 mm, less than one pixel.
+            On a live session the phone’s estimate matched the offline model to
+            0.01 cm. When the live iris model misbehaves, the cause is the
+            conditions (light, focus, distance), not the code: it needs a
+            well-lit face, because in a dim room the eye images are dark and
+            noisy and the iris centre wanders.
           </Body>
+
+          <Text style={styles.h3}>What was tried to see the iris better</Text>
           <Body>
-            What it gained on the recordings, average error in cm (each session
-            scored by a model fitted without it):
+            One network pixel covers about 1.1 mm of your face, and a fraction
+            of a millimetre of iris movement is a big change in gaze, so it
+            looked like the network’s detail was the limit. These were tried,
+            each on all recordings, scoring the error after calibration:
           </Body>
-          <Readout
+          <BarChart
+            unit=" cm"
+            max={1.8}
+            labelWidth={140}
+            caption="Tighter crops (smaller canvas = eye bigger in the network’s picture), error after a 5-dot calibration, 8 recordings. The standard framing (274) is best: the network was trained on that framing, and with the eye bigger its answers wobble more from frame to frame, not less (0.07 mm at 274, 0.18 mm at 96)."
+            bars={[
+              { label: '274 px (standard)', value: 1.36, tone: 'teal' },
+              { label: '220 px', value: 1.46, tone: 'muted' },
+              { label: '180 px', value: 1.38, tone: 'muted' },
+              { label: '144 px (no padding)', value: 1.39, tone: 'muted' },
+              { label: '120 px', value: 1.48, tone: 'muted' },
+              { label: '96 px', value: 1.73, tone: 'red' },
+            ]}
+          />
+          <Table
             rows={[
-              ['', 'iris · built-in'],
-              ['no calib', '1.50 · 2.88'],
-              ['5-dot', '1.19 · 1.78'],
+              ['Also tried', 'Result'],
+              ['Iris measured from the eye corners', 'worse (1.54 vs 1.26)'],
+              ['Average of all 5 iris points', 'no change'],
+              ['Average over 16 sub-pixel shifts', '−0.03 cm, not worth it'],
+              [
+                'Apple Vision’s pupils instead',
+                'same (1.57 vs 1.56), 2.5× shakier',
+              ],
+              ['Averaging two framings', '−0.04 cm for 2× the work'],
+              ['More recordings in the fit', 'no change after calibration'],
             ]}
           />
           <Body>
-            The squared terms took off about 0.06 cm before calibration and 0.07
-            after (it was 1.56 and 1.26 without them). Two other ideas did not
-            help: measuring the iris from the corners of the eye instead of from
-            the cut-out square (worse: 1.80 before calibration, 1.54 after; the
-            corners MediaPipe finds jitter more than the square drifts), and
-            trusting the eye nearer the camera more when the head turns.
+            None moved the calibrated error by more than about 0.05 cm, so the
+            iris reading is about as good as this network gives. What was left
+            to improve was the calibration, section 7.
           </Body>
-          <Body>
-            It roughly halves the uncalibrated error. The goal set for it (0.9
-            cm after a 5-dot calibration, and staying within 1 cm when you open
-            your eyes wide or narrow them) was not reached, so it is not on by
-            default.
-          </Body>
-          <Body>
-            The main problem is the eyelids. When you open your eyes wide or
-            squint, the estimate moves by 1 to 1.6 cm even though you are
-            looking at the same spot (2.9 to 3.5 cm for the built-in model, so
-            still better). The lids cover part of the iris, which moves the
-            centre the network sees, and ARKit’s blendshapes do not describe the
-            lids precisely enough to undo it. Two fixes were tried and did not
-            help: fitting the iris edge only where the lids leave it uncovered
-            (in dim, shadowed eye corners there was no usable edge in half the
-            frames), and feeding measured lid openness into the model.
-          </Body>
-          <Body>
-            The phone’s version of this was checked against the research version
-            on a Mac: the same C++ code run over 6 recorded sessions (over
-            11,000 frames) found the same iris centres as the offline Python to
-            within 0.19 mm, less than one pixel. So when the live iris model
-            misbehaves, the cause is the conditions (light, focus, distance),
-            not the code. It needs a well-lit face: in a dim room the eye images
-            are dark and noisy and the iris centre wanders.
-          </Body>
-          <Note>
-            Setup for research builds: copy iris_landmark.mlpackage into the
-            app’s Documents folder (see “Trying the iris model on a phone” in
-            benchmarks/README.md). The first start compiles it once and keeps
-            the compiled copy. The live readout’s “model” row says “iris” when
-            it is running and “arkit” when not.
-          </Note>
         </>
       ) : null}
 
-      <H2>5 · Making it yours: calibration</H2>
+      <H2>{ios ? '5' : '4'} · The gaze model</H2>
       <Body>
-        Faces, eyes and the way people hold a phone differ, so a model fitted on
-        one person is off by a consistent amount for someone else, or in a new
-        posture. This example offers three ways to correct that.
+        For each eye separately, the gaze angles are a weighted sum of 16 inputs
+        (with the iris model; the ARKit-only model uses the same inputs minus
+        the five iris ones):
+      </Body>
+      <Code>
+        {
+          'gaze yaw = w₀\n  + w₁·headYaw  + w₂·headPitch\n  + w₃·irisX    + w₄·irisY\n  + w₅·eyeYaw   + w₆·eyePitch      (ARKit)\n  + w₇·lookUp   + w₈·lookDown\n  + w₉·lookIn   + w₁₀·lookOut\n  + w₁₁·squint  + w₁₂·wide\n  + w₁₃·irisX²  + w₁₄·irisY²  + w₁₅·irisX·irisY\n\ngaze pitch = the same 16 inputs, other weights'
+        }
+      </Code>
+      <Body>
+        The iris position goes in divided by 12 mm (about the eyeball’s radius,
+        which makes it roughly an angle in radians). An iris reading outside the
+        range seen in the recordings is clamped to it, so one bad detection
+        can’t fling the dot to a corner. The squared terms let the mapping bend:
+      </Body>
+      <CurveDiagram />
+      <Body>
+        So each eye has 16 weights for yaw and 16 for pitch: 64 numbers for both
+        eyes. They were fitted offline (benchmarks/analysis/iris_calibrate.py)
+        on 9 recorded sessions: sitting with the phone at the face and at the
+        chest, standing, lying down three times, and three sessions of opening
+        the eyes wide and narrowing them. In each you looked at 35 to 45 dots at
+        known places. A ridge regression (a least-squares fit that is
+        discouraged from extreme weights) picked the weights that put the gaze
+        closest to the dots. Inputs that barely changed in those recordings are
+        left out (their weights are zero), because a fit can give such an input
+        a huge weight that would throw the dot off the first time it does
+        change. They are compiled into the app as kLeftIrisModel and
+        kRightIrisModel in RNGazeTracker.mm.
+      </Body>
+      <Body>What the fitted model listens to:</Body>
+      <WeightsDiagram />
+      <Body>
+        Head turn and the iris dominate left–right; head tilt, ARKit’s eye
+        pitch, the iris height and its square dominate up–down. The two eyes
+        lean on different inputs: each eye’s fit finds whatever combination
+        works for that eye, and since many inputs move together (when the iris
+        moves, ARKit’s eye angle and the blendshapes move too), the weight can
+        land on any of them.
       </Body>
 
-      <Text style={styles.h3}>
-        5-dot calibration (runs at the first launch)
-      </Text>
+      <H2>{ios ? '6' : '5'} · From two angles to a point on the screen</H2>
       <Body>
-        A dot appears in the centre and then near each corner (10% in from the
-        edges). For each dot the app waits 0.7 s for your eyes to land, then
-        records 1 s of the model’s estimates and takes the median (the middle
-        value, which ignores the odd blink or glance). A dot needs at least 8
-        frames with your face in view to count, and the calibration needs 3 of
-        the 5 dots. The pairs “where the model said” and “where the dot was”
-        then seed the implicit calibration below, replacing whatever it had
-        learned before (your posture may have changed).
+        Each eye’s gaze direction is followed from that eyeball’s centre until
+        it reaches the screen plane z = 0:
+      </Body>
+      <Code>
+        {
+          'direction = (tan yaw, tan pitch / cos yaw, 1)\nt   = −eye.z\nhit = eye.xy + t · direction.xy'
+        }
+      </Code>
+      <TwoEyesDiagram />
+      <Body>
+        The average is in metres from the camera. It becomes a screen position:
+        the camera sits about 18 points above the top of the screen area, the
+        screen’s centre is half a screen width to its side, and iPhone screens
+        have about 153 points per inch (163 on older 2× screens). Divided by the
+        screen size, that gives the 0–100% position in the live readout (“1
+        model”). It may run off the screen (down to −100% and up to 200%) rather
+        than being pinned to the edge, so the calibration can still pull it
+        back.
+      </Body>
+      <Callout>
+        Without calibration, on recordings it was not fitted to: 2.06 cm with
+        the iris model, at about 30 cm from the face. That is the model for
+        everyone. The next section makes it yours.
+      </Callout>
+
+      <H2>{ios ? '7' : '6'} · Making it yours: calibration</H2>
+      <Body>
+        A model fitted on recordings of one person is off by a consistent amount
+        for someone else, in another posture, or even for the same person on
+        another day: ARKit places the eyeball a little differently each session,
+        and 1 mm there moves the dot by 3 to 5 cm. Calibration measures that for
+        you and corrects it. It is built in layers:
+      </Body>
+      <CalibrationLayersDiagram />
+
+      <Text style={styles.h3}>Step 1 · The 5 dots</Text>
+      <Body>
+        At every launch the 5-dot calibration opens and waits for you to tap
+        Start, so you can pick the phone up and settle into the position you
+        will use. The camera is already running, and the screen tells you
+        whether it sees your face.
+      </Body>
+      <FiveDotsDiagram />
+      <DotTimelineDiagram />
+      <Body>
+        For each dot the app waits 0.7 s for your eyes to land, then records for
+        1 s. Two things are recorded at once. In JavaScript, the model’s
+        estimate for every frame (for the stretch and shift, and as a fallback).
+        In the native tracker, with the iris model, each frame’s full set of
+        inputs: both eyes’ 16 inputs and both eyeball positions, labelled with
+        the dot. A dot needs at least 8 frames with your face in view to count.
       </Body>
 
-      <Text style={styles.h3}>Re-centre (runs at every later launch)</Text>
+      <Text style={styles.h3}>Step 2 · Adjusting the model to you</Text>
       <Body>
-        Two dots, above and below the centre, timed like the 5-dot calibration.
-        From one session to the next the estimate mostly shifts: ARKit places
-        your eyes a little differently each time, and the iris model reads the
-        iris against that place, so 1 mm there moves the dot by 3 to 5 cm. A
-        shift needs only one or two points to measure, while the stretch needs
-        the corners. So the re-centre keeps the stretch already learned and
-        measures only the shift. It moves every saved observation by that shift,
-        so taps keep refining from there instead of pulling it back.
+        This is the part that runs natively when the last dot is done
+        (solveIrisCalibration in RNGazeTracker.mm). It works on the ~150
+        recorded frames, for each eye separately.
       </Body>
       <Body>
-        On the recorded sessions (calibrated in one session, used in another),
-        average error in cm:
+        a) The angles that would have been right. For each frame the dot’s place
+        on the glass is known in metres (from its screen position, the camera
+        offset and the points per inch), and ARKit says where your eyeball was.
+        The direction from eyeball to dot gives the yaw and pitch that would
+        have hit the dot.
       </Body>
-      <Readout
-        rows={[
-          ['saved, as is', '2.99'],
-          ['2-dot re-centre', '1.45'],
-          ['fresh 5-dot', '1.29'],
+      <ResidualDiagram />
+      <Body>
+        b) The gap. The model’s own yaw and pitch for that frame (its 16 inputs
+        times the fitted weights) are subtracted. What is left is what the
+        adjustment should explain.
+      </Body>
+      <Code>
+        {
+          'gap = angle to the dot − model angle\n(yaw and pitch, every frame, each eye)'
+        }
+      </Code>
+      <Body>
+        c) Same units for every input. The inputs live on very different scales
+        (head pitch varies by about 0.08 rad, iris x by 0.08, the squint
+        blendshape by 0.06, iris x² by 0.01). Each is standardised: minus its
+        average over the recordings, divided by its typical spread. Now a change
+        of 1 means “one typical variation” for every input, so one penalty can
+        be fair to all of them.
+      </Body>
+      <Body>
+        d) The fit with a penalty. It looks for small changes Δ to the 16
+        weights that close the gaps, while paying for every change:
+      </Body>
+      <Code>
+        {
+          'minimise   Σ (gap − Δ·inputs)²        over the ~150 frames\n         + 2 · frames · Σ Δᵢ²       for every input but the constant\n\n(yaw and pitch each get their own Δ)'
+        }
+      </Code>
+      <PenaltyDiagram />
+      <Body>
+        Without the penalty, 16 free weights per angle would chase the noise in
+        5 dots and make the model worse everywhere else. With it, the changes
+        stay small unless the dots clearly ask for them. The constant (an
+        overall shift of the angle) is free, because a shift is the most common
+        thing a new session needs. Inputs the fitted model leaves out stay out.
+      </Body>
+      <Body>
+        e) Solving it. The minimum is where the derivative is zero, which gives
+        16 linear equations in 16 unknowns per eye (with two right-hand sides,
+        yaw and pitch). They are solved directly by Gaussian elimination in a
+        fraction of a millisecond. The answer is converted back from
+        standardised to the model’s own units and added to the fitted weights:
+        64 small changes, applied to every frame from then on.
+      </Body>
+      <Body>
+        f) Safety checks. With fewer than 30 frames or fewer than 3 dots it does
+        nothing and the calibration uses the stretch and shift alone; the same
+        if any number comes out not finite. With the iris model off there is
+        nothing to adjust, and only the stretch and shift are fitted.
+      </Body>
+      <Body>Why a penalty strength of 2, on the 9 recordings:</Body>
+      <BarChart
+        unit=" cm"
+        max={1.4}
+        labelWidth={130}
+        caption="Error on the dots not used for calibration in each recording, after adjusting the model to its 5 dots, by penalty strength. Weaker overfits the 5 dots; stronger barely moves the model, and at the extreme it is the same as not adjusting. 1 to 3 are equally good; 2 sits in the middle."
+        bars={[
+          { label: 'strength 0.3', value: 1.29, tone: 'muted' },
+          { label: 'strength 1', value: 1.23, tone: 'teal' },
+          { label: 'strength 2 (used)', value: 1.23, tone: 'green' },
+          { label: 'strength 3', value: 1.25, tone: 'teal' },
+          { label: 'strength 10', value: 1.31, tone: 'muted' },
+          {
+            label: 'not adjusted',
+            value: 1.33,
+            tone: 'red',
+            text: '1.33 (stretch & shift)',
+          },
         ]}
       />
-      <Body>
-        “Full 5-dot” on the re-centre screen runs the full calibration instead,
-        for a new position.
-      </Body>
 
-      <Text style={styles.h3}>
-        Implicit calibration (learns from taps, off by default)
-      </Text>
+      <Text style={styles.h3}>Step 3 · Stretch and shift on top</Text>
       <Body>
-        When you tap something, you are almost always looking at it. Every tap
-        in this app is used as a free calibration point: the app takes the
-        model’s estimates from the 0.4 s before your finger landed, takes their
-        median, and compares it with where you tapped.
+        The solver then works out, with the adjusted model, where each dot now
+        lands (the median over its frames) and hands those 5 pairs back to
+        JavaScript. They seed the stretch and shift: for each axis, a stretch
+        around the screen centre and a shift.
       </Body>
-      <Body>
-        The correction it learns is simple: for each axis, a stretch and a shift
-        around the screen centre.
-      </Body>
+      <StretchShiftDiagram />
       <Code>
         {
           'corrected = stretch · (estimate − 50%) + 50% + shift\n(x and y each have their own stretch and shift)'
         }
       </Code>
+      <Body>
+        Why both layers? The adjustment fits angles in a least-squares way, and
+        least squares on noisy estimates always pulls toward the middle: on its
+        own the adjusted model brings the dot only 77% of the way to the left
+        and right edges. The stretch on top restores the reach, and the “Full
+        horizontal reach” flag decides how hard it stretches.
+      </Body>
+      <ReachDiagram />
+      <Body>
+        The flag’s halfway setting: the stretch with the least average error
+        stops short, while a stretch fitted the other way round (how far the
+        estimate moves per unit of eye movement, then inverted) makes the dot go
+        as far as your eyes but overshoots on some sessions (up to 108%).
+        Halfway between the two reaches 93% on average and at most 103%.
+      </Body>
+
+      <Text style={styles.h3}>What it gained</Text>
+      <PairedBars
+        max={1.9}
+        legend={['stretch & shift only', 'adjusted + stretch & shift']}
+        caption="Error on the dots not used for calibration, cm, for each of the 9 recordings, each scored with a model fitted without it. Teal: better; yellow: worse. 6 of 9 improve, most on standing and on the first eye-openness session; three get slightly worse. Average 1.33 → 1.26."
+        rows={[
+          { label: 'lying 1', a: 1.51, b: 1.41 },
+          { label: 'chest', a: 0.79, b: 0.82 },
+          { label: 'standing', a: 1.36, b: 1.19 },
+          { label: 'lying 2', a: 0.85, b: 0.89 },
+          { label: 'openness 1', a: 1.74, b: 1.47 },
+          { label: 'openness 2', a: 1.68, b: 1.58 },
+          { label: 'openness 3', a: 1.76, b: 1.78 },
+          { label: 'lying 3', a: 1.03, b: 0.97 },
+          { label: 'sitting', a: 1.24, b: 1.26 },
+        ]}
+      />
+
+      <Text style={styles.h3}>Why it runs at every launch</Text>
+      <Body>
+        The adjustment and the stretch are saved, and “Use saved” on the
+        calibration screen keeps them. But they are fitted to one session’s
+        posture and distance. Calibrated in one recording and used in another
+        (all 72 pairs of the 9):
+      </Body>
+      <BarChart
+        unit=" cm"
+        max={3.2}
+        labelWidth={150}
+        caption="Average error when a calibration from one session is used in another, against a fresh calibration. A saved calibration is badly off in a new session; a 2-dot re-centre recovers most of it; a fresh 5-dot recovers the rest. The adjusted model does not carry over (1.66 vs 1.67), but fresh it is the best: that is why the 5-dot calibration now runs every launch."
+        bars={[
+          { label: 'saved, as is', value: 3.05, tone: 'red' },
+          { label: 'saved + 2-dot re-centre', value: 1.66, tone: 'yellow' },
+          { label: 'fresh 5-dot, stretch only', value: 1.33, tone: 'muted' },
+          { label: 'fresh 5-dot, adjusted', value: 1.26, tone: 'green' },
+        ]}
+      />
+
+      <Text style={styles.h3}>Re-centre (a quicker option)</Text>
+      <Body>
+        Two dots, above and below the centre (the hollow dots in the picture
+        above), timed like the 5-dot calibration: about 3.5 s. From one session
+        to the next the estimate mostly shifts, and a shift needs only one or
+        two points, while the stretch needs the corners. So the re-centre keeps
+        the stretch already learned and measures only the shift, moving every
+        saved observation by it so taps keep refining from there. It is a button
+        on the Calibration screen for when speed matters more than the last 0.4
+        cm.
+      </Body>
+
+      <Text style={styles.h3}>Learning from taps (off by default)</Text>
+      <Body>
+        When you tap something, you are almost always looking at it. With “Learn
+        from taps” on, every tap in this app becomes a free calibration point
+        for the stretch and shift (not the adjusted weights).
+      </Body>
+      <TapWindowDiagram />
       <Bullets
         items={[
           'Cautious: the fit is pulled toward “no change”, so one or two taps only move it a little. A tap near the edge counts most for the stretch, because a stretch barely moves the centre.',
-          'Forgetful: each new tap keeps 90% of the weight of what came before, so roughly the last 10 taps matter and it follows you when you change how you sit or hold the phone.',
+          'Forgetful: each new tap keeps 90% of the weight of what came before, so roughly the last 10 taps matter and it follows you when you shift position.',
           'Sceptical: a tap more than 250 points (about 4 cm) from where the gaze currently is gets ignored; you were probably not looking at what you tapped.',
-          'Never mirrored: the stretch cannot go below 0.2. A bad calibration once produced a negative horizontal stretch, which swapped left and right; that can no longer happen, and saved calibrations are re-checked when loaded.',
-          'Saved on the phone, so it carries on where it left off at the next launch. “Reset taps” on the Calibration screen clears it.',
-          'Full horizontal reach (a feature flag, on by default): the stretch with the least average error leaves the dot about 15% short of the left and right edges, because noisy estimates pull a least-squares fit toward the middle. A stretch fitted the other way round (how far the estimate moves per unit of eye movement, then inverted) makes the dot travel as far as your eyes, but on some sessions it overshoots, up to 112% of the way. With the flag on, the app goes halfway between the two. On recordings with the iris model: 91% of the way on average (at most 103%) instead of 85%, for 0.65 cm horizontal error instead of 0.63.',
+          'Never mirrored: the stretch cannot go below 0.2, so left and right can never swap.',
         ]}
       />
       <Callout>
@@ -451,51 +524,53 @@ export function HowItWorks({
       <Text style={styles.h3}>9-dot calibration (the library’s full one)</Text>
       <Body>
         GazeCalibrationView shows a 3 × 3 grid (10%, 50% and 90% across and
-        down) with the same 0.7 s settle and 1 s recording per dot. Instead of a
-        stretch and shift, it fits a separate model from six signals (the
-        model’s x and y estimate, ARKit’s look-at point x and y, head yaw and
-        pitch), each also squared to allow gentle curves, standardised, and
-        fitted with ridge regression. It is more flexible, so it needs a careful
-        calibration and does not learn from taps. While it is set it takes
-        precedence over the implicit calibration (the “2 personal” row reads
-        “9-dot model”).
+        down) with the same timing per dot. Instead of a stretch and shift, it
+        fits a separate model from six signals (the model’s x and y, ARKit’s
+        look-at point x and y, head yaw and pitch), each also squared,
+        standardised and fitted with ridge regression. It is more flexible, so
+        it needs a careful calibration and does not learn from taps. While it is
+        set it takes precedence (the “2 personal” row reads “9-dot model”).
       </Body>
 
-      <H2>6 · Smoothing</H2>
+      <H2>{ios ? '8' : '7'} · Smoothing</H2>
+      <SmoothingDiagram />
       <Body>
         Even a perfect estimate shakes slightly from frame to frame. The library
-        uses a One Euro filter: a smoothing filter that smooths heavily while
-        the gaze is still and lightly while it moves. Its cut-off frequency
-        starts at 1 Hz and rises by 0.3 Hz for each screen width per second of
-        movement, so reading a word gives a steady dot and a jump across the
-        screen still arrives quickly. It resets when your face leaves the
-        camera. On the phone it reduced the jitter from 0.15 cm to 0.06 cm.
+        uses a One Euro filter: it smooths heavily while the gaze is still and
+        lightly while it moves. Its cut-off frequency starts at 1 Hz and rises
+        by 0.3 Hz for each screen width per second of movement, so reading a
+        word gives a steady dot and a jump across the screen still arrives
+        quickly. It resets when your face leaves the camera. On the phone it
+        reduced the jitter from 0.15 cm to 0.06 cm.
       </Body>
 
-      <H2>7 · Using the gaze</H2>
+      <H2>{ios ? '9' : '8'} · Using the gaze</H2>
+      <DwellDiagram />
       <Body>
         The teal dot (GazePointer) is drawn at the smoothed point. The Gaze
         buttons screen presses a button when the dot stays on it for 0.8 s, and
-        forgives the dot slipping off for up to 0.2 s, which hides jitter at the
-        button’s edge. Those buttons are large on purpose: with an error around
-        1–2 cm, a target needs to be at least that big to hit reliably.
+        forgives the dot slipping off for up to 0.2 s. Those buttons are large
+        on purpose: with an error around 1.3 cm, a target needs to be at least
+        that big to hit reliably.
       </Body>
 
       <H2>What is known, in short</H2>
       <Bullets
         items={[
-          'Biggest win so far: correcting ARKit’s timid eye angles with a fitted model (8.9 cm → 2.1 cm).',
-          'Personal correction from a 5-dot calibration and taps brings it to around 1 cm for the person the model was fitted to.',
-          'The iris model sees the pupil itself and halves the uncalibrated error on recordings, but the eyelids still pull it around and it needs good light. It stays an experiment.',
-          'All models so far were fitted to one person on one iPhone. More people, more phones and more lighting conditions are the next things that would make it better for everyone.',
+          'Biggest win: correcting ARKit’s timid eye angles with a fitted model (8.9 cm → 2.1 cm).',
+          'The iris model sees the eye itself: 2.06 cm before calibration on recordings it was not fitted to, about 1.26 cm after the 5-dot calibration.',
+          'Adjusting the model’s own weights to each session’s 5 dots beats correcting only its final point (1.26 vs 1.33 cm), but only for that session, so it runs every launch.',
+          'Eyelids still pull the iris model around: opening your eyes wide or squinting moves the estimate by 1 to 1.6 cm while you look at the same spot. And it needs good light.',
+          'Everything was fitted on one person and one iPhone. More people, phones and lighting are what would make it better for everyone.',
           'Distance on the screen depends on how far away you are: 1 cm at 30 cm from your eyes is about 1.9° of visual angle.',
         ]}
       />
       <Note>
         Sources in the repository: ios/RNGazeTracker.mm (camera, gaze model, eye
-        crops), ios/RNGazeIris.mm (iris network), src/useGaze.ts (the chain),
-        src/implicitCalibration.ts, src/calibration.ts, src/filter.ts, and
-        benchmarks/README.md for every measurement quoted here.
+        crops, the calibration solve), ios/RNGazeIris.mm (iris network),
+        src/useGaze.ts (the chain), src/implicitCalibration.ts (stretch and
+        shift), src/filter.ts, benchmarks/analysis/iris_calibrate.py (the fit
+        and every calibration number here), and benchmarks/README.md.
       </Note>
     </Page>
   );

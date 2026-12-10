@@ -81,6 +81,9 @@ const COLLECT_LABELS = [
   'Standing',
   'Lying down',
   'Phone on table (propped)',
+  // Any posture, moving or tilting the phone slowly the whole time: teaches
+  // the model to follow phone movement instead of one fixed position.
+  'Phone moving',
 ];
 
 type Scene = 'none' | 'state' | 'animated' | 'reanimated';
@@ -787,6 +790,10 @@ export function Benchmark({
               onPress={() => runCollect(label, false, eyeCrops)}
             />
           ))}
+          <Text style={styles.note}>
+            Phone moving: in any posture, keep looking at each dot while you
+            slowly move, tilt or shift the phone throughout the run.
+          </Text>
           <Text style={styles.body}>
             Eye openness (about 1.5 min): 15 dots, each held three times. Keep
             looking at the dot and change only your eyelids as the label says:
