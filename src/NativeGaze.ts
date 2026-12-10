@@ -127,7 +127,10 @@ export type NativeGazeStartOptions = {
    * with a face, to `Documents/eye-crops/<eyeCropFile>.rngeye` in the app's
    * container. This stores images of the user's eyes on the device (about
    * 0.5 MB per second); nothing is sent anywhere. For developing image-based
-   * gaze models (RFC 0002). Unset (default): off.
+   * gaze models (RFC 0002). Also runs Apple Vision's face landmarks on each
+   * of those frames and writes its two pupils, in the same crop coordinates,
+   * to `<eyeCropFile>.vision.csv` beside it, to compare detectors. Unset
+   * (default): off.
    */
   eyeCropFile?: string;
   /**

@@ -55,6 +55,7 @@ let package = Package(
                 .linkedFramework("ARKit"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreML"),
+                .linkedFramework("Vision"),
             ]
         ),
     ],

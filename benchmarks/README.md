@@ -521,3 +521,13 @@ the RFC's feasibility section needs (1 cm of gaze ≈ 1.3 camera px), and
 megabytes of base64 in every sample would slow the JS thread and make the
 JSON too big to AirDrop. Detectors that want 64×64 (MediaPipe Iris) can
 resample offline.
+
+Next to each crop file, `<name>.vision.csv` holds Apple Vision's pupils for
+the same frames (`VNDetectFaceLandmarksRequest`, 76-point constellation, run
+on the whole camera image): `timestampMs` (matches the crop frame),
+`orientation` (the EXIF orientation Vision was given; the tracker tries
+another after 5 misses in a row), `lx, ly, rx, ry` (the user's left and right
+pupil in mm, crop coordinates: x right, y down, origin at the crop centre,
+the same as the MediaPipe iris centre) and `confidence`. NaN when Vision found
+no face or a pupil fell outside both crops. Vision adds roughly 10-30 ms per
+frame, so recordings with crops on may drop some frames.
