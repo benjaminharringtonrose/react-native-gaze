@@ -91,7 +91,11 @@ using namespace rngaze;
 {
   NSError *error = nil;
   MLModelConfiguration *config = [MLModelConfiguration new];
-  config.computeUnits = MLComputeUnitsAll;
+  // Not MLComputeUnitsAll: Core ML then runs this small network on the GPU,
+  // where one prediction took 56 ms on an M-series Mac against 7.6 ms on the
+  // CPU. Two eyes per frame held the tracker to about 10 fps on the phone, and
+  // the dot moved in visible steps. Neural Engine, else CPU: never the GPU.
+  config.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
   MLModel *net = [MLModel modelWithContentsOfURL:url
                                    configuration:config
                                            error:&error];
