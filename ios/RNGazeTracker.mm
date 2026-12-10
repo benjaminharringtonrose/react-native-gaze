@@ -84,59 +84,59 @@ constexpr double kRightEyeModel[11][2] = {
 // eye crop (mm in the face-fixed crop, x right / y down, / 12 mm) to the
 // head + eye model above, plus its squares and product, which bend the
 // iris-to-angle mapping toward the edges of the eye. Fitted by
-// benchmarks/analysis on 18 sessions with eye crops (one person, iPhone 17;
+// benchmarks/analysis on 20 sessions with eye crops (one person, iPhone 17;
 // ridge 0.01 on standardised inputs; terms that barely varied in training,
 // such as lookUp, are left out). Research only: see `irisModel`.
 // Columns: yaw, pitch (radians).
 constexpr int kIrisModelTerms = 16;
 constexpr double kLeftIrisModel[kIrisModelTerms][2] = {
-    { -0.183237,  -0.154209},  // 1
-    {  1.078573,  -0.400491},  // headYaw
-    {  0.169325,   0.755485},  // headPitch
-    {  0.451831,   0.243075},  // irisX
-    { -0.077226,  -0.443385},  // irisY
-    {  0.719958,   0.633681},  // eyeYaw
-    { -0.043076,   0.387841},  // eyePitch
-    { -0.178047,   0.065376},  // lookUp
-    {  0.012696,  -0.222193},  // lookDown
-    { -0.202735,   0.780248},  // lookIn
-    {  0.599479,  -0.433972},  // lookOut
-    {  0.083027,   0.023181},  // squint
-    {  0.013698,  -0.057667},  // wide
-    {  0.120959,  -0.823905},  // irisX^2
-    {  0.959220,  -0.965284},  // irisY^2
-    {  0.194528,  -0.344902},  // irisX*irisY
+    { -0.172939,  -0.168242},  // 1
+    {  1.081772,  -0.384316},  // headYaw
+    {  0.142367,   0.814756},  // headPitch
+    {  0.444525,   0.244159},  // irisX
+    { -0.090290,  -0.416759},  // irisY
+    {  0.758466,   0.571160},  // eyeYaw
+    { -0.051200,   0.430652},  // eyePitch
+    { -0.186516,   0.041676},  // lookUp
+    {  0.018031,  -0.246843},  // lookDown
+    { -0.198016,   0.781200},  // lookIn
+    {  0.582555,  -0.408192},  // lookOut
+    {  0.068919,   0.053217},  // squint
+    {  0.014800,  -0.079046},  // wide
+    {  0.120007,  -0.768365},  // irisX^2
+    {  0.920113,  -0.876853},  // irisY^2
+    {  0.155424,  -0.387669},  // irisX*irisY
 };
 constexpr double kRightIrisModel[kIrisModelTerms][2] = {
-    {  0.013928,  -0.153104},  // 1
-    {  1.084232,  -0.376306},  // headYaw
-    { -0.007246,   0.893291},  // headPitch
-    {  0.305826,  -0.096718},  // irisX
-    { -0.178287,  -0.318457},  // irisY
-    {  0.810221,   1.079712},  // eyeYaw
-    {  0.065600,   0.564721},  // eyePitch
-    { -0.217767,   0.061541},  // lookUp
-    { -0.039132,  -0.155995},  // lookDown
-    {  0.415102,  -0.773495},  // lookIn
+    {  0.013747,  -0.163670},  // 1
+    {  1.087245,  -0.355343},  // headYaw
+    { -0.037492,   0.961421},  // headPitch
+    {  0.331655,  -0.049211},  // irisX
+    { -0.185558,  -0.284665},  // irisY
+    {  0.878690,   0.940605},  // eyeYaw
+    {  0.035929,   0.627847},  // eyePitch
+    { -0.208834,   0.028492},  // lookUp
+    { -0.020533,  -0.217287},  // lookDown
+    {  0.414612,  -0.715672},  // lookIn
     {  0.000000,   0.000000},  // lookOut
-    { -0.036548,  -0.035656},  // squint
-    {  0.065094,  -0.091766},  // wide
-    {  0.033034,   0.502992},  // irisX^2
-    {  0.162369,  -0.541670},  // irisY^2
-    {  0.945720,  -0.244872},  // irisX*irisY
+    { -0.037924,  -0.003658},  // squint
+    {  0.070890,  -0.117727},  // wide
+    { -0.161190,   0.404885},  // irisX^2
+    {  0.119829,  -0.412667},  // irisY^2
+    {  0.851415,  -0.154589},  // irisX*irisY
 };
 // Mean and standard deviation of each term over the training frames (1 and 0
 // for terms left out). The calibration adjusts the weights in these units, so
 // one penalty suits every term.
-constexpr double kLeftIrisTermMean[kIrisModelTerms] = {0, -0.0222311, 0.359003, 0.045914, 0.110443, 0.0238135, -0.182074, 0.00694842, 0.303568, 0.00428649, 0.0425971, 0.0729066, 0.00944805, 0.00905966, 0.0215119, 0.00222699};
-constexpr double kLeftIrisTermScale[kIrisModelTerms] = {1, 0.0331242, 0.112189, 0.0833761, 0.0965108, 0.0306768, 0.0968574, 0.039593, 0.147087, 0.0221124, 0.0278915, 0.0634817, 0.0370204, 0.0122666, 0.0227865, 0.0127342};
-constexpr double kRightIrisTermMean[kIrisModelTerms] = {0, -0.0222311, 0.359003, 0.131469, 0.170282, 0.0957564, -0.182663, 0.00690857, 0.302361, 0.153885, 0, 0.0728921, 0.00934548, 0.0221396, 0.0429515, 0.0236507};
-constexpr double kRightIrisTermScale[kIrisModelTerms] = {1, 0.0331242, 0.112189, 0.0696807, 0.118133, 0.0278933, 0.0957753, 0.0393404, 0.146574, 0.0354864, 1, 0.0635085, 0.0366785, 0.0194716, 0.0387658, 0.0220928};
+constexpr double kLeftIrisTermMean[kIrisModelTerms] = {0, -0.0221541, 0.357644, 0.0490902, 0.109162, 0.0238178, -0.183051, 0.00627783, 0.304571, 0.00391091, 0.0427328, 0.0681651, 0.0088825, 0.00904119, 0.0208893, 0.00264797};
+constexpr double kLeftIrisTermScale[kIrisModelTerms] = {1, 0.0320104, 0.112189, 0.0814331, 0.0947255, 0.0295339, 0.0942733, 0.0376899, 0.143665, 0.0210645, 0.0272664, 0.0621568, 0.0354837, 0.0119817, 0.0222243, 0.0124185};
+constexpr double kRightIrisTermMean[kIrisModelTerms] = {0, -0.0221541, 0.357644, 0.126555, 0.166356, 0.0953696, -0.183679, 0.00624183, 0.303355, 0.15381, 0, 0.0681519, 0.00878673, 0.0211737, 0.0415932, 0.0227273};
+constexpr double kRightIrisTermScale[kIrisModelTerms] = {1, 0.0320104, 0.112189, 0.071816, 0.117978, 0.0269553, 0.0932471, 0.0374494, 0.143163, 0.0343713, 1, 0.0621805, 0.0351569, 0.0195804, 0.0383559, 0.0221078};
 // The iris centres seen in training (mm). A reading outside them is clamped,
 // so a bad detection can't run the squared terms off to a far corner.
 // {minX, maxX, minY, maxY}.
 constexpr double kLeftIrisRange[4] = {-3.42, 4.05, -3.40, 4.62};
-constexpr double kRightIrisRange[4] = {-1.46, 4.63, -2.71, 5.58};
+constexpr double kRightIrisRange[4] = {-1.46, 4.68, -2.71, 5.58};
 // How strongly the 5-dot calibration keeps the weights near the fitted model
 // (ridge on standardised terms, per calibration frame). Held out by session,
 // 1 to 3 gave the least error after calibration; weaker overfits 5 dots.

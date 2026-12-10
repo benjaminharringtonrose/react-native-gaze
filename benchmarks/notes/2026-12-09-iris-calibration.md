@@ -320,3 +320,22 @@ sessions anything.
 
 Reverted the same day: the tilting was judged too aggressive. The app is back
 on the 18-session fit (no tilting); the session stays in benchmarks/data.
+
+### A second walking session (after 0.3.0)
+
+`walking-2026-12-10T1948.json`. The iris centre shakes even more than in the
+first walk (0.31–0.39 mm per frame). Shipped the 19-session fit (the 18 of
+0.3.0 plus this one; the tilting session stays out). Held out, after the
+5-dot: the new walk 2.08 cm (2.21 before calibration); the first walk 2.02 to
+2.00, moving 1.87 to 1.84 and 2.30 to 2.30, the 15 still sessions 1.08 to
+1.09 cm. Flat overall.
+
+### Standing outside
+
+`outside-2026-12-10T1954.json` (label "Standing", recorded outdoors). The eye
+crops are no brighter than indoors (mean 113 of 255 against 113 for the
+indoor standing session): the camera's exposure evens the light out. Held
+out, after the 5-dot: 0.82 cm (1.86 before calibration), one of the better
+sessions. Shipped the 20-session fit: the moving and walking sessions improved
+slightly (1.84 to 1.77, 2.30 to 2.29, 2.00 to 1.98, 2.08 to 2.05 cm), the 15
+still sessions stay at 1.09 cm.
