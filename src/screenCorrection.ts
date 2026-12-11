@@ -120,22 +120,33 @@ export class ScreenCorrection {
   /**
    * Adds a pair: the uncorrected estimate while the user looked at a dot,
    * and the dot (normalized, 0..1, origin top-left).
+   *
+   * @param axes which axes the pair informs (default both). A tap on a
+   *   full-width row says where the user looked vertically, not along it.
    */
-  add(estimate: NormalizedPoint, target: NormalizedPoint): void {
-    this.addPair(estimate, target, this.options.decay);
+  add(
+    estimate: NormalizedPoint,
+    target: NormalizedPoint,
+    axes?: { x?: boolean; y?: boolean }
+  ): void {
+    this.addPair(estimate, target, this.options.decay, axes);
   }
 
   private addPair(
     estimate: NormalizedPoint,
     target: NormalizedPoint,
-    decay: number
+    decay: number,
+    axes: { x?: boolean; y?: boolean } = {}
   ): void {
+    const use = [axes.x !== false, axes.y !== false];
+    if (!use[0] && !use[1]) return;
     const { scalePrior, offsetPrior } = this.options;
     const pairs: [number, number][] = [
       [estimate.x - 0.5, target.x - 0.5],
       [estimate.y - 0.5, target.y - 0.5],
     ];
     for (let k = 0; k < 2; k++) {
+      if (!use[k]) continue;
       const s = this.stats[k]!;
       const [p, t] = pairs[k]!;
       for (let i = 0; i < 6; i++) s[i] = s[i]! * decay;

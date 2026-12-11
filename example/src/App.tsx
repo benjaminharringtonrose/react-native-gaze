@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Linking,
   Platform,
@@ -11,9 +11,11 @@ import {
 import {
   Gaze,
   GazePointer,
+  GazeTargetProvider,
   ScreenCorrection,
   useGaze,
   type CameraPermissionStatus,
+  type GazeTapSample,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
 import type { Pose } from './feel';
@@ -53,10 +55,19 @@ const CORRECTION_KEY = 'rngaze.example.implicitCalibration';
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
 const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
+// Every button is a GazeTarget (the library's GazePressable): the gaze
+// highlights the one it is on. Press by looking (dwell) everywhere, off by
+// default: a menu you are reading would press itself.
+const LOOK_TO_PRESS_KEY = 'rngaze.example.lookToPress';
+// Each tap on a button is a calibration dot: the gaze just before the tap
+// was almost certainly on it. On recorded sessions ~10 taps match the 5-dot
+// calibration (benchmarks/analysis/magnet_sim.py).
+const LEARN_TAPS_KEY = 'rngaze.example.learnFromTaps';
 // The 5-dot calibration's adjustment to the iris model's weights. Versioned
 // with the model's weights: an adjustment only fits the weights it was made on.
 // v2: the fine-tuned eye network; a v1 adjustment belongs to the old weights.
-const IRIS_ADJUSTMENT_KEY = 'rngaze.example.irisAdjustment.v2';
+// v5: the network retrained on 58 sessions (ft-v6) and the weights refitted.
+const IRIS_ADJUSTMENT_KEY = 'rngaze.example.irisAdjustment.v5';
 // What the "Full horizontal reach" flag sets: halfway between the balanced
 // and the full stretch. Full overshot (up to ~112% of the way to the edges).
 const REACH_ON = 0.5;
@@ -170,6 +181,7 @@ function Main({
   const [recentering, setRecentering] = useState(false);
   const [autoCalibrated, setAutoCalibrated] = useState(false);
   const [benchmarking, setBenchmarking] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [feelTesting, setFeelTesting] = useState(false);
   const [buttons, setButtons] = useState(false);
   // The section shown in the app's frame (the drawer switches it).
@@ -219,6 +231,33 @@ function Main({
     setCorrectionCount(0);
     setQuickCalibrating(true);
   };
+  const [lookToPress, setLookToPressState] = useState(() =>
+    loadFlag(LOOK_TO_PRESS_KEY, false)
+  );
+  const setLookToPress = (on: boolean) => {
+    setLookToPressState(on);
+    try {
+      Settings.set({ [LOOK_TO_PRESS_KEY]: on });
+    } catch {}
+  };
+  const [learnTaps, setLearnTapsState] = useState(() =>
+    loadFlag(LEARN_TAPS_KEY, true)
+  );
+  const setLearnTaps = (on: boolean) => {
+    setLearnTapsState(on);
+    try {
+      Settings.set({ [LEARN_TAPS_KEY]: on });
+    } catch {}
+  };
+  const onTapSample = useCallback(
+    (s: GazeTapSample) => {
+      if (!learnTaps) return;
+      correction.add(s.estimate, s.target, s.axes);
+      saveCorrection(correction);
+      setCorrectionCount(correction.count);
+    },
+    [learnTaps, correction]
+  );
   useEffect(() => {
     if (supported && permission === 'granted' && !autoCalibrated) {
       setAutoCalibrated(true);
@@ -235,6 +274,7 @@ function Main({
     !quickCalibrating &&
     !recentering &&
     !benchmarking &&
+    !collecting &&
     // Nothing on How it works uses the gaze, so the camera is off there.
     section !== 'learn';
   const { point, faceDetected, status, error } = useGaze({
@@ -244,8 +284,23 @@ function Main({
     irisModel: irisOn,
   });
 
+  // Every screen's buttons are gaze targets.
+  const targets = (node: ReactNode) => (
+    <GazeTargetProvider
+      point={tracking && faceDetected ? point : null}
+      dwell={lookToPress}
+      onTapSample={onTapSample}
+      highlightColor={
+        light ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.1)'
+      }
+      progressColor={colors.pointer}
+    >
+      {node}
+    </GazeTargetProvider>
+  );
+
   if (!supported) {
-    return (
+    return targets(
       <Centered>
         <Logo size={72} />
         <Text style={styles.heroName}>react-native-gaze</Text>
@@ -258,7 +313,7 @@ function Main({
   }
 
   if (permission !== 'granted') {
-    return (
+    return targets(
       <Centered>
         <Logo size={72} />
         <Text style={styles.heroName}>react-native-gaze</Text>
@@ -282,7 +337,7 @@ function Main({
   }
 
   if (quickCalibrating) {
-    return (
+    return targets(
       <QuickCalibration
         skipLabel={correction.count > 0 ? 'Use saved' : 'Skip'}
         irisModel={irisOn}
@@ -306,7 +361,7 @@ function Main({
   }
 
   if (recentering) {
-    return (
+    return targets(
       <QuickCalibration
         dots={RECENTER_DOTS}
         skipLabel="Skip"
@@ -333,13 +388,23 @@ function Main({
   }
 
   if (benchmarking) {
-    return (
+    return targets(
       <Benchmark irisModel={irisOn} onClose={() => setBenchmarking(false)} />
     );
   }
 
+  if (collecting) {
+    return targets(
+      <Benchmark
+        collect
+        irisModel={irisOn}
+        onClose={() => setCollecting(false)}
+      />
+    );
+  }
+
   if (feelTesting) {
-    return (
+    return targets(
       <FeelTest
         point={point}
         faceDetected={faceDetected}
@@ -358,7 +423,7 @@ function Main({
   }
 
   if (buttons) {
-    return (
+    return targets(
       <GazeButtons
         point={point}
         faceDetected={faceDetected}
@@ -411,7 +476,14 @@ function Main({
           key: 'benchmark',
           label: 'Benchmark',
           icon: '📊',
-          hint: 'Accuracy tests and data',
+          hint: 'Accuracy and performance tests',
+          opensScreen: true,
+        },
+        {
+          key: 'collect',
+          label: 'Collect',
+          icon: '🎥',
+          hint: 'Record dots for the eye network',
           opensScreen: true,
         },
         {
@@ -446,6 +518,7 @@ function Main({
   const select = (key: string) => {
     if (key === 'buttons') setButtons(true);
     else if (key === 'benchmark') setBenchmarking(true);
+    else if (key === 'collect') setCollecting(true);
     else if (key === 'feel') setFeelTesting(true);
     else setSection(key as Section);
   };
@@ -609,7 +682,7 @@ function Main({
     );
   }
 
-  return (
+  return targets(
     <View style={styles.container}>
       <Shell
         groups={groups}
@@ -627,6 +700,29 @@ function Main({
               <Text style={ui.note}>
                 A mostly white screen lights your face, which helps the camera
                 in a dim room. Calibration dots appear on white.
+              </Text>
+            </FlagGroup>
+
+            <FlagGroup title="Gaze targets">
+              <SwitchRow
+                label="Look to press"
+                value={lookToPress}
+                onValueChange={setLookToPress}
+              />
+              <Text style={ui.note}>
+                {lookToPress
+                  ? 'On: looking at any button for 0.8 s presses it.'
+                  : 'Off: the button you look at is highlighted; tap to press. The Gaze buttons screen always presses by looking.'}
+              </Text>
+              <SwitchRow
+                label="Learn from taps"
+                value={learnTaps}
+                onValueChange={setLearnTaps}
+              />
+              <Text style={ui.note}>
+                {learnTaps
+                  ? 'On: each tap on a button is a calibration dot (you were looking at it just before), so the dot keeps lining up as you use the app.'
+                  : 'Off: only the calibration screens change the calibration.'}
               </Text>
             </FlagGroup>
 

@@ -41,6 +41,8 @@ GROUPS = {
     "openness": ("openness", "wide"),
     "standing": ("standing", "outside"),
     "sitface": ("sitface",),
+    "lap": ("lap",),
+    "table": ("table",),
 }
 EXCLUDE = ("glide", "tilting")  # left out of the iris model's sessions too
 DEG_SCALE = 10.0  # heads predict degrees / 10

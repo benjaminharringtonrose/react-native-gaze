@@ -40,7 +40,7 @@ let package = Package(
             ],
             path: ".",
             exclude: ["Package.swift"],
-            sources: ["RNGaze.mm", "RNGazeTracker.mm", "RNGazeIris.mm"],
+            sources: ["RNGaze.mm", "RNGazeTracker.mm", "RNGazeIris.mm", "RNGazeExport.mm"],
             // Precompiled Core ML models; keep in sync with the podspec's
             // resource_bundles.
             resources: [
@@ -61,6 +61,7 @@ let package = Package(
                 .linkedFramework("ARKit"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreML"),
+                .linkedFramework("UniformTypeIdentifiers"),
             ]
         ),
     ],

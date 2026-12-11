@@ -14,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { GazePressable, GazeTargetGroup } from 'react-native-gaze';
 import { radius, themedStyles, useColors } from './theme';
 import { Logo } from './ui';
 
@@ -66,42 +67,44 @@ export function Shell({
   return (
     <View style={styles.root}>
       <StatusBar barStyle={colors.statusBar} />
-      <View style={styles.topBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open menu"
-          onPress={() => setMenuOpen(true)}
-          hitSlop={10}
-          style={({ pressed }) => [
-            styles.menuButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <View style={styles.menuLine} />
-          <View style={styles.menuLine} />
-          <View style={styles.menuLine} />
-        </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.topRight}>{right}</View>
-        {flags ? (
-          <Pressable
+      <GazeTargetGroup disabled={menuOpen || flagsOpen}>
+        <View style={styles.topBar}>
+          <GazePressable
             accessibilityRole="button"
-            accessibilityLabel="Open feature flags"
-            onPress={() => setFlagsOpen(true)}
+            accessibilityLabel="Open menu"
+            onPress={() => setMenuOpen(true)}
             hitSlop={10}
             style={({ pressed }) => [
               styles.menuButton,
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.flagIcon}>⚑</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.body}>{children}</View>
+            <View style={styles.menuLine} />
+            <View style={styles.menuLine} />
+            <View style={styles.menuLine} />
+          </GazePressable>
+          <Text style={styles.topTitle} numberOfLines={1}>
+            {title}
+          </Text>
+          <View style={styles.topRight}>{right}</View>
+          {flags ? (
+            <GazePressable
+              accessibilityRole="button"
+              accessibilityLabel="Open feature flags"
+              onPress={() => setFlagsOpen(true)}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.menuButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.flagIcon}>⚑</Text>
+            </GazePressable>
+          ) : null}
+        </View>
+        {/* Under an open drawer the screen can't take the gaze. */}
+        <View style={styles.body}>{children}</View>
+      </GazeTargetGroup>
 
       <SideDrawer
         side="left"
@@ -121,7 +124,7 @@ export function Shell({
               const selected =
                 item.key === active && !item.opensScreen && !item.opensFlags;
               return (
-                <Pressable
+                <GazePressable
                   key={item.key}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
@@ -153,7 +156,7 @@ export function Shell({
                   {item.opensScreen || item.opensFlags ? (
                     <Text style={styles.chevron}>›</Text>
                   ) : null}
-                </Pressable>
+                </GazePressable>
               );
             })}
           </View>
@@ -169,14 +172,14 @@ export function Shell({
         >
           <View style={styles.flagsHeader}>
             <Text style={styles.flagsTitle}>Feature flags</Text>
-            <Pressable
+            <GazePressable
               accessibilityRole="button"
               accessibilityLabel="Close feature flags"
               onPress={() => setFlagsOpen(false)}
               hitSlop={12}
             >
               <Text style={styles.close}>Done</Text>
-            </Pressable>
+            </GazePressable>
           </View>
           {flags}
         </SideDrawer>
