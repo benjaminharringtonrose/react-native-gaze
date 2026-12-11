@@ -36,6 +36,19 @@ export {
 } from './GazeCalibrationView';
 export { GazePointer, type GazePointerProps } from './GazePointer';
 export {
+  GazePressable,
+  GazeTarget,
+  GazeTargetGroup,
+  GazeTargetProvider,
+  pickTarget,
+  type GazePressableProps,
+  type GazeRect,
+  type GazeTapSample,
+  type GazeTargetProps,
+  type GazeTargetProviderProps,
+  type GazeTargetState,
+} from './GazeTarget';
+export {
   ScreenCorrection,
   type ScreenCorrectionOptions,
   type HorizontalReach,

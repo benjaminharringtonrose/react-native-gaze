@@ -10,7 +10,6 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  Pressable,
   Settings,
   Share,
   StyleSheet,
@@ -18,7 +17,12 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Gaze, GazePointer, type GazePoint } from 'react-native-gaze';
+import {
+  Gaze,
+  GazePointer,
+  type GazePoint,
+  GazePressable,
+} from 'react-native-gaze';
 import {
   FEEL_TARGETS,
   TARGET_MS,
@@ -244,9 +248,9 @@ export function FeelTest({
           {phase.index + 1} / {FEEL_TARGETS.length}
           {faceDetected ? '' : ' · no face'}
         </Text>
-        <Pressable style={styles.cancel} onPress={() => show(-1)}>
+        <GazePressable style={styles.cancel} onPress={() => show(-1)}>
           <Text style={styles.cancelText}>Cancel</Text>
-        </Pressable>
+        </GazePressable>
         <GazePointer
           point={point}
           visible={faceDetected}

@@ -43,7 +43,7 @@ def session(stem, tag):
             net.load_state_dict(w.get("net", w))
             _NETS[tag] = CmView(net.eval())
         else:
-            _NETS[tag] = FT.AngleView(FT.load_ft(FT.OUT / f"{tag}.pt"))
+            _NETS[tag] = FT.AngleView(FT.load_ft(FT.OUT / f"{net_tag(tag)}.pt"))
     s = O.ie.load_chunked(O.DATA / f"{stem}.json", O.DATA / f"I5_{stem}.csv")
     with torch.no_grad():
         ok = O.attach(s, stem, *O.net_chunks(_NETS[tag], stem, 1.0, False, False))
@@ -54,6 +54,16 @@ def session(stem, tag):
     s["stem"] = stem
     _SESS[key] = s
     return s
+
+
+def net_tag(tag):
+    """The network for a held-out tag. A weights folder from before a posture
+    group existed has no network holding it out; every network there never
+    saw it, so drop it from the tag ("lap" -> "none", "chest+lap" -> "chest")."""
+    if (FT.OUT / f"{tag}.pt").exists():
+        return tag
+    parts = [p for p in tag.split("+") if (FT.OUT / f"{p}.pt").exists()]
+    return "+".join(parts) or "none"
 
 
 def net_design(S, scale):

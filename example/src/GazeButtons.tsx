@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -6,14 +6,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { GazePointer, type GazePoint } from 'react-native-gaze';
+import { GazePointer, GazeTarget, type GazePoint } from 'react-native-gaze';
 import { radius, themedStyles, useColors } from './theme';
 import { Badge, Button, useUi } from './ui';
 
-/** Look at a button this long to press it. */
+/** Look at a button this long to press it (the GazeTargetProvider's
+ * default, in App.tsx). */
 const DWELL_MS = 800;
-/** A dwell survives the gaze leaving the button for this long (jitter). */
-const GRACE_MS = 200;
 
 const HEADER = 170;
 const MARGIN = 16;
@@ -42,6 +41,8 @@ type Props = {
 
 /**
  * Large buttons pressed by looking at them (dwell). Tapping them also works.
+ * Each is a GazeTarget with dwell on: magnetism, the dwell and its grace
+ * period come from the library's GazeTargetProvider.
  */
 export function GazeButtons({ point, faceDetected, onClose }: Props) {
   const colors = useColors();
@@ -62,18 +63,7 @@ export function GazeButtons({ point, faceDetected, onClose }: Props) {
   }, [width, height]);
 
   const [selections, setSelections] = useState<Selection[]>([]);
-  const [dwell, setDwell] = useState<{ index: number; progress: number }>();
   const [flash, setFlash] = useState<number>();
-
-  const state = useRef({
-    index: -1,
-    start: 0,
-    lastSeen: 0,
-    // The button just pressed by gaze: not pressed again until the gaze
-    // leaves it, so staring does not repeat.
-    locked: -1,
-  });
-
   const select = (index: number, by: Selection['by']) => {
     setSelections((s) =>
       [{ label: BUTTONS[index]!.label, by, at: Date.now() }, ...s].slice(0, 6)
@@ -86,43 +76,6 @@ export function GazeButtons({ point, faceDetected, onClose }: Props) {
     const t = setTimeout(() => setFlash(undefined), 250);
     return () => clearTimeout(t);
   }, [flash, selections]);
-
-  useEffect(() => {
-    const now = Date.now();
-    const s = state.current;
-    const hit =
-      point && faceDetected
-        ? rects.findIndex(
-            (r) =>
-              point.x >= r.x &&
-              point.x <= r.x + r.width &&
-              point.y >= r.y &&
-              point.y <= r.y + r.height
-          )
-        : -1;
-
-    if (hit !== s.locked) s.locked = -1;
-
-    if (hit >= 0 && hit !== s.locked) {
-      if (hit !== s.index) {
-        s.index = hit;
-        s.start = now;
-      }
-      s.lastSeen = now;
-      const progress = (now - s.start) / DWELL_MS;
-      if (progress >= 1) {
-        select(hit, 'gaze');
-        s.locked = hit;
-        s.index = -1;
-        setDwell(undefined);
-      } else {
-        setDwell({ index: hit, progress });
-      }
-    } else if (s.index >= 0 && now - s.lastSeen > GRACE_MS) {
-      s.index = -1;
-      setDwell(undefined);
-    }
-  }, [point, faceDetected, rects]);
 
   return (
     <View style={styles.container}>
@@ -151,39 +104,54 @@ export function GazeButtons({ point, faceDetected, onClose }: Props) {
 
       {BUTTONS.map((b, i) => {
         const r = rects[i]!;
-        const progress = dwell?.index === i ? dwell.progress : 0;
         return (
-          <Pressable
+          <GazeTarget
             key={b.label}
-            onPress={() => select(i, 'tap')}
+            dwell
+            highlight={false}
+            onSelect={() => select(i, 'gaze')}
             style={[
-              styles.button,
+              styles.slot,
               {
                 left: r.x,
                 top: r.y,
                 width: r.width,
                 height: r.height,
-                borderColor: dwell?.index === i ? b.color : colors.border,
               },
-              flash === i && { backgroundColor: b.color, borderColor: b.color },
             ]}
           >
-            <View
-              style={[
-                styles.fill,
-                { backgroundColor: b.color, height: `${progress * 100}%` },
-              ]}
-            />
-            <Text
-              style={[
-                styles.label,
-                { color: b.color },
-                flash === i && styles.labelFlash,
-              ]}
-            >
-              {b.label}
-            </Text>
-          </Pressable>
+            {({ focused, progress }) => (
+              <Pressable
+                onPress={() => select(i, 'tap')}
+                style={[
+                  styles.button,
+                  {
+                    borderColor: focused ? b.color : colors.border,
+                  },
+                  flash === i && {
+                    backgroundColor: b.color,
+                    borderColor: b.color,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.fill,
+                    { backgroundColor: b.color, height: `${progress * 100}%` },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.label,
+                    { color: b.color },
+                    flash === i && styles.labelFlash,
+                  ]}
+                >
+                  {b.label}
+                </Text>
+              </Pressable>
+            )}
+          </GazeTarget>
         );
       })}
 
@@ -210,8 +178,9 @@ const useStyles = themedStyles((colors) =>
       justifyContent: 'space-between',
     },
     badges: { flexDirection: 'row', gap: 8 },
+    slot: { position: 'absolute' },
     button: {
-      position: 'absolute',
+      flex: 1,
       backgroundColor: colors.bgSoft,
       borderWidth: 2,
       borderRadius: radius.md + 8,

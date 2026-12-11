@@ -68,6 +68,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 - (void)stop;
 
+/// Runs `block` on a background queue once the tracker's earlier work (a
+/// stop, and closing its eye-crop file) is done, with whether the tracker is
+/// still writing an eye-crop file.
+- (void)afterPendingWork:(void (^)(BOOL writingEyeCrops))block;
+
 /// Cumulative counters for benchmarking. Keys match `NativeGazeStats` in
 /// src/NativeGaze.ts. Safe to call from any thread.
 - (NSDictionary *)stats;

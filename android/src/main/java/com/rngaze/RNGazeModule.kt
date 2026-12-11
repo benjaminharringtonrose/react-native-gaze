@@ -164,6 +164,23 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
 
   override fun setIrisCalibration(adjustment: ReadableArray) {}
 
+  // Research export (iOS only).
+  override fun exportPickFolder(promise: Promise) {
+    promise.reject("export", "Not available on Android")
+  }
+
+  override fun exportFolderName(): String = ""
+
+  override fun exportClearFolder() {}
+
+  override fun exportWriteText(name: String, text: String, promise: Promise) {
+    promise.reject("export", "Not available on Android")
+  }
+
+  override fun exportMoveEyeCrops(name: String, promise: Promise) {
+    promise.reject("export", "Not available on Android")
+  }
+
   override fun getDeviceInfo(): WritableMap {
     val metrics = DisplayMetrics()
     val display = reactApplicationContext.getSystemService(DisplayManager::class.java)

@@ -1,4 +1,5 @@
 #import "RNGaze.h"
+#import "RNGazeExport.h"
 #import "RNGazeTracker.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -162,6 +163,66 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
 - (void)setIrisCalibration:(NSArray *)adjustment
 {
   [_tracker setIrisCalibration:adjustment];
+}
+
+#pragma mark - Export (research)
+
+- (void)exportPickFolder:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [RNGazeExport pickFolderWithCompletion:^(NSString *name, NSString *error) {
+    if (error != nil) {
+      reject(@"export", error, nil);
+    } else {
+      resolve(name ?: @"");
+    }
+  }];
+}
+
+- (NSString *)exportFolderName
+{
+  return [RNGazeExport folderName] ?: @"";
+}
+
+- (void)exportClearFolder
+{
+  [RNGazeExport clearFolder];
+}
+
+- (void)exportWriteText:(NSString *)name
+                   text:(NSString *)text
+                resolve:(RCTPromiseResolveBlock)resolve
+                 reject:(RCTPromiseRejectBlock)reject
+{
+  [RNGazeExport writeText:text
+                     name:name
+               completion:^(NSString *error) {
+                 if (error != nil) {
+                   reject(@"export", error, nil);
+                 } else {
+                   resolve(nil);
+                 }
+               }];
+}
+
+- (void)exportMoveEyeCrops:(NSString *)name
+                   resolve:(RCTPromiseResolveBlock)resolve
+                    reject:(RCTPromiseRejectBlock)reject
+{
+  // After a stop the tracker closes the file on its queue: wait for that.
+  [_tracker afterPendingWork:^(BOOL writingEyeCrops) {
+    if (writingEyeCrops && [self->_tracker.eyeCropFile isEqualToString:name]) {
+      reject(@"export", @"The eye crops are still being recorded.", nil);
+      return;
+    }
+    [RNGazeExport moveEyeCrops:name
+                    completion:^(NSString *error) {
+                      if (error != nil) {
+                        reject(@"export", error, nil);
+                      } else {
+                        resolve(nil);
+                      }
+                    }];
+  }];
 }
 
 #pragma mark - RNGazeTrackerDelegate

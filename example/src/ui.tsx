@@ -2,7 +2,6 @@
 // a code-block readout and the eye logo. See theme.ts for the palette.
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -11,6 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { GazePressable, GazeTarget } from 'react-native-gaze';
 import {
   brandGradient,
   mono,
@@ -90,9 +90,9 @@ export function Page({
       {title !== undefined ? (
         <View style={styles.pageHeader}>
           {onClose ? (
-            <Pressable onPress={onClose} hitSlop={12} style={styles.back}>
+            <GazePressable onPress={onClose} hitSlop={12} style={styles.back}>
               <Text style={styles.backText}>‹ Back</Text>
-            </Pressable>
+            </GazePressable>
           ) : null}
           <Text style={styles.h1}>{title}</Text>
         </View>
@@ -116,7 +116,7 @@ export function Button({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable
+    <GazePressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
@@ -136,7 +136,7 @@ export function Button({
       >
         {label}
       </Text>
-    </Pressable>
+    </GazePressable>
   );
 }
 
@@ -270,16 +270,18 @@ export function SwitchRow({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <View style={styles.switchRow}>
-      <Text style={[styles.body, styles.flex]}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ true: colors.brand3, false: colors.bgMute }}
-        thumbColor={colors.white}
-        ios_backgroundColor={colors.bgMute}
-      />
-    </View>
+    <GazeTarget onSelect={() => onValueChange(!value)} radius={8}>
+      <View style={styles.switchRow}>
+        <Text style={[styles.body, styles.flex]}>{label}</Text>
+        <Switch
+          value={value}
+          onValueChange={onValueChange}
+          trackColor={{ true: colors.brand3, false: colors.bgMute }}
+          thumbColor={colors.white}
+          ios_backgroundColor={colors.bgMute}
+        />
+      </View>
+    </GazeTarget>
   );
 }
 

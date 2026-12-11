@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { Gaze, type NormalizedPoint } from 'react-native-gaze';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Gaze, type NormalizedPoint, GazePressable } from 'react-native-gaze';
 import { medianPose, poseOf, type Pose } from './feel';
 import { brandGradient, themedStyles } from './theme';
 
@@ -188,7 +182,7 @@ export function QuickCalibration({
           <Text style={styles.faceState}>
             {faceLost ? 'Face not in view yet' : 'Face in view'}
           </Text>
-          <Pressable
+          <GazePressable
             style={styles.start}
             onPress={() => {
               setWaiting(false);
@@ -196,7 +190,7 @@ export function QuickCalibration({
             }}
           >
             <Text style={styles.startLabel}>Start</Text>
-          </Pressable>
+          </GazePressable>
         </View>
       ) : (
         <Text style={styles.hint}>
@@ -228,7 +222,7 @@ export function QuickCalibration({
           {Math.max(index + 1, 0)} / {DOTS.length}
         </Text>
       )}
-      <Pressable
+      <GazePressable
         style={styles.skip}
         onPress={() => {
           cancelled.current = true;
@@ -236,9 +230,9 @@ export function QuickCalibration({
         }}
       >
         <Text style={styles.skipText}>{skipLabel}</Text>
-      </Pressable>
+      </GazePressable>
       {alt ? (
-        <Pressable
+        <GazePressable
           style={styles.alt}
           onPress={() => {
             cancelled.current = true;
@@ -246,7 +240,7 @@ export function QuickCalibration({
           }}
         >
           <Text style={styles.skipText}>{alt.label}</Text>
-        </Pressable>
+        </GazePressable>
       ) : null}
     </View>
   );

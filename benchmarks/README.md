@@ -376,8 +376,8 @@ angles (pupil position in the camera image).
 ## Eye crops (RFC 0002, Milestone 0)
 
 Research recordings of the eyes themselves, for testing image-based iris
-detection offline. In the example app: Benchmark → Collect gaze data → turn
-on **Record eye crops (research)**, then run any posture or the eye-openness
+detection offline. In the example app: menu → Collect → keep
+**Record eye crops (research)** on (the default), then run any posture or the eye-openness
 run. The shared JSON is unchanged apart from `eyeCropFile`; the crops go to a
 separate file on the phone, `Documents/eye-crops/<eyeCropFile>.rngeye`,
 about 1.25 MB per second (70–110 MB per run).

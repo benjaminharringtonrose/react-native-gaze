@@ -197,6 +197,20 @@ export interface Spec extends TurboModule {
   /** Applies a saved adjustment; an empty array removes it. */
   setIrisCalibration(adjustment: ReadonlyArray<number>): void;
 
+  /**
+   * Research (iOS): a folder outside the app (e.g. in iCloud Drive) that
+   * collected data is saved to, picked once with the system folder picker.
+   * Pick resolves to the folder's name, or '' when cancelled. Name: '' when
+   * none. Write saves text as <folder>/<name>; move moves
+   * Documents/eye-crops/<name>.rngeye to <folder>/eye-crops/ once the
+   * tracker has closed it. Android: name '', the others reject.
+   */
+  exportPickFolder(): Promise<string>;
+  exportFolderName(): string;
+  exportClearFolder(): void;
+  exportWriteText(name: string, text: string): Promise<void>;
+  exportMoveEyeCrops(name: string): Promise<void>;
+
   readonly onGazeSample: CodegenTypes.EventEmitter<NativeGazeSample>;
   readonly onGazeError: CodegenTypes.EventEmitter<NativeGazeError>;
 }

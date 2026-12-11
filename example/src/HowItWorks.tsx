@@ -16,12 +16,12 @@ import {
 } from 'react';
 import {
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
   type ScrollView,
 } from 'react-native';
+import { GazePressable } from 'react-native-gaze';
 import { brandGradient, mono, radius, themedStyles, useColors } from './theme';
 import {
   AnglesDiagram,
@@ -128,7 +128,7 @@ export function HowItWorks({ onClose }: Props) {
         <View style={styles.section}>
           <View style={styles.tocHeader}>
             <Text style={styles.kicker}>CHAPTERS</Text>
-            <Pressable
+            <GazePressable
               onPress={() =>
                 setAll((a) => ({ open: !a.open, version: a.version + 1 }))
               }
@@ -137,11 +137,11 @@ export function HowItWorks({ onClose }: Props) {
               <Text style={styles.link}>
                 {all.open ? 'Close every detail' : 'Open every detail'}
               </Text>
-            </Pressable>
+            </GazePressable>
           </View>
           <View style={styles.toc}>
             {visible.map((c, i) => (
-              <Pressable
+              <GazePressable
                 key={c.key}
                 onPress={() => jump(c.key)}
                 style={({ pressed }) => [
@@ -153,7 +153,7 @@ export function HowItWorks({ onClose }: Props) {
                 <Text style={styles.tocIcon}>{c.icon}</Text>
                 <Text style={styles.tocTitle}>{c.title}</Text>
                 <Text style={styles.tocArrow}>›</Text>
-              </Pressable>
+              </GazePressable>
             ))}
           </View>
         </View>
@@ -792,10 +792,10 @@ export function HowItWorks({ onClose }: Props) {
               app’s own settings.
             </Body>
             <Body>
-              The one exception is research: the Benchmark screen’s Collect test
-              can save the small eye squares to the app’s own storage when you
-              turn that on, so new recordings can improve the model. They stay
-              on the phone unless you copy them off.
+              The one exception is research: the Collect screen can save the
+              small eye squares to the app’s own storage when you turn that on,
+              so new recordings can improve the model. They stay on the phone
+              unless you copy them off.
             </Body>
           </Details>
         </Chapter>
@@ -889,7 +889,7 @@ function Details({ children }: { children: ReactNode }) {
   }, [all.open, all.version]);
   return (
     <View style={styles.details}>
-      <Pressable
+      <GazePressable
         onPress={() => setOpen((o) => !o)}
         style={({ pressed }) => [
           styles.detailsToggle,
@@ -900,7 +900,7 @@ function Details({ children }: { children: ReactNode }) {
         <Text style={[styles.detailsToggleText, { color: colors.brand1 }]}>
           {open ? '▾  Hide the detail' : '▸  The full detail'}
         </Text>
-      </Pressable>
+      </GazePressable>
       {open ? <View style={styles.detailsBody}>{children}</View> : null}
     </View>
   );

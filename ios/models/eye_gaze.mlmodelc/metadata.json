@@ -64,7 +64,7 @@
       }
     ],
     "userDefinedMetadata" : {
-      "com.github.apple.coremltools.conversion_date" : "2026-12-10",
+      "com.github.apple.coremltools.conversion_date" : "2026-12-11",
       "rngaze.output" : "head_angles_deg",
       "com.github.apple.coremltools.source" : "torch==2.15.0",
       "com.github.apple.coremltools.version" : "9.0",

@@ -163,6 +163,41 @@ export const Gaze = {
     },
   },
 
+  /**
+   * Research (iOS): saves collected data to a folder outside the app, such as
+   * one in iCloud Drive that syncs to a Mac. `pick()` shows the folder picker
+   * once; the choice is remembered. Without the native module or on Android,
+   * `name()` is null and the rest reject.
+   */
+  exportFolder: {
+    /** The folder's name, or null when cancelled. */
+    async pick(): Promise<string | null> {
+      if (!NativeGaze) throw new Error('Native module not linked.');
+      return (await NativeGaze.exportPickFolder()) || null;
+    },
+    /** The remembered folder's name, or null. */
+    name(): string | null {
+      return NativeGaze?.exportFolderName() || null;
+    },
+    clear(): void {
+      NativeGaze?.exportClearFolder();
+    },
+    /** Saves text as <folder>/<fileName>, replacing a file of that name. */
+    async writeText(fileName: string, text: string): Promise<void> {
+      if (!NativeGaze) throw new Error('Native module not linked.');
+      await NativeGaze.exportWriteText(fileName, text);
+    },
+    /**
+     * Moves the eye crops recorded with `eyeCropFile: name` to
+     * <folder>/eye-crops/, removing them from the phone. Call after the
+     * tracker stops (it waits for the file to be closed).
+     */
+    async moveEyeCrops(name: string): Promise<void> {
+      if (!NativeGaze) throw new Error('Native module not linked.');
+      await NativeGaze.exportMoveEyeCrops(name);
+    },
+  },
+
   addSampleListener(listener: (sample: GazeSample) => void): EventSubscription {
     return NativeGaze?.onGazeSample(listener) ?? noopSubscription;
   },

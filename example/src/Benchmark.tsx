@@ -15,7 +15,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Platform,
-  Pressable,
   Share,
   StyleSheet,
   Switch,
@@ -30,6 +29,8 @@ import {
   type GazeDeviceInfo,
   useGaze,
   useGazeAnimated,
+  GazePressable,
+  GazeTarget,
 } from 'react-native-gaze';
 import {
   ReanimatedGazePointer,
@@ -77,6 +78,7 @@ const PERF_MS = 20000;
 const COLLECT_LABELS = [
   'Sitting, phone at chest',
   'Sitting, phone at face',
+  'Sitting, phone in lap',
   'Standing',
   'Lying down',
   'Phone on table (propped)',
@@ -193,15 +195,30 @@ function logResult(result: AccuracyRun | PerformanceRun) {
 export function Benchmark({
   onClose,
   irisModel = false,
+  collect = false,
 }: {
   onClose: () => void;
   /** Collect runs use the experimental iris model (research). */
   irisModel?: boolean;
+  /**
+   * The Collect screen (its own drawer item): data collection only, eye crops
+   * on by default. Otherwise the benchmark menu (accuracy, performance).
+   */
+  collect?: boolean;
 }) {
   const colors = useColors();
   const styles = useStyles();
-  const [phase, setPhase] = useState<Phase>({ kind: 'menu' });
-  const [eyeCrops, setEyeCrops] = useState(false);
+  const home: Phase = collect ? { kind: 'collect-intro' } : { kind: 'menu' };
+  const [phase, setPhase] = useState<Phase>(home);
+  const goHome = () => setPhase(home);
+  // The eye network learns from the crops, so Collect records them by default.
+  const [eyeCrops, setEyeCrops] = useState(collect && Platform.OS === 'ios');
+  // Collect saves each run to this folder (e.g. in iCloud Drive, synced to
+  // the Mac), eye crops included; null: share by hand.
+  const [saveFolder, setSaveFolder] = useState<string | null>(() =>
+    Platform.OS === 'ios' ? Gaze.exportFolder.name() : null
+  );
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const cancelled = useRef(false);
   useEffect(
     () => () => {
@@ -209,6 +226,49 @@ export function Benchmark({
     },
     []
   );
+
+  async function chooseSaveFolder() {
+    try {
+      const name = await Gaze.exportFolder.pick();
+      if (name) setSaveFolder(name);
+    } catch (e) {
+      setSaveStatus(String((e as Error)?.message ?? e));
+    }
+  }
+
+  // Saves the run to the save folder: the result file, then the eye crops
+  // (moved, so they no longer take space on the phone).
+  async function saveToFolder(data: CollectRun) {
+    const folder = Gaze.exportFolder.name();
+    if (!folder) {
+      setSaveStatus(null);
+      return;
+    }
+    setSaveStatus(`Saving to ${folder}…`);
+    const base =
+      data.eyeCropFile ?? `${data.createdAt.replace(/[:.]/g, '-')}-collect`;
+    try {
+      await Gaze.exportFolder.writeText(`${base}.json`, JSON.stringify(data));
+    } catch (e) {
+      setSaveStatus(
+        `Could not save to ${folder} (${(e as Error)?.message ?? e}). Share the data instead.`
+      );
+      return;
+    }
+    if (!data.eyeCropFile) {
+      setSaveStatus(`Saved to ${folder}.`);
+      return;
+    }
+    setSaveStatus(`Saved the data to ${folder}; moving the eye crops…`);
+    try {
+      await Gaze.exportFolder.moveEyeCrops(data.eyeCropFile);
+      setSaveStatus(`Saved to ${folder}, with the eye crops (in eye-crops).`);
+    } catch (e) {
+      setSaveStatus(
+        `Saved the data to ${folder}, but not the eye crops (${(e as Error)?.message ?? e}); they stay on this phone.`
+      );
+    }
+  }
 
   async function runAccuracy() {
     cancelled.current = false;
@@ -294,6 +354,7 @@ export function Benchmark({
     recordEyeCrops = false
   ) {
     cancelled.current = false;
+    setSaveStatus(null);
     if (!Gaze.getDeviceInfo()) {
       setPhase({ kind: 'error', message: 'Native module not linked.' });
       return;
@@ -400,6 +461,7 @@ export function Benchmark({
       ...(irisModel ? { irisModel, irisSamples } : {}),
     };
     setPhase({ kind: 'collect-done', data });
+    await saveToFolder(data);
   }
 
   async function runPerformance({
@@ -528,15 +590,9 @@ export function Benchmark({
             label="Accuracy test"
             onPress={() => setPhase({ kind: 'accuracy-intro' })}
           />
-          <Text style={[styles.body, styles.gap]}>
-            Data collection (for gaze-model development): look at 35 dots (about
-            1 min) and share the raw tracker data. Pick the posture that matches
-            how you hold the phone.
+          <Text style={styles.note}>
+            Data collection has its own screen: Collect, in the menu.
           </Text>
-          <Button
-            label="Collect gaze data"
-            onPress={() => setPhase({ kind: 'collect-intro' })}
-          />
           <Text style={[styles.body, styles.gap]}>
             Performance: 5 s idle, then 20 s of tracking with the screen static.
             Keep your face in view.
@@ -589,7 +645,7 @@ export function Benchmark({
 
     case 'accuracy-intro':
       return (
-        <Page title="Accuracy test" onClose={() => setPhase({ kind: 'menu' })}>
+        <Page title="Accuracy test" onClose={goHome}>
           <Text style={styles.body}>
             A dot appears 13 times. Look straight at it until it moves. Keep
             your head still and the phone at your usual distance.
@@ -600,31 +656,54 @@ export function Benchmark({
 
     case 'collect-intro':
       return (
-        <Page
-          title="Collect gaze data"
-          onClose={() => setPhase({ kind: 'menu' })}
-        >
+        <Page title="Collect" onClose={collect ? onClose : goHome}>
+          <Text style={styles.body}>
+            Recordings for the eye network: look at 35 dots (about 1 min) and
+            share the raw tracker data. Pick the posture that matches how you
+            hold the phone.
+          </Text>
           <Text style={styles.body}>
             A dot appears 35 times. Look straight at its center until it moves.
-            Move your eyes, not your head. Then share the file (AirDrop to your
-            Mac works well; it is about 1 MB).
+            Move your eyes, not your head. The run then saves to the save
+            folder, or share the file (AirDrop to your Mac works well; it is
+            about 1 MB).
           </Text>
           {Platform.OS === 'ios' ? (
-            <View style={styles.switchRow}>
-              <Switch
-                value={eyeCrops}
-                onValueChange={setEyeCrops}
-                trackColor={{ true: colors.brand3, false: colors.bgMute }}
-                ios_backgroundColor={colors.bgMute}
+            <>
+              <Text style={styles.body}>
+                {saveFolder
+                  ? `Each run saves to “${saveFolder}”, eye crops included.`
+                  : 'Choose a folder (for example in iCloud Drive, which syncs to your Mac) and each run saves there by itself, eye crops included.'}
+              </Text>
+              <Button
+                label={saveFolder ? 'Change save folder' : 'Choose save folder'}
+                onPress={chooseSaveFolder}
               />
-              <Text style={styles.body}>Record eye crops (research)</Text>
-            </View>
+              {saveStatus && phase.kind === 'collect-intro' ? (
+                <Text style={styles.note}>{saveStatus}</Text>
+              ) : null}
+            </>
+          ) : null}
+          {Platform.OS === 'ios' ? (
+            <GazeTarget onSelect={() => setEyeCrops(!eyeCrops)} radius={8}>
+              <View style={styles.switchRow}>
+                <Switch
+                  value={eyeCrops}
+                  onValueChange={setEyeCrops}
+                  trackColor={{ true: colors.brand3, false: colors.bgMute }}
+                  ios_backgroundColor={colors.bgMute}
+                />
+                <Text style={styles.body}>Record eye crops (research)</Text>
+              </View>
+            </GazeTarget>
           ) : null}
           {eyeCrops ? (
             <Text style={styles.note}>
-              Also saves images of your eyes from every frame to this phone
-              (Documents/eye-crops, about 30–50 MB per run). They are not in the
-              shared file; copy them off with Finder or devicectl.
+              Also records images of your eyes from every frame (about 66 MB per
+              run).{' '}
+              {saveFolder
+                ? 'They move to the save folder after the run.'
+                : 'They stay on this phone (Documents/eye-crops) and are not in the shared file; copy them off with Finder or devicectl.'}
             </Text>
           ) : null}
           {COLLECT_LABELS.map((label) => (
@@ -654,11 +733,13 @@ export function Benchmark({
       const { data } = phase;
       const withFace = data.samples.filter((r) => r[3] === 1).length;
       return (
-        <Page title="Data collected" onClose={() => setPhase({ kind: 'menu' })}>
+        <Page title="Data collected" onClose={goHome}>
           <Text style={styles.body}>
             {data.label}: {data.samples.length} samples, {withFace} with a face.
           </Text>
-          {data.eyeCropFile ? (
+          {saveStatus ? (
+            <Text style={styles.body}>{saveStatus}</Text>
+          ) : data.eyeCropFile ? (
             <Text style={styles.note}>
               Eye crops: Documents/eye-crops/{data.eyeCropFile}.rngeye on this
               phone.
@@ -686,14 +767,14 @@ export function Benchmark({
           prompt={phase.prompt}
           onCancel={() => {
             cancelled.current = true;
-            setPhase({ kind: 'menu' });
+            goHome();
           }}
         />
       );
 
     case 'accuracy-done':
       return (
-        <Page title="Accuracy" onClose={() => setPhase({ kind: 'menu' })}>
+        <Page title="Accuracy" onClose={goHome}>
           <DeviceLine report={phase.report} />
           {Object.entries(phase.report.results).map(([name, r]) => (
             <AccuracyRow key={name} name={name} report={r!} />
@@ -714,7 +795,7 @@ export function Benchmark({
             label="Cancel"
             onPress={() => {
               cancelled.current = true;
-              setPhase({ kind: 'menu' });
+              goHome();
             }}
           />
         </View>
@@ -723,7 +804,7 @@ export function Benchmark({
     case 'perf-done': {
       const r = phase.report.results;
       return (
-        <Page title="Performance" onClose={() => setPhase({ kind: 'menu' })}>
+        <Page title="Performance" onClose={goHome}>
           <DeviceLine report={phase.report} />
           <Metric label="Backend" value={r.backend} />
           <Metric label="Camera format" value={r.videoFormat || '—'} />
@@ -780,10 +861,7 @@ export function Benchmark({
 
     case 'error':
       return (
-        <Page
-          title="Benchmark failed"
-          onClose={() => setPhase({ kind: 'menu' })}
-        >
+        <Page title="Benchmark failed" onClose={goHome}>
           <Text style={styles.error}>{phase.message}</Text>
         </Page>
       );
@@ -892,9 +970,9 @@ function TargetScreen({
       <Text style={styles.progress}>
         {index + 1} / {total}
       </Text>
-      <Pressable style={styles.cancel} onPress={onCancel}>
+      <GazePressable style={styles.cancel} onPress={onCancel}>
         <Text style={styles.cancelText}>Cancel</Text>
-      </Pressable>
+      </GazePressable>
     </View>
   );
 }
