@@ -148,70 +148,74 @@ constexpr double kIrisCalibrationStrength = 2.0;
 constexpr int kIrisCalibrationMinFrames = 30;
 constexpr int kIrisCalibrationMinDots = 3;
 
-// ---- Experimental eye network (benchmarks/data/gc) -------------------------
+// ---- Experimental eye network (benchmarks/data/eye-net) --------------------
 // When the eye network loads (bundled, ios/models/eye_gaze), the iris model
 // gains 5 terms per eye from a small network trained on eyetrackingdata's eye
-// images: its estimate of the point looked at (cm from
-// the camera, / 12), the squares and the product. Fitted on the same 21
-// sessions; held out by session it cuts the error after the 5-dot from 1.23 to
-// 0.91 cm (1.98 to 1.53 cm before calibration).
+// images and fine-tuned on the 21 recorded sessions: each eye's gaze in the
+// head's frame (yaw and pitch toward the point looked at, in ARKit's face
+// axes, degrees, / 12), the squares and the product. The weights are fitted on
+// the network's outputs for sessions it did not train on (each from a network
+// trained without that session's posture), so they match how it behaves on a
+// new session. Held out by session, the error after the 5-dot is 0.85 cm
+// (0.91 with the network before fine-tuning, 1.23 without a network; 1.45 cm
+// before calibration).
 constexpr int kNetModelTerms = 22;
 constexpr int kMaxModelTerms = kNetModelTerms;
 constexpr double kLeftNetModel[kNetModelTerms][2] = {
-    { -0.141771,  -0.071560},  // 1
-    {  0.800227,  -0.200833},  // headYaw
-    {  0.160077,   0.646672},  // headPitch
-    {  0.329584,   0.096491},  // irisX
-    { -0.022299,  -0.144093},  // irisY
-    {  0.918287,   1.068932},  // eyeYaw
-    { -0.008065,   0.308169},  // eyePitch
-    { -0.223915,  -0.144124},  // lookUp
-    {  0.004559,  -0.175954},  // lookDown
-    {  0.233877,   0.849227},  // lookIn
-    {  0.226265,  -0.781010},  // lookOut
-    {  0.098648,   0.336505},  // squint
-    {  0.028620,   0.030109},  // wide
-    { -0.155289,  -0.473096},  // irisX^2
-    {  0.549185,  -0.697110},  // irisY^2
-    {  0.056002,  -0.522630},  // irisX*irisY
-    { -0.089297,  -0.075119},  // browInnerUp
-    { -0.310080,   0.101689},  // netX
-    {  0.011403,   0.233737},  // netY
-    {  0.720721,  -0.393542},  // netX^2
-    {  0.004302,   0.028044},  // netY^2
-    {  0.103873,   0.181557},  // netX*netY
+    { -0.100379,  -0.008415},  // 1
+    {  0.830645,  -0.309258},  // headYaw
+    {  0.131446,   0.651849},  // headPitch
+    {  0.230493,  -0.032959},  // irisX
+    { -0.029877,  -0.194245},  // irisY
+    {  0.791127,   0.424238},  // eyeYaw
+    { -0.044642,   0.153484},  // eyePitch
+    { -0.223404,   0.002792},  // lookUp
+    {  0.024062,  -0.053120},  // lookDown
+    {  0.067524,   0.319632},  // lookIn
+    {  0.216748,  -0.512654},  // lookOut
+    {  0.137826,   0.352379},  // squint
+    {  0.001195,  -0.074740},  // wide
+    { -0.042026,  -0.287024},  // irisX^2
+    {  0.600622,  -0.234593},  // irisY^2
+    {  0.036065,  -0.532319},  // irisX*irisY
+    { -0.039109,  -0.041523},  // browInnerUp
+    {  0.080970,   0.011124},  // netYaw
+    {  0.027887,   0.091715},  // netPitch
+    {  0.023700,  -0.009407},  // netYaw^2
+    {  0.004462,  -0.009188},  // netPitch^2
+    { -0.013934,  -0.018725},  // netYaw*netPitch
 };
 constexpr double kRightNetModel[kNetModelTerms][2] = {
-    {  0.086468,  -0.096560},  // 1
-    {  0.987673,  -0.355596},  // headYaw
-    { -0.061584,   0.751647},  // headPitch
-    {  0.231923,   0.160359},  // irisX
-    {  0.017450,   0.048462},  // irisY
-    {  1.066692,   1.128582},  // eyeYaw
-    {  0.077114,   0.422928},  // eyePitch
-    { -0.084819,  -0.121725},  // lookUp
-    { -0.014074,  -0.144225},  // lookDown
-    { -0.011822,  -0.879202},  // lookIn
+    { -0.009821,  -0.067606},  // 1
+    {  0.990073,  -0.302793},  // headYaw
+    { -0.055580,   0.947706},  // headPitch
+    {  0.171397,   0.008182},  // irisX
+    { -0.062500,   0.040004},  // irisY
+    {  1.202745,   0.546817},  // eyeYaw
+    {  0.063420,   0.375089},  // eyePitch
+    { -0.076638,   0.051564},  // lookUp
+    { -0.006953,  -0.100075},  // lookDown
+    { -0.138777,  -0.451347},  // lookIn
     {  0.000000,   0.000000},  // lookOut
-    { -0.123382,   0.332241},  // squint
-    {  0.054197,  -0.000504},  // wide
-    { -0.021628,  -0.183125},  // irisX^2
-    { -0.124052,  -0.511431},  // irisY^2
-    {  0.360665,   0.115247},  // irisX*irisY
-    { -0.010666,  -0.056168},  // browInnerUp
-    { -0.231159,  -0.003093},  // netX
-    {  0.018632,   0.138364},  // netY
-    {  0.436313,  -0.010100},  // netX^2
-    {  0.018116,  -0.121229},  // netY^2
-    {  0.145758,  -0.012433},  // netX*netY
+    { -0.082839,   0.289461},  // squint
+    {  0.049891,   0.000618},  // wide
+    {  0.106293,  -0.139944},  // irisX^2
+    {  0.073142,  -0.208747},  // irisY^2
+    {  0.288471,  -0.108540},  // irisX*irisY
+    {  0.020178,  -0.042415},  // browInnerUp
+    {  0.072875,  -0.034688},  // netYaw
+    { -0.016274,   0.099553},  // netPitch
+    {  0.000628,   0.015242},  // netYaw^2
+    { -0.008703,  -0.008942},  // netPitch^2
+    { -0.020055,  -0.010872},  // netYaw*netPitch
 };
-constexpr double kLeftNetTermMean[kNetModelTerms] = {0, -0.0219365, 0.362264, 0.0487913, 0.111965, 0.0239023, -0.18629, 0.0059908, 0.309576, 0.0037321, 0.0432565, 0.0656439, 0.00847638, 0.00880352, 0.0214399, 0.00280026, 0.131287, 0.0136242, -0.501493, 0.00747977, 0.329469, -0.00408927};
-constexpr double kLeftNetTermScale[kNetModelTerms] = {1, 0.0313191, 0.111627, 0.0801432, 0.0943601, 0.0289385, 0.0936174, 0.0368416, 0.142792, 0.0205936, 0.0269935, 0.0618054, 0.0347126, 0.0118156, 0.0223042, 0.0123023, 0.117468, 0.0854058, 0.279239, 0.0114614, 0.303318, 0.0498588};
-constexpr double kRightNetTermMean[kNetModelTerms] = {0, -0.0219365, 0.362264, 0.124674, 0.171571, 0.095179, -0.186964, 0.00595644, 0.308337, 0.154056, 0, 0.0656313, 0.00838498, 0.0206265, 0.0435178, 0.0228317, 0.131287, 0.0384922, -0.588719, 0.0133476, 0.415083, -0.0198252};
-constexpr double kRightNetTermScale[kNetModelTerms] = {1, 0.0313191, 0.111627, 0.0712949, 0.118665, 0.0264377, 0.0926644, 0.0366065, 0.142288, 0.0337946, 1, 0.0618276, 0.0343928, 0.0193694, 0.0394017, 0.021872, 0.117468, 0.108931, 0.261711, 0.0176222, 0.298852, 0.0663767};
-// The network's estimates seen in training (cm), clamped like the iris.
-constexpr double kLeftNetRange[4] = {-1.77, 3.76, -14.04, -1.29};
-constexpr double kRightNetRange[4] = {-2.08, 4.09, -12.83, -1.35};
+constexpr double kLeftNetTermMean[kNetModelTerms] = {0, -0.0219365, 0.362264, 0.0487913, 0.111965, 0.0239023, -0.18629, 0.0059908, 0.309576, 0.0037321, 0.0432565, 0.0656439, 0.00847638, 0.00880352, 0.0214399, 0.00280026, 0.131287, -0.124338, -2.09537, 0.107683, 4.83072, 0.257792};
+constexpr double kLeftNetTermScale[kNetModelTerms] = {1, 0.0313191, 0.111627, 0.0801432, 0.0943601, 0.0289385, 0.0936174, 0.0368416, 0.142792, 0.0205936, 0.0269935, 0.0618054, 0.0347126, 0.0118156, 0.0223042, 0.0123023, 0.117468, 0.303683, 0.66343, 0.13963, 2.84502, 0.672275};
+constexpr double kRightNetTermMean[kNetModelTerms] = {0, -0.0219365, 0.362264, 0.124674, 0.171571, 0.095179, -0.186964, 0.00595644, 0.308337, 0.154056, 0, 0.0656313, 0.00838498, 0.0206265, 0.0435178, 0.0228317, 0.131287, 0.860863, -2.11764, 0.820587, 4.91802, -1.82804};
+constexpr double kRightNetTermScale[kNetModelTerms] = {1, 0.0313191, 0.111627, 0.0712949, 0.118665, 0.0264377, 0.0926644, 0.0366065, 0.142288, 0.0337946, 1, 0.0618276, 0.0343928, 0.0193694, 0.0394017, 0.021872, 0.117468, 0.281962, 0.658499, 0.500338, 2.81064, 0.857466};
+// The network's outputs seen in fitting (degrees), clamped like the iris.
+constexpr double kLeftNetRange[4] = {-12.64, 7.38, -46.04, -8.47};
+constexpr double kRightNetRange[4] = {2.43, 19.61, -44.18, -8.79};
 
 // One eye's model in use: its weights, the terms' training mean and scale.
 struct IrisModelTables {
@@ -1020,7 +1024,7 @@ static NSURL *_Nullable compiledModel(NSString *name)
 }
 
 // On _queue. Loads iris_landmark (MediaPipe's iris_landmark converted to
-// Core ML) and eye_gaze (the eye network, benchmarks/data/gc). Both are
+// Core ML) and eye_gaze (the eye network, benchmarks/data/eye-net). Both are
 // bundled from ios/models; a copy in Documents replaces either. Without the
 // iris network the ARKit model runs; without the eye network the iris model
 // runs without its terms.
@@ -1034,8 +1038,14 @@ static NSURL *_Nullable compiledModel(NSString *name)
   }
   if (_irisNet != nil) {
     _irisCrops.assign((size_t)kEyeCropSize * kEyeCropSize * 2, 0);
-    NSURL *eye = compiledModel(@"eye_gaze");
-    _eyeNet = eye ? [RNGazeEyeNet netWithCompiledModelAtURL:eye] : nil;
+    // A Documents copy wins only if it loads and has the right outputs;
+    // otherwise the bundled network runs.
+    NSURL *doc = compiledModelInDocuments(@"eye_gaze");
+    _eyeNet = doc ? [RNGazeEyeNet netWithCompiledModelAtURL:doc] : nil;
+    if (_eyeNet == nil) {
+      NSURL *bundled = bundledModel(@"eye_gaze");
+      _eyeNet = bundled ? [RNGazeEyeNet netWithCompiledModelAtURL:bundled] : nil;
+    }
   }
   const IrisModelTables *tables = _eyeNet != nil ? kNetTables : kIrisTables;
   if (tables != _irisTables) {

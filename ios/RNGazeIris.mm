@@ -208,6 +208,17 @@ using namespace rngaze;
     NSLog(@"[RNGaze] could not load the eye network: %@", error);
     return nil;
   }
+  // The iris model's tables expect head-frame angles in degrees. An eye
+  // network without this tag (an older research copy, with cm on the screen)
+  // would throw the estimate off the screen.
+  NSString *kind =
+      net.modelDescription.metadata[MLModelCreatorDefinedKey][@"rngaze.output"];
+  if (![kind isEqualToString:@"head_angles_deg"]) {
+    NSLog(@"[RNGaze] ignoring the eye network at %@: its output is %@, not "
+          @"head_angles_deg",
+          url.path, kind ?: @"untagged");
+    return nil;
+  }
   MLFeatureDescription *in = net.modelDescription.inputDescriptionsByName[@"eyes"];
   MLFeatureDescription *out = net.modelDescription.outputDescriptionsByName[@"gaze"];
   NSArray<NSNumber *> *shape = in.multiArrayConstraint.shape;

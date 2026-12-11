@@ -29,11 +29,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)centre:(const uint8_t *)crop mirror:(BOOL)mirror out:(simd_float2 *)out;
 @end
 
-/// Experimental eye-image gaze network (benchmarks/data/gc: trained on
-/// eyetrackingdata; bundled as ios/models/eye_gaze.mlmodelc). Input: both eye crops, 144 x 144
-/// grey each, left then right, not mirrored. Output: each eye's estimate of
-/// the point looked at (x, y, cm from the camera, eyetrackingdata's frame), used
-/// as more terms of the iris model.
+/// Experimental eye-image gaze network (benchmarks/data/eye-net: trained on
+/// eyetrackingdata, fine-tuned on the recorded sessions; bundled as
+/// ios/models/eye_gaze.mlmodelc). Input: both eye crops, 144 x 144 grey each,
+/// left then right, not mirrored. Output: each eye's gaze in the head's frame
+/// (yaw, pitch in degrees, ARKit's face axes), used as more terms of the iris
+/// model. A model without the metadata tag rngaze.output = head_angles_deg is
+/// refused (nil).
 @interface RNGazeEyeNet : NSObject
 + (nullable instancetype)netWithCompiledModelAtURL:(NSURL *)url;
 /// `crops`: the two crops back to back. out[0] left eye, out[1] right.
