@@ -1,46 +1,30 @@
 /**
- * Implicit calibration: refines the uncalibrated gaze estimate from moments
- * when the app knows where the user is looking, such as a tap on a button,
- * with no calibration screen.
+ * A per-axis stretch and shift of the uncalibrated gaze estimate, fitted from
+ * calibration dots: the 5-dot calibration adds a pair per dot, and a 1- or
+ * 2-dot re-centre moves it without losing the stretch.
  *
- * The correction is a per-axis scale and offset about the screen center,
- *   corrected = scale * (estimate - 0.5) + 0.5 + offset,
- * fitted by weighted least squares with a prior that pulls it toward no
- * change, so one or two observations move it only a little. Old observations
- * fade (`decay`) so it follows changes in posture, and an observation far from
- * the current estimate is ignored (the user was probably not looking at what
- * they tapped).
+ *   corrected = scale * (estimate - 0.5) + 0.5 + offset
  *
- * Measured on recorded sessions (benchmarks/README.md): about 2.6 cm -> 2.3 cm
- * after 5 taps and 2.1 cm after 12, for the person the model was fitted to.
- * Its main purpose is adapting to people the built-in model fits less well.
+ * Fitted per axis by weighted least squares with a prior that pulls it
+ * toward no change, so one or two dots move it only a little. Older pairs
+ * fade (`decay`).
  */
 import type { NormalizedPoint } from './calibration';
 
-export type ImplicitCalibrationOptions = {
+export type ScreenCorrectionOptions = {
   /**
-   * Prior weight keeping the scale near 1, in units of observations at the
+   * Prior weight keeping the scale near 1, in units of pairs at the
    * screen edge. Larger: slower to stretch or shrink. Default 0.1: the
    * built-in iOS model's output often needs a 2-3x horizontal stretch.
    */
   scalePrior?: number;
-  /** Prior weight keeping the offset near 0, in observations. Default 0.5. */
+  /** Prior weight keeping the offset near 0, in pairs. Default 0.5. */
   offsetPrior?: number;
   /**
-   * Weight kept by past observations each time a new one is added (0..1).
-   * Default 0.9: roughly the last 10 observations count.
+   * Weight kept by earlier pairs each time a new one is added (0..1).
+   * Default 0.9.
    */
   decay?: number;
-  /**
-   * Ignore an observation whose target is farther than this from the
-   * current corrected estimate, in points (dp). Default 250 (~4 cm).
-   */
-  maxDistance?: number;
-  /**
-   * Gaze samples considered for an observation: those from this many ms
-   * before it up to the observation. Default 400.
-   */
-  windowMs?: number;
   /**
    * How the horizontal stretch is chosen. 'balanced' (default): the smallest
    * average error, which on noisy estimates leaves the point short of the
@@ -64,15 +48,8 @@ function reachAmount(reach: HorizontalReach): number {
   return Math.min(1, Math.max(0, reach));
 }
 
-export type ImplicitObservationResult =
-  | 'accepted'
-  /** No face samples in the window before the observation. */
-  | 'no-data'
-  /** The target was more than `maxDistance` from the estimate. */
-  | 'too-far';
-
 /** Plain-JSON form, for storage between app launches. */
-export type SerializedImplicitCalibration = {
+export type SerializedScreenCorrection = {
   version: 1;
   /**
    * Per axis [x, y]: weighted sums [Σpp, Σp, Σ1, Σpt, Σt, Σtt] about 0.5.
@@ -82,14 +59,8 @@ export type SerializedImplicitCalibration = {
   count: number;
 };
 
-type Sample = { t: number; x: number; y: number };
-
-const HISTORY_MS = 2000;
-
-export class ImplicitCalibration {
-  readonly options: Required<
-    Omit<ImplicitCalibrationOptions, 'horizontalReach'>
-  >;
+export class ScreenCorrection {
+  readonly options: Required<Omit<ScreenCorrectionOptions, 'horizontalReach'>>;
   private reach: HorizontalReach;
   private stats: [number[], number[]] = [
     [0, 0, 0, 0, 0, 0],
@@ -99,16 +70,13 @@ export class ImplicitCalibration {
     [1, 0],
     [1, 0],
   ];
-  private history: Sample[] = [];
-  private observations = 0;
+  private pairs = 0;
 
-  constructor(options: ImplicitCalibrationOptions = {}) {
+  constructor(options: ScreenCorrectionOptions = {}) {
     this.options = {
       scalePrior: options.scalePrior ?? 0.1,
       offsetPrior: options.offsetPrior ?? 0.5,
       decay: options.decay ?? 0.9,
-      maxDistance: options.maxDistance ?? 250,
-      windowMs: options.windowMs ?? 400,
     };
     this.reach = options.horizontalReach ?? 'balanced';
   }
@@ -123,9 +91,9 @@ export class ImplicitCalibration {
     this.solve(this.options.scalePrior, this.options.offsetPrior);
   }
 
-  /** Observations accepted so far (not decayed). */
+  /** Pairs added since the last reset (not decayed). */
   get count(): number {
-    return this.observations;
+    return this.pairs;
   }
 
   /** Current correction per axis: { scale, offset } (normalized units). */
@@ -150,65 +118,8 @@ export class ImplicitCalibration {
   }
 
   /**
-   * Records an uncorrected estimate. `useGaze` calls this for every sample
-   * when given this object; call it yourself only when not using `useGaze`.
-   */
-  addSample(timestamp: number, point: NormalizedPoint): void {
-    this.history.push({ t: timestamp, x: point.x, y: point.y });
-    const cutoff = timestamp - HISTORY_MS;
-    let drop = 0;
-    while (drop < this.history.length && this.history[drop]!.t < cutoff) {
-      drop++;
-    }
-    if (drop > 0) this.history.splice(0, drop);
-  }
-
-  /** Forgets recorded samples, e.g. when the face is lost. */
-  clearSamples(): void {
-    this.history = [];
-  }
-
-  /**
-   * Tells the calibration the user is looking at `target` (normalized to the
-   * screen) right now, e.g. the point they just tapped.
-   *
-   * @param target normalized point (0..1, origin top-left)
-   * @param screen screen size in points, to measure `maxDistance`
-   * @param now native clock of the observation (`Gaze.now()`); defaults to
-   *   the latest recorded sample
-   */
-  observe(
-    target: NormalizedPoint,
-    screen: { width: number; height: number },
-    now?: number
-  ): ImplicitObservationResult {
-    const last = this.history[this.history.length - 1];
-    if (!last) return 'no-data';
-    const end = now ?? last.t;
-    const start = end - this.options.windowMs;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const s of this.history) {
-      if (s.t >= start && s.t <= end) {
-        xs.push(s.x);
-        ys.push(s.y);
-      }
-    }
-    if (xs.length === 0) return 'no-data';
-    const seen = { x: median(xs), y: median(ys) };
-
-    const corrected = this.apply(seen);
-    const dx = (corrected.x - target.x) * screen.width;
-    const dy = (corrected.y - target.y) * screen.height;
-    if (Math.hypot(dx, dy) > this.options.maxDistance) return 'too-far';
-
-    this.add(seen, target);
-    return 'accepted';
-  }
-
-  /**
-   * Adds a pair directly: the uncorrected estimate and where the user was
-   * looking. Skips the distance check.
+   * Adds a pair: the uncorrected estimate while the user looked at a dot,
+   * and the dot (normalized, 0..1, origin top-left).
    */
   add(estimate: NormalizedPoint, target: NormalizedPoint): void {
     this.addPair(estimate, target, this.options.decay);
@@ -235,7 +146,7 @@ export class ImplicitCalibration {
       s[4] = s[4]! + t;
       s[5] = s[5]! + t * t;
     }
-    this.observations += 1;
+    this.pairs += 1;
     this.solve(scalePrior, offsetPrior);
   }
 
@@ -246,11 +157,11 @@ export class ImplicitCalibration {
    * eyes a little differently each time), and a shift needs only one or two
    * points to measure, where the stretch needs the corners.
    *
-   * Every stored observation is moved by the measured shift, so taps keep
-   * refining from the re-centred state instead of pulling it back, and then
-   * the pairs are added as observations (without fading the older ones). On recorded sessions (iris model,
-   * calibrated in one session and used in another): 3.0 cm as saved, 1.45 cm
-   * after a 2-dot re-centre, 1.3 cm after a fresh 5-dot calibration.
+   * Every stored pair is moved by the measured shift, so later pairs refine
+   * the re-centred state instead of pulling it back, and then the new pairs
+   * are added (without fading the older ones). On recorded sessions (iris
+   * model, calibrated in one session and used in another): 3.0 cm as saved,
+   * 1.45 cm after a 2-dot re-centre, 1.3 cm after a fresh 5-dot calibration.
    *
    * @param pairs the uncorrected estimate while the user looked at each dot,
    *   and the dot (normalized)
@@ -279,8 +190,8 @@ export class ImplicitCalibration {
       s[1] = s[1]! + d * s[2]!;
       s[3] = s[3]! + d * s[4]!;
     }
-    // The dots join the observations, without fading the older ones: they
-    // hold the stretch this keeps.
+    // The dots join the pairs, without fading the older ones: they hold the
+    // stretch this keeps.
     for (const { estimate, target } of pairs) this.addPair(estimate, target, 1);
     const after = this.correction;
     return {
@@ -299,30 +210,30 @@ export class ImplicitCalibration {
       [1, 0],
       [1, 0],
     ];
-    this.observations = 0;
+    this.pairs = 0;
   }
 
-  toJSON(): SerializedImplicitCalibration {
+  toJSON(): SerializedScreenCorrection {
     return {
       version: 1,
       stats: [this.stats[0].slice(), this.stats[1].slice()],
-      count: this.observations,
+      count: this.pairs,
     };
   }
 
   static fromJSON(
-    data: SerializedImplicitCalibration,
-    options: ImplicitCalibrationOptions = {}
-  ): ImplicitCalibration {
+    data: SerializedScreenCorrection,
+    options: ScreenCorrectionOptions = {}
+  ): ScreenCorrection {
     if (data?.version !== 1) {
-      throw new Error('Unsupported implicit calibration data.');
+      throw new Error('Unsupported screen correction data.');
     }
-    const c = new ImplicitCalibration(options);
+    const c = new ScreenCorrection(options);
     // Σtt: missing (older saves) or null (NaN through JSON) -> NaN.
     const axis = (a: number[]) =>
       [0, 1, 2, 3, 4, 5].map((i) => (typeof a[i] === 'number' ? a[i]! : NaN));
     c.stats = [axis(data.stats[0]), axis(data.stats[1])];
-    c.observations = data.count;
+    c.pairs = data.count;
     c.solve(c.options.scalePrior, c.options.offsetPrior);
     return c;
   }
@@ -333,8 +244,8 @@ export class ImplicitCalibration {
     // from the target instead, Σw(g·t + c − p)² + the same priors on g and
     // c, and invert it (s = 1/g, o = −c/g), so the point travels as far as
     // the eyes. A reach between 0 and 1 takes the stretch that far from
-    // balanced to full, with the best offset for it. The prior on the scale is in units of edge observations
-    // (p = ±0.5, p² = 0.25). The scale stays at or above MIN_SCALE: an
+    // balanced to full, with the best offset for it. The prior on the scale
+    // is in units of edge pairs (p = ±0.5, p² = 0.25). The scale stays at or above MIN_SCALE: an
     // estimate that barely moves (or moves the wrong way) during calibration
     // may be flattened by noise, but never mirrored.
     const ls = scalePrior * 0.25;
@@ -394,30 +305,3 @@ export class ImplicitCalibration {
 const MIN_SCALE = 0.2;
 /** Full reach never stretches more than this (5x). */
 const MAX_SCALE = 5;
-
-function median(values: number[]): number {
-  const v = values.slice().sort((a, b) => a - b);
-  const mid = Math.floor(v.length / 2);
-  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
-}
-
-/**
- * Convenience for touch handlers: observes the touched point as where the
- * user is looking. Use it in `onPressIn` (the eyes are on the target when
- * the finger lands; by `onPress` they may have moved on).
- *
- *   <Pressable onPressIn={(e) => observeTouch(implicit, e)} />
- */
-export function observeTouch(
-  calibration: ImplicitCalibration,
-  event: { nativeEvent: { pageX: number; pageY: number } },
-  screen: { width: number; height: number },
-  now?: number
-): ImplicitObservationResult {
-  const { pageX, pageY } = event.nativeEvent;
-  return calibration.observe(
-    { x: pageX / screen.width, y: pageY / screen.height },
-    screen,
-    now
-  );
-}

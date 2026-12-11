@@ -84,7 +84,7 @@ The 11 × 2 coefficients per eye (`W`) were fitted to recorded sessions in which
 
 The hit point is converted from meters to points using the screen density: about 163 points per inch on 2× screens and about 153 on 3× screens. The TrueDepth camera's position at the top center of the display is accounted for. The result is normalized to the screen.
 
-This gives a **usable estimate without calibration**: 1.5–2 cm on an iPhone 17 in on-device tests. [Implicit calibration](/api/implicit-calibration) or the calibration screen can correct what's left for each user. The feature vector is `[estimateX, estimateY, lookAt.x, lookAt.y, yaw, pitch]`.
+This gives a **usable estimate without calibration**: 1.5–2 cm on an iPhone 17 in on-device tests. A [screen correction](/api/screen-correction) from a few dots, or the calibration screen, can correct what's left for each user. The feature vector is `[estimateX, estimateY, lookAt.x, lookAt.y, yaw, pitch]`.
 
 ## Android: landmarks and features
 

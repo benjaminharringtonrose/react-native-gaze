@@ -273,6 +273,10 @@ middle and bottom rows), and the bottom row reads ~13% of the screen high.
 
 ## Implicit calibration (M3)
 
+Removed from the library after these runs: the app never turned tap learning
+on. The per-axis stretch and shift it fitted lives on as `ScreenCorrection`,
+which the 5-dot calibration and the re-centre fit.
+
 Simulated on the 8 sessions: the leave-one-session-out model, corrected with
 taps on k random targets of the held-out session (estimate = mean of the
 first 300 ms of each fixation), scored on the other targets.
@@ -329,8 +333,9 @@ quoting a typical gain.
 Seven new sessions (iPhone 17, one person): sitting with the phone at the
 chest, standing, lying down, three back-to-back runs lying on a couch with the
 phone at the stomach (the app restarted between runs), and one eye-openness
-session (15 dots, each held relaxed, wide, narrow). `fit_lids.py` and the
-scripts below score models on them.
+session (15 dots, each held relaxed, wide, narrow). `fit_lids.py` (since
+removed; it is in the git history) and the scripts below scored models on
+them.
 
 **Eyelids.** The shipped model reads eyelid shape as vertical gaze (in its
 training sessions the eyes were wider when looking up): at the same dot the
@@ -409,20 +414,22 @@ curl -o benchmarks/data/iris_landmark.tflite \
   https://storage.googleapis.com/mediapipe-assets/iris_landmark.tflite
 
 benchmarks/data/.venv/bin/python benchmarks/analysis/iris_detect.py \
-  benchmarks/data/SESSION.json benchmarks/data/eye-crops/NAME.rngeye \
-  benchmarks/data/NAME
+  benchmarks/data/SESSION.json benchmarks/data/phone/eye-crops/NAME.rngeye \
+  benchmarks/data/I5_SESSION.csv
 ```
 
-It runs three detectors on every crop (a dark-disc baseline, a classical
-limbus fit and MediaPipe Iris; Apple Vision needs the whole face, so it
-cannot run on crops) and writes `NAME_frames.csv` and `NAME_chunks.csv`.
+It runs MediaPipe Iris on every crop and writes the iris centre and edge
+points per 100 ms chunk to `I5_SESSION.csv`, which the iris model and the eye
+network read. (Early runs also tried a dark-disc baseline, a classical limbus
+fit and Apple Vision's pupils; MediaPipe was the steadiest and most accurate,
+and the others were removed.)
 Then score gaze models with and without iris features, each crop session held
 out in turn (needs at least two):
 
 ```sh
 python3 benchmarks/analysis/iris_eval.py \
-  benchmarks/data/A.json:benchmarks/data/A_chunks.csv \
-  benchmarks/data/B.json:benchmarks/data/B_chunks.csv \
+  benchmarks/data/A.json:benchmarks/data/I5_A.csv \
+  benchmarks/data/B.json:benchmarks/data/I5_B.csv \
   --arkit-sessions benchmarks/data/older-session-*.json
 ```
 

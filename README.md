@@ -4,15 +4,18 @@
 
 On-device eye gaze tracking for React Native: where on the screen the user is looking, from the front camera, with no images leaving the device.
 
+> [!WARNING]
+> **Work in progress.** react-native-gaze is still being built and is not ready for production. The API, the models and their accuracy change between releases, and so far it has been tested on one person and one iPhone.
+
 **📖 Documentation: https://benjaminharringtonrose.github.io/react-native-gaze/**
 
 - **iOS:** ARKit face tracking (TrueDepth camera). A head + eye model turns ARKit's signals into a screen point that is usable without calibration: 1.5–2 cm on an iPhone 17 in our tests (one person so far).
 - **Android:** CameraX and MediaPipe Face Landmarker (iris landmarks). It needs a short calibration to be accurate.
-- **Calibration:** optional. Implicit calibration refines the estimate from taps, with no calibration screen; a 9-point calibration screen fits a per-user model. Both can be saved and restored.
+- **Calibration:** optional. A stretch and shift fitted from a few calibration dots (`ScreenCorrection`), or a 9-point calibration screen that fits a per-user model. Both can be saved and restored.
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
-> **Status: pre-release (0.3.0, [on npm](https://www.npmjs.com/package/react-native-gaze)).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [Verification status](#verification-status).
+> **Status: work in progress, pre-release (0.3.0, [on npm](https://www.npmjs.com/package/react-native-gaze)).** The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [Verification status](#verification-status).
 
 ## Installation
 
@@ -72,23 +75,23 @@ if (Gaze.isSupported()) {
 }
 ```
 
-### Implicit calibration (optional)
+### Screen correction (optional)
 
-Let taps refine the estimate, with no calibration screen. When the user taps something, they are almost always looking at it:
+A stretch and shift of the estimate on each axis, fitted from a few dots your app shows (five, at the corners and the centre, take about 9 seconds):
 
 ```tsx
 import { useMemo } from 'react';
-import { ImplicitCalibration, useGaze } from 'react-native-gaze';
+import { ScreenCorrection, useGaze } from 'react-native-gaze';
 
-const implicit = useMemo(() => new ImplicitCalibration(), []);
-const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
+const correction = useMemo(() => new ScreenCorrection(), []);
+const { point } = useGaze({ screenCorrection: correction });
 
-<Pressable onPressIn={observeTouch} onPress={open}>
-  …
-</Pressable>;
+// For each dot: the median uncalibrated estimate (sample.estimateX / Y)
+// while the user looked at it, and the dot, both normalized 0..1.
+correction.add({ x: medianX, y: medianY }, dot);
 ```
 
-Save it with `implicit.toJSON()` and restore it with `ImplicitCalibration.fromJSON()`.
+Save it with `correction.toJSON()` and restore it with `ScreenCorrection.fromJSON()`; `recenter(pairs)` re-centres a saved one from one or two dots.
 
 ### Calibration screen (optional on iOS, needed on Android)
 
@@ -132,26 +135,26 @@ Full reference: https://benjaminharringtonrose.github.io/react-native-gaze/api/
 
 ### `useGaze(options)`
 
-| Option                | Default       |                                                                                                                           |
-| --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             | `true`        | Runs the tracker while mounted.                                                                                           |
-| `calibration`         | `null`        | Model from `GazeCalibrationView` or `GazeCalibration.fit`.                                                                |
-| `implicitCalibration` | `null`        | An `ImplicitCalibration` to refine the uncalibrated estimate from taps.                                                   |
-| `smoothing`           | `{}`          | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off.                     |
-| `maxFrameRate`        | `30`          | Upper limit on samples per second.                                                                                        |
-| `mode`                | `'efficient'` | `'efficient'` runs the camera no faster than needed (least CPU); `'responsive'` has the lowest latency. iOS only for now. |
-| `onGaze`              | none          | Called for each sample without a re-render.                                                                               |
-| `trackState`          | `true`        | Keeps the latest point in React state.                                                                                    |
+| Option             | Default       |                                                                                                                           |
+| ------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          | `true`        | Runs the tracker while mounted.                                                                                           |
+| `calibration`      | `null`        | Model from `GazeCalibrationView` or `GazeCalibration.fit`.                                                                |
+| `screenCorrection` | `null`        | A `ScreenCorrection` applied to the uncalibrated estimate.                                                                |
+| `smoothing`        | `{}`          | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off.                     |
+| `maxFrameRate`     | `30`          | Upper limit on samples per second.                                                                                        |
+| `mode`             | `'efficient'` | `'efficient'` runs the camera no faster than needed (least CPU); `'responsive'` has the lowest latency. iOS only for now. |
+| `onGaze`           | none          | Called for each sample without a re-render.                                                                               |
+| `trackState`       | `true`        | Keeps the latest point in React state.                                                                                    |
 
-It returns `{ point, faceDetected, status, error, observeTouch }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
+It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
 
 `sample` also contains head yaw, pitch and roll, `leftEyeBlink` and `rightEyeBlink` (0–1), `faceDistance` (meters on iOS, -1 on Android) and `latencyMs`.
 
-`useGazeAnimated(options)` takes the same options and returns `{ position, faceDetected, status, error, observeTouch }`. `useGazeSharedValue(options)` (from `react-native-gaze/reanimated`) returns `{ x, y, ... }` as shared values.
+`useGazeAnimated(options)` takes the same options and returns `{ position, faceDetected, status, error }`. `useGazeSharedValue(options)` (from `react-native-gaze/reanimated`) returns `{ x, y, ... }` as shared values.
 
-### `ImplicitCalibration`
+### `ScreenCorrection`
 
-`new ImplicitCalibration(options?)`, then pass it to `useGaze`. Methods: `observe(target, screen, now?)`, `apply(point)`, `reset()`, `toJSON()`, `ImplicitCalibration.fromJSON(data)`; `count` and `correction` report its state. Options: `scalePrior` (0.4), `offsetPrior` (2), `decay` (0.9), `maxDistance` (250 pt), `windowMs` (400).
+`new ScreenCorrection(options?)`, then pass it to `useGaze`. Methods: `add(estimate, target)`, `recenter(pairs)`, `apply(point)`, `reset()`, `toJSON()`, `ScreenCorrection.fromJSON(data)`; `count`, `correction` and `horizontalReach` report its state. Options: `scalePrior` (0.1), `offsetPrior` (0.5), `decay` (0.9), `horizontalReach` (`'balanced'`, `'full'` or 0–1).
 
 ### `<GazeCalibrationView />`
 
@@ -186,7 +189,7 @@ Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`
 
 Without depth data, there is no reliable geometric estimate, so calibration is required.
 
-**Calibration.** The calibration screen fits a ridge regression on the standardized features, expanded with squared terms, separately for x and y, in JS in a few milliseconds. Implicit calibration fits a per-axis scale and offset from taps, with a prior that keeps it close to no change.
+**Calibration.** The calibration screen fits a ridge regression on the standardized features, expanded with squared terms, separately for x and y, in JS in a few milliseconds. `ScreenCorrection` fits a per-axis scale and offset from calibration dots, with a prior that keeps it close to no change.
 
 ## Accuracy and performance
 
@@ -195,7 +198,6 @@ Measured on an iPhone 17 (details and raw results in [`benchmarks/`](benchmarks/
 |                                                                                        |                                                 |
 | -------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | Uncalibrated error, iOS (3 on-device runs)                                             | 1.5–2.1 cm (was 8.9 cm in 0.1)                  |
-| With implicit calibration, 12 taps (2 runs)                                            | 0.98 cm and 1.57 cm                             |
 | 30 fps, `efficient` (default) / `responsive`                                           | 7.6% / 12.5% of one core; latency ~66 / ~38 ms  |
 | 30 fps with a 120-row screen and a pointer: `useGaze` / `useGazeAnimated` / Reanimated | 43% / 20% / 18% of one core (tracking included) |
 
@@ -213,7 +215,7 @@ The iOS model was fitted to **one person** so far; accuracy for other people has
 
 What has been checked so far:
 
-- The TypeScript code type-checks, lints and builds, and 32 unit tests pass (calibration, implicit calibration, filter, benchmark maths, start/stop sharing, optional Reanimated).
+- The TypeScript code type-checks, lints and builds, and 38 unit tests pass (calibration, screen correction, filter, the example app's benchmark maths, start/stop sharing, optional Reanimated).
 - React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
 - React Native's SwiftPM autolinker finds `ios/Package.swift` as a self-managed package, on Linux and on macOS.
 - The example app builds in Release with SwiftPM on Xcode 26, and runs on an iPhone 17: accuracy, performance and rendering benchmarks in [`benchmarks/`](benchmarks/README.md), including the direction of both axes.

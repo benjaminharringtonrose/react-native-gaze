@@ -159,7 +159,8 @@
   "jest": {
     "testEnvironment": "node",
     "roots": [
-      "<rootDir>/src"
+      "<rootDir>/src",
+      "<rootDir>/example/src"
     ],
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",

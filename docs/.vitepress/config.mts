@@ -91,7 +91,7 @@ export default defineConfig({
             { text: 'Reanimated', link: '/api/reanimated' },
             { text: 'GazeCalibrationView', link: '/api/gaze-calibration-view' },
             { text: 'GazeCalibration', link: '/api/gaze-calibration' },
-            { text: 'ImplicitCalibration', link: '/api/implicit-calibration' },
+            { text: 'ScreenCorrection', link: '/api/screen-correction' },
             { text: 'Gaze', link: '/api/gaze' },
             { text: 'GazeFilter', link: '/api/gaze-filter' },
             { text: 'GazePointer', link: '/api/gaze-pointer' },

@@ -28,7 +28,7 @@ features:
     details: Every frame is processed on the device and thrown away. No images, landmarks or gaze data leave the phone unless your app sends them.
   - icon: 🎯
     title: No calibration needed on iOS
-    details: A head + eye model gives 1.5–2 cm out of the box on an iPhone 17. Taps can refine it with no calibration screen, and a drop-in 9-point screen is there when you want it.
+    details: A head + eye model gives 1.5–2 cm out of the box on an iPhone 17. A few calibration dots can sharpen it, and a drop-in 9-point screen is there when you want it.
   - icon: 🔋
     title: Light on the battery
     details: The camera runs no faster than you need, and a pointer can move through Animated or Reanimated without re-rendering your screen.
@@ -45,7 +45,7 @@ features:
 
 <div class="status-banner">
 
-**Pre-release (0.3.0).** [Install from npm](/guide/installation#install-the-package). The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [platform support](/guide/platform-support) for exactly what has been checked.
+**Work in progress (0.3.0, pre-release).** The library is still being built: the API, the models and their accuracy change between releases, and it has been tested on one person and one phone so far. [Install from npm](/guide/installation#install-the-package) to try it. The iOS example builds with SwiftPM on Xcode 26 and runs on an iPhone 17. The Android module compiles in CI but has not been run on a device yet. See [platform support](/guide/platform-support) for exactly what has been checked.
 
 </div>
 

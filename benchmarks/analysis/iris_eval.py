@@ -26,8 +26,7 @@ Reports, with each posture held out in turn:
   - on eye-openness sessions, the eyelid shift: how far the estimate moves
     when only the eyelids change (wide or narrow against relaxed, cm).
 
-Only the detectors whose columns are in every chunks file are scored, so a
-chunks file with just the MediaPipe columns (lCx,lCy,rCx,rCy) works.
+The chunks files need the MediaPipe iris centres (lCx, lCy, rCx, rCy).
 
 Models with iris features replace (or add to) ARKit's eye-in-head angles in
 fit_gaze.py's head+eye model: each eye's gaze angle is linear in the head
@@ -46,7 +45,7 @@ import fit_gaze as fg  # noqa: E402
 
 SKIP_MS = 200
 CHUNK_MS = 100
-DETECTORS = (("D", "dark disc"), ("B", "limbus fit"), ("C", "MediaPipe"))
+DETECTORS = (("C", "MediaPipe"),)
 FIVE_DOTS = [(0.06, 0.06), (0.94, 0.06), (0.06, 0.94), (0.94, 0.94), (0.5, 0.5)]
 
 

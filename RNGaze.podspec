@@ -20,7 +20,7 @@ Pod::Spec.new do |s|
   # that mixes Swift and C-family sources, so do not add .swift files here.
   s.source_files = "ios/**/*.{h,mm}"
   s.private_header_files = "ios/**/*.h"
-  s.frameworks   = "ARKit", "AVFoundation", "CoreML", "Vision"
+  s.frameworks   = "ARKit", "AVFoundation", "CoreML"
   # Precompiled Core ML models (iris_landmark, eye_gaze); keep in sync with
   # the resources in ios/Package.swift.
   s.resource_bundles = { "RNGazeModels" => ["ios/models/*.mlmodelc"] }

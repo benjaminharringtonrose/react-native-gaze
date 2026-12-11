@@ -52,17 +52,17 @@ if (point && calibration && !point.calibrated) {
 }
 ```
 
-## Saving an implicit calibration
+## Saving a screen correction
 
-[`ImplicitCalibration`](/api/implicit-calibration) saves the same way:
+[`ScreenCorrection`](/api/screen-correction) saves the same way:
 
 ```ts
-await AsyncStorage.setItem('gaze-implicit', JSON.stringify(implicit.toJSON()));
+await AsyncStorage.setItem('gaze-correction', JSON.stringify(correction.toJSON()));
 
-const json = await AsyncStorage.getItem('gaze-implicit');
-const implicit = json
-  ? ImplicitCalibration.fromJSON(JSON.parse(json))
-  : new ImplicitCalibration();
+const json = await AsyncStorage.getItem('gaze-correction');
+const correction = json
+  ? ScreenCorrection.fromJSON(JSON.parse(json))
+  : new ScreenCorrection();
 ```
 
-It keeps learning from taps after it's restored. Like a calibration model, keep one per user and per device.
+Re-centre it with one or two dots in a later session (`recenter`). Like a calibration model, keep one per user and per device.

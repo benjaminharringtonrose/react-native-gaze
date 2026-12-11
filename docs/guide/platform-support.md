@@ -19,12 +19,12 @@ Portrait only for now. The iOS projection assumes portrait orientation; see the 
 
 ## What has been verified
 
-react-native-gaze is a pre-release. This is exactly what has been checked, and how.
+react-native-gaze is a work in progress (pre-release). This is exactly what has been checked, and how.
 
 | Check | Status |
 |---|---|
 | TypeScript type-check, ESLint, `bob` build | ✅ Pass locally |
-| Unit tests: calibration, implicit calibration, smoothing filter, benchmark maths, start/stop sharing, unlinked module, optional Reanimated | ✅ 32 tests pass |
+| Unit tests: calibration, screen correction, smoothing filter, benchmark maths (example app), start/stop sharing, unlinked module, optional Reanimated | ✅ 38 tests pass |
 | React Native 0.88 codegen produces the spec the native code implements | ✅ Checked |
 | SwiftPM autolinking finds `ios/Package.swift` (self-managed) | ✅ Checked on Linux and macOS |
 | iOS Release build with SwiftPM, Xcode 26 | ✅ Builds |

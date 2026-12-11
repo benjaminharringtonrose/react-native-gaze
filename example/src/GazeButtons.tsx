@@ -37,27 +37,13 @@ type Selection = { label: string; by: 'gaze' | 'tap'; at: number };
 type Props = {
   point: GazePoint | null;
   faceDetected: boolean;
-  /** Feeds a touch to the implicit calibration (no-op when it is off). */
-  observeTouch: (event: {
-    nativeEvent: { pageX: number; pageY: number };
-  }) => unknown;
-  implicitOn: boolean;
-  implicitCount: number;
   onClose: () => void;
 };
 
 /**
- * Large buttons pressed by looking at them (dwell). Tapping them also works,
- * and each tap teaches the implicit calibration where the user was looking.
+ * Large buttons pressed by looking at them (dwell). Tapping them also works.
  */
-export function GazeButtons({
-  point,
-  faceDetected,
-  observeTouch,
-  implicitOn,
-  implicitCount,
-  onClose,
-}: Props) {
+export function GazeButtons({ point, faceDetected, onClose }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const ui = useUi();
@@ -143,12 +129,7 @@ export function GazeButtons({
       <View style={[styles.header, { height: HEADER }]}>
         <View style={styles.headerRow}>
           <Text style={ui.h1}>Gaze buttons</Text>
-          <Button
-            label="Done"
-            variant="alt"
-            onTouch={observeTouch}
-            onPress={onClose}
-          />
+          <Button label="Done" variant="alt" onPress={onClose} />
         </View>
         <Text style={ui.note}>
           Look at a button for {DWELL_MS / 1000} s to press it, or tap it.
@@ -157,14 +138,6 @@ export function GazeButtons({
           <Badge
             label={faceDetected ? 'Face in view' : 'No face'}
             tone={faceDetected ? 'green' : 'yellow'}
-          />
-          <Badge
-            label={
-              implicitOn
-                ? `Implicit · ${implicitCount} taps`
-                : 'Taps teach nothing'
-            }
-            tone={implicitOn ? 'brand' : 'muted'}
           />
         </View>
         <Text style={ui.mono} numberOfLines={1}>
@@ -182,7 +155,6 @@ export function GazeButtons({
         return (
           <Pressable
             key={b.label}
-            onPressIn={observeTouch}
             onPress={() => select(i, 'tap')}
             style={[
               styles.button,
