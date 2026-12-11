@@ -348,23 +348,23 @@ sessions, not the larger loss expected; it stays for reach. Not shipped.
 
 ### Fine-tuning the eye network on the recorded sessions (2026-12-10)
 
-`benchmarks/data/eye-net/finetune.py` continues training the eye network from its
-eyetrackingdata weights on the 21 sessions' crops. Two new heads predict each
-eye's gaze in the head's frame (yaw and pitch from the eye to the dot, in
-ARKit's face axes, degrees). Every step also takes a batch of eyetrackingdata
-on the old heads, so the shared layers keep what they learned from many
-people. Augmentation on the recorded crops is lighting and blur only: the
-crops are fixed to the face, so the iris position in them is the signal. 4
-epochs, learning rate 3e-4.
+`benchmarks/analysis/eye_net_finetune.py` continues training the eye network
+from its eyetrackingdata weights on the 21 sessions' crops. Two new heads
+predict each eye's gaze in the head's frame (yaw and pitch from the eye to the
+dot, in ARKit's face axes, degrees). Every step also takes a batch of
+eyetrackingdata on the old heads, so the shared layers keep what they learned
+from many people. Augmentation on the recorded crops is lighting and blur
+only: the crops are fixed to the face, so the iris position in them is the
+signal. 4 epochs, learning rate 3e-4.
 
-Scored with `ft_eval.py`, held out by posture group (chest, lying,
-moving + walking, openness + wide, standing + outside, sitface), so no network
-saw the posture it is scored on. Fitting the ridge model on network outputs
-for sessions that network trained on ("in-sample") makes it trust the network
-too much: in-sample angle error is about 3× smaller than held-out. "Cross-fit"
-takes each training group's outputs from a network trained without that
-group as well (15 extra networks, one per pair of groups). The 21 networks
-trained on a RunPod A40 in about 10 minutes.
+Scored with `eye_net_finetune_eval.py`, held out by posture group (chest,
+lying, moving + walking, openness + wide, standing + outside, sitface), so no
+network saw the posture it is scored on. Fitting the ridge model on network
+outputs for sessions that network trained on ("in-sample") makes it trust the
+network too much: in-sample angle error is about 3× smaller than held-out.
+"Cross-fit" takes each training group's outputs from a network trained without
+that group as well (15 extra networks, one per pair of groups). The 21
+networks trained on a RunPod A40 in about 10 minutes.
 
 cm on the 30 non-calibration dots (21 sessions):
 
@@ -388,7 +388,7 @@ need the archive again.
 
 Shipped in the iOS tracker: `ios/models/eye_gaze.mlmodelc` is the network
 fine-tuned on all 21 sessions, and the tables in `RNGazeTracker.mm` are fitted
-on the held-out networks' outputs (`export_ft.py`). Held out by session (as
+on the held-out networks' outputs (`eye_net_export.py`). Held out by session (as
 the earlier 0.91 cm): 1.45 cm before calibration, 0.85 cm after the 5-dot.
 
 On the phone the first build put the dot off the screen: an old research copy
