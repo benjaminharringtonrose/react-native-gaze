@@ -16,6 +16,7 @@ import {
   type CameraPermissionStatus,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
+import type { Pose } from './feel';
 import { FeelTest } from './FeelTest';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
@@ -189,6 +190,11 @@ function Main({
       Settings.set({ [REACH_KEY]: on });
     } catch {}
   };
+  // The head pose of the last 5-dot calibration or re-centre, and when.
+  const [calibratedPose, setCalibratedPose] = useState<{
+    pose: Pose;
+    at: number;
+  } | null>(null);
   // Calibration dots in the correction (0: uncalibrated).
   const [correctionCount, setCorrectionCount] = useState(
     () => correction.count
@@ -282,7 +288,7 @@ function Main({
         irisModel={irisOn}
         adaptIris
         onSkip={() => setQuickCalibrating(false)}
-        onComplete={(pairs, irisAdjustment) => {
+        onComplete={(pairs, irisAdjustment, pose) => {
           // Already applied by the solve: the pairs are its estimates.
           if (irisAdjustment) setIrisAdjustment(irisAdjustment);
           if (pairs.length >= 3) {
@@ -291,6 +297,7 @@ function Main({
             for (const p of pairs) correction.add(p.estimate, p.target);
             saveCorrection(correction);
             setCorrectionCount(correction.count);
+            setCalibratedPose(pose ? { pose, at: Date.now() } : null);
           }
           setQuickCalibrating(false);
         }}
@@ -312,11 +319,12 @@ function Main({
           },
         }}
         onSkip={() => setRecentering(false)}
-        onComplete={(pairs) => {
+        onComplete={(pairs, _adjustment, pose) => {
           if (pairs.length > 0) {
             correction.recenter(pairs);
             saveCorrection(correction);
             setCorrectionCount(correction.count);
+            setCalibratedPose(pose ? { pose, at: Date.now() } : null);
           }
           setRecentering(false);
         }}
@@ -341,6 +349,8 @@ function Main({
           fullReach,
           scaleX: correction.correction.x.scale,
           scaleY: correction.correction.y.scale,
+          calibrationPose: calibratedPose?.pose ?? null,
+          calibratedAt: calibratedPose?.at ?? null,
         }}
         onClose={() => setFeelTesting(false)}
       />
