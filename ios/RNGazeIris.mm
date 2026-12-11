@@ -189,3 +189,67 @@ using namespace rngaze;
 }
 
 @end
+
+@implementation RNGazeEyeNet {
+  MLModel *_net;
+  MLMultiArray *_input;
+}
+
++ (nullable instancetype)netWithCompiledModelAtURL:(NSURL *)url
+{
+  NSError *error = nil;
+  MLModelConfiguration *config = [MLModelConfiguration new];
+  // As for the iris network: Neural Engine, else CPU; never the GPU.
+  config.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+  MLModel *net = [MLModel modelWithContentsOfURL:url
+                                   configuration:config
+                                           error:&error];
+  if (net == nil) {
+    NSLog(@"[RNGaze] could not load the eye network: %@", error);
+    return nil;
+  }
+  MLFeatureDescription *in = net.modelDescription.inputDescriptionsByName[@"eyes"];
+  MLFeatureDescription *out = net.modelDescription.outputDescriptionsByName[@"gaze"];
+  NSArray<NSNumber *> *shape = in.multiArrayConstraint.shape;
+  if (in == nil || out == nil || shape.count != 4 || shape[1].integerValue != 2 ||
+      shape[2].integerValue != kIrisCropSize || shape[3].integerValue != kIrisCropSize) {
+    NSLog(@"[RNGaze] unexpected eye network inputs %@", shape);
+    return nil;
+  }
+  MLMultiArray *input = [[MLMultiArray alloc] initWithShape:shape
+                                                   dataType:MLMultiArrayDataTypeFloat32
+                                                      error:&error];
+  if (input == nil) {
+    return nil;
+  }
+  RNGazeEyeNet *n = [RNGazeEyeNet new];
+  n->_net = net;
+  n->_input = input;
+  NSLog(@"[RNGaze] eye network loaded");
+  return n;
+}
+
+- (BOOL)gaze:(const uint8_t *)crops out:(simd_float2 *)out
+{
+  float *dst = (float *)_input.dataPointer;
+  const size_t count = (size_t)2 * kIrisCropSize * kIrisCropSize;
+  for (size_t i = 0; i < count; i++) {
+    dst[i] = crops[i];
+  }
+  NSError *error = nil;
+  MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc]
+      initWithDictionary:@{@"eyes" : _input}
+                   error:&error];
+  id<MLFeatureProvider> result = [_net predictionFromFeatures:features
+                                                         error:&error];
+  MLMultiArray *g = [result featureValueForName:@"gaze"].multiArrayValue;
+  if (g == nil || g.count != 4) {
+    return NO;
+  }
+  out[0] = simd_make_float2([g[0] floatValue], [g[1] floatValue]);
+  out[1] = simd_make_float2([g[2] floatValue], [g[3] floatValue]);
+  return std::isfinite(out[0].x) && std::isfinite(out[0].y) &&
+      std::isfinite(out[1].x) && std::isfinite(out[1].y);
+}
+
+@end

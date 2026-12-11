@@ -139,7 +139,10 @@ export type NativeGazeStartOptions = {
    * The network is not bundled: it must be converted to Core ML and copied
    * to `Documents/iris_landmark.mlpackage` in the app's container. Without
    * it the usual model runs; `NativeGazeSample.estimator` says which ran.
-   * Calibrations made with one model do not carry over to the other.
+   * If `Documents/eye_gaze.mlpackage` is there too (a small eye-image
+   * network trained on eyetrackingdata, research only, from
+   * benchmarks/data/gc), its estimates join the model as more inputs.
+   * Calibrations made with one model do not carry over to another.
    * Default false.
    */
   irisModel?: boolean;
@@ -157,7 +160,10 @@ export type NativeIrisCalibrationDot = {
 };
 
 export type NativeIrisCalibrationResult = {
-  /** The adjustment to the iris model's weights (68 numbers); save it. */
+  /**
+   * The adjustment to the iris model's weights (68 numbers, or 88 with the
+   * eye network); save it.
+   */
   adjustment: ReadonlyArray<number>;
   dots: ReadonlyArray<NativeIrisCalibrationDot>;
 };

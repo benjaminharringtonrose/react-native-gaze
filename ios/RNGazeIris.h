@@ -29,4 +29,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)centre:(const uint8_t *)crop mirror:(BOOL)mirror out:(simd_float2 *)out;
 @end
 
+/// Experimental eye-image gaze network (benchmarks/data/gc: trained on
+/// eyetrackingdata, research only; not bundled). Input: both eye crops, 144 x 144
+/// grey each, left then right, not mirrored. Output: each eye's estimate of
+/// the point looked at (x, y, cm from the camera, eyetrackingdata's frame), used
+/// as more terms of the iris model.
+@interface RNGazeEyeNet : NSObject
++ (nullable instancetype)netWithCompiledModelAtURL:(NSURL *)url;
+/// `crops`: the two crops back to back. out[0] left eye, out[1] right.
+- (BOOL)gaze:(const uint8_t *)crops out:(simd_float2 *)out;
+@end
+
 NS_ASSUME_NONNULL_END
