@@ -1,0 +1,139 @@
+/**
+ * The feel test's metrics (FeelTest.tsx): how the dot behaves while the user
+ * looks at targets that appear one at a time, with the dot shown. Scores what
+ * the user sees: the app's own point (calibration, iris model and smoothing
+ * included), timed when it reaches the screen.
+ *
+ * Per target, with t in ms from the target appearing:
+ *   - error: the median point after HOLD_FROM_MS, against the target (cm);
+ *   - jitter: RMS distance of those points from their median (cm);
+ *   - jumps: moves of more than JUMP_CM between consecutive points while
+ *     the user holds still on the target;
+ *   - settle: when the dot stops travelling, the first t after which every
+ *     point stays within SETTLE_CM of where it ends up (the median);
+ *   - reach (edge targets only): how far the dot goes toward the edge, as a
+ *     fraction of the way from the centre to the target (1 = all the way).
+ */
+import type { NormalizedPoint } from 'react-native-gaze';
+import {
+  BENCHMARK_TARGETS,
+  normalizedToCm,
+  percentile,
+  type ScreenGeometry,
+} from './metrics';
+
+/** How long each target is shown. */
+export const TARGET_MS = 2500;
+/** From here on the user is holding still on the target. */
+export const HOLD_FROM_MS = 1000;
+export const JUMP_CM = 1;
+export const SETTLE_CM = 1.5;
+
+/** The 13 benchmark targets, ordered so most steps cross the screen. */
+export const FEEL_TARGETS: ReadonlyArray<NormalizedPoint> = [
+  0, 5, 1, 3, 7, 4, 8, 2, 6, 11, 9, 10, 12,
+].map((i) => BENCHMARK_TARGETS[i]!);
+
+/** A point as it reached the screen, t ms after its target appeared. */
+export type FeelSample = { t: number; x: number; y: number };
+
+export type FeelTarget = {
+  target: NormalizedPoint;
+  /** Points after HOLD_FROM_MS (with a face). */
+  holdSamples: number;
+  errorCm: number | null;
+  jitterCm: number | null;
+  jumps: number;
+  settleMs: number | null;
+  /** Fraction of the way to the target, per axis; null away from edges. */
+  reachX: number | null;
+  reachY: number | null;
+};
+
+export type FeelSummary = {
+  targets: number;
+  meanErrorCm: number;
+  medianErrorCm: number;
+  meanJitterCm: number;
+  /** Jumps per minute of holding still. */
+  jumpsPerMin: number;
+  medianSettleMs: number;
+  /** Mean reach at the left/right and top/bottom edge targets. */
+  reachX: number;
+  reachY: number;
+};
+
+const median = (v: number[]) => percentile(v, 50);
+const mean = (v: number[]) =>
+  v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+
+/** A target counts as an edge for reach when this far from the centre. */
+const EDGE = 0.3;
+
+export function scoreTarget(
+  target: NormalizedPoint,
+  samples: ReadonlyArray<FeelSample>,
+  screen: ScreenGeometry
+): FeelTarget {
+  const cm = (a: NormalizedPoint, b: NormalizedPoint) =>
+    normalizedToCm(a.x - b.x, a.y - b.y, screen);
+  const hold = samples.filter((s) => s.t >= HOLD_FROM_MS);
+  const empty: FeelTarget = {
+    target,
+    holdSamples: hold.length,
+    errorCm: null,
+    jitterCm: null,
+    jumps: 0,
+    settleMs: null,
+    reachX: null,
+    reachY: null,
+  };
+  if (hold.length < 3) return empty;
+
+  const end = {
+    x: median(hold.map((s) => s.x)),
+    y: median(hold.map((s) => s.y)),
+  };
+  const jitter = Math.sqrt(mean(hold.map((s) => cm(s, end) ** 2)));
+  let jumps = 0;
+  for (let i = 1; i < hold.length; i++) {
+    if (cm(hold[i]!, hold[i - 1]!) > JUMP_CM) jumps++;
+  }
+  // The last point outside SETTLE_CM of the end: settled just after it.
+  let settleMs = 0;
+  for (const s of samples) {
+    if (cm(s, end) > SETTLE_CM) settleMs = s.t;
+  }
+  const reach = (axis: 'x' | 'y') =>
+    Math.abs(target[axis] - 0.5) >= EDGE
+      ? (end[axis] - 0.5) / (target[axis] - 0.5)
+      : null;
+  return {
+    ...empty,
+    errorCm: cm(end, target),
+    jitterCm: jitter,
+    jumps,
+    settleMs,
+    reachX: reach('x'),
+    reachY: reach('y'),
+  };
+}
+
+export function summarize(results: ReadonlyArray<FeelTarget>): FeelSummary {
+  const ok = results.filter((r) => r.errorCm !== null);
+  const errors = ok.map((r) => r.errorCm!);
+  const holdMin =
+    (ok.length * (TARGET_MS - HOLD_FROM_MS)) / 60000 || Number.NaN;
+  const num = (v: (number | null)[]) =>
+    v.filter((x): x is number => x !== null);
+  return {
+    targets: ok.length,
+    meanErrorCm: mean(errors),
+    medianErrorCm: median(errors),
+    meanJitterCm: mean(ok.map((r) => r.jitterCm!)),
+    jumpsPerMin: ok.reduce((a, r) => a + r.jumps, 0) / holdMin,
+    medianSettleMs: median(num(ok.map((r) => r.settleMs))),
+    reachX: mean(num(ok.map((r) => r.reachX))),
+    reachY: mean(num(ok.map((r) => r.reachY))),
+  };
+}
