@@ -19,6 +19,7 @@ Weights: ft/<groups, sorted, joined by +>.pt.
 """
 import argparse
 import math
+import os
 import time
 
 import numpy as np
@@ -28,7 +29,7 @@ import torch.nn.functional as F
 import eye_net_train as T
 
 OWN = T.EYE_NET / "own"
-OUT = T.EYE_NET / "ft"
+OUT = T.EYE_NET / os.environ.get("EYE_NET_FT", "ft")  # where weights go and are read
 BASE = T.EYE_NET / "run_pod" / "final.pt"  # eyetrackingdata weights
 dev = T.dev
 
