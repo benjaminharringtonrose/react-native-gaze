@@ -1,12 +1,12 @@
 /**
- * Accuracy and performance metrics for the benchmark harness (see
- * example/src/Benchmark.tsx and rfcs/0001-calibration-free-gaze.md).
- *
- * Everything here is pure so it can be unit-tested and reused by apps that
- * want to measure tracking quality on their own devices.
+ * Accuracy and performance metrics for the Benchmark screen (Benchmark.tsx;
+ * see rfcs/0001-calibration-free-gaze.md). Pure, so it is unit-tested.
  */
-import type { NormalizedPoint } from './calibration';
-import type { NativeGazeDeviceInfo, NativeGazeStats } from './NativeGaze';
+import type {
+  GazeDeviceInfo,
+  GazeStats,
+  NormalizedPoint,
+} from 'react-native-gaze';
 
 /**
  * 13 targets: a 3×3 grid at 10/50/90 % of the screen, plus four points between
@@ -105,7 +105,7 @@ export type AccuracySample = {
 };
 
 export type ScreenGeometry = Pick<
-  NativeGazeDeviceInfo,
+  GazeDeviceInfo,
   'screenWidth' | 'screenHeight' | 'pointsPerInch'
 >;
 
@@ -280,9 +280,9 @@ export function computeAccuracy(
 
 export type PerformanceInput = {
   /** Stats read before the measured window. */
-  start: NativeGazeStats;
+  start: GazeStats;
   /** Stats read after it. */
-  end: NativeGazeStats;
+  end: GazeStats;
   /** Per-sample native latency, ms. */
   latenciesMs: ReadonlyArray<number>;
   /** JS arrival times of samples (performance.now()), ms. */
@@ -344,7 +344,7 @@ export type PerformanceReport = {
 };
 
 /** CPU % of one core between two stats reads. */
-export function cpuPercent(start: NativeGazeStats, end: NativeGazeStats) {
+export function cpuPercent(start: GazeStats, end: GazeStats) {
   const wall = end.uptimeMs - start.uptimeMs;
   if (wall <= 0 || start.cpuTimeMs < 0 || end.cpuTimeMs < 0) return NaN;
   return ((end.cpuTimeMs - start.cpuTimeMs) / wall) * 100;

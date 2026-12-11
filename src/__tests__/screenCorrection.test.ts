@@ -1,6 +1,4 @@
-import { ImplicitCalibration } from '../implicitCalibration';
-
-const screen = { width: 400, height: 800 };
+import { ScreenCorrection } from '../screenCorrection';
 
 /** Estimates squeezed toward the center and shifted down, like ARKit's. */
 const distort = (p: { x: number; y: number }) => ({
@@ -8,25 +6,15 @@ const distort = (p: { x: number; y: number }) => ({
   y: 0.5 + (p.y - 0.5) * 0.8 + 0.05,
 });
 
-function feed(
-  c: ImplicitCalibration,
-  est: { x: number; y: number },
-  t0: number
-) {
-  for (let i = 0; i < 10; i++) c.addSample(t0 + i * 33, est);
-  return t0 + 9 * 33;
-}
-
-describe('ImplicitCalibration', () => {
+describe('ScreenCorrection', () => {
   it('starts as the identity', () => {
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     expect(c.apply({ x: 0.2, y: 0.7 })).toEqual({ x: 0.2, y: 0.7 });
-    expect(c.observe({ x: 0.5, y: 0.5 }, screen)).toBe('no-data');
+    expect(c.count).toBe(0);
   });
 
-  it('learns a squeeze and shift from taps', () => {
-    const c = new ImplicitCalibration();
-    let t = 0;
+  it('learns a squeeze and shift from many pairs', () => {
+    const c = new ScreenCorrection();
     const targets = [];
     for (let i = 0; i < 30; i++) {
       targets.push({
@@ -34,11 +22,7 @@ describe('ImplicitCalibration', () => {
         y: 0.1 + (0.8 * ((i * 3) % 10)) / 9,
       });
     }
-    for (const target of targets) {
-      const now = feed(c, distort(target), t);
-      expect(c.observe(target, screen, now)).toBe('accepted');
-      t = now + 1000;
-    }
+    for (const target of targets) c.add(distort(target), target);
     const probe = { x: 0.85, y: 0.15 };
     const out = c.apply(distort(probe));
     const before = distort(probe);
@@ -50,8 +34,8 @@ describe('ImplicitCalibration', () => {
     );
   });
 
-  it('moves only partway after one tap', () => {
-    const c = new ImplicitCalibration();
+  it('moves only partway after one pair', () => {
+    const c = new ScreenCorrection();
     c.add({ x: 0.5, y: 0.5 }, { x: 0.55, y: 0.5 });
     const shift = c.apply({ x: 0.5, y: 0.5 }).x - 0.5;
     expect(shift).toBeGreaterThan(0.02);
@@ -59,7 +43,7 @@ describe('ImplicitCalibration', () => {
   });
 
   it('learns most of a 3x stretch from five calibration dots', () => {
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     // The estimate moves a third as far as the gaze, on both axes.
     const dots = [
       { x: 0.5, y: 0.5 },
@@ -80,7 +64,7 @@ describe('ImplicitCalibration', () => {
   });
 
   it('never mirrors an axis', () => {
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     // The estimate moves slightly the wrong way on x, the right way on y.
     const dots = [
       { x: 0.5, y: 0.5 },
@@ -103,8 +87,8 @@ describe('ImplicitCalibration', () => {
     // balanced fit under-stretches it; full reach undoes the squash.
     const noise = [0.03, -0.02, 0.025, -0.03, 0.01, -0.015, 0.02, -0.01];
     const targets = [0.1, 0.9, 0.3, 0.7, 0.5, 0.2, 0.8, 0.6];
-    const balanced = new ImplicitCalibration();
-    const full = new ImplicitCalibration({ horizontalReach: 'full' });
+    const balanced = new ScreenCorrection();
+    const full = new ScreenCorrection({ horizontalReach: 'full' });
     targets.forEach((x, i) => {
       const pair = [
         { x: 0.5 + (x - 0.5) * 0.65 + noise[i]!, y: 0.5 },
@@ -122,7 +106,7 @@ describe('ImplicitCalibration', () => {
     // Switching re-fits at once, and survives a save.
     balanced.horizontalReach = 'full';
     expect(balanced.correction.x.scale).toBeCloseTo(full.correction.x.scale);
-    const restored = ImplicitCalibration.fromJSON(
+    const restored = ScreenCorrection.fromJSON(
       JSON.parse(JSON.stringify(full.toJSON())),
       {
         horizontalReach: 'full',
@@ -134,7 +118,7 @@ describe('ImplicitCalibration', () => {
   it('a reach between 0 and 1 stretches part of the way', () => {
     const noise = [0.03, -0.02, 0.025, -0.03, 0.01, -0.015, 0.02, -0.01];
     const targets = [0.1, 0.9, 0.3, 0.7, 0.5, 0.2, 0.8, 0.6];
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     targets.forEach((x, i) => {
       c.add({ x: 0.5 + (x - 0.5) * 0.65 + noise[i]!, y: 0.5 }, { x, y: 0.5 });
     });
@@ -159,26 +143,13 @@ describe('ImplicitCalibration', () => {
   });
 
   it('falls back to balanced reach for saves without Σtt', () => {
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     c.add({ x: 0.3, y: 0.5 }, { x: 0.1, y: 0.5 });
     c.add({ x: 0.7, y: 0.5 }, { x: 0.9, y: 0.5 });
     const old = c.toJSON();
     old.stats = [old.stats[0].slice(0, 5), old.stats[1].slice(0, 5)];
-    const r = ImplicitCalibration.fromJSON(old, { horizontalReach: 'full' });
+    const r = ScreenCorrection.fromJSON(old, { horizontalReach: 'full' });
     expect(r.correction.x.scale).toBeCloseTo(c.correction.x.scale);
-  });
-
-  it('ignores taps far from the estimate', () => {
-    const c = new ImplicitCalibration({ maxDistance: 100 });
-    const now = feed(c, { x: 0.5, y: 0.5 }, 0);
-    expect(c.observe({ x: 0.5, y: 0.9 }, screen, now)).toBe('too-far');
-    expect(c.count).toBe(0);
-  });
-
-  it('only uses samples in the window before the observation', () => {
-    const c = new ImplicitCalibration({ windowMs: 100 });
-    c.addSample(0, { x: 0.5, y: 0.5 });
-    expect(c.observe({ x: 0.5, y: 0.5 }, screen, 1000)).toBe('no-data');
   });
 
   describe('recenter', () => {
@@ -204,11 +175,11 @@ describe('ImplicitCalibration', () => {
       { x: 0.5, y: 0.65 },
     ];
     const calibrated = () => {
-      const c = new ImplicitCalibration();
+      const c = new ScreenCorrection();
       for (const d of corners) c.add(yesterday(d), d);
       return c;
     };
-    const error = (c: ImplicitCalibration, p: { x: number; y: number }) => {
+    const error = (c: ScreenCorrection, p: { x: number; y: number }) => {
       const out = c.apply(today(p));
       return Math.hypot(out.x - p.x, out.y - p.y);
     };
@@ -219,7 +190,7 @@ describe('ImplicitCalibration', () => {
       for (const y of [0.15, 0.5, 0.85]) grid.push({ x, y });
     }
     const meanError = (
-      c: ImplicitCalibration,
+      c: ScreenCorrection,
       day: (p: { x: number; y: number }) => { x: number; y: number }
     ) =>
       grid.reduce((sum, p) => {
@@ -239,7 +210,7 @@ describe('ImplicitCalibration', () => {
       expect(c.correction.x.scale).toBeCloseTo(scale, 0);
     });
 
-    it('is not undone by later taps', () => {
+    it('is not undone by later pairs', () => {
       const c = calibrated();
       c.recenter(two.map((d) => ({ estimate: today(d), target: d })));
       const probe = { x: 0.2, y: 0.8 };
@@ -260,22 +231,20 @@ describe('ImplicitCalibration', () => {
       ]);
       expect(moved.x).toBeLessThan(0);
       expect(moved.y).toBeGreaterThan(0);
-      const fresh = new ImplicitCalibration();
+      const fresh = new ScreenCorrection();
       fresh.recenter([
         { estimate: { x: 0.55, y: 0.5 }, target: { x: 0.5, y: 0.5 } },
       ]);
       expect(fresh.apply({ x: 0.55, y: 0.5 }).x).toBeLessThan(0.55);
-      expect(new ImplicitCalibration().recenter([])).toEqual({ x: 0, y: 0 });
+      expect(new ScreenCorrection().recenter([])).toEqual({ x: 0, y: 0 });
     });
   });
 
   it('round-trips through JSON', () => {
-    const c = new ImplicitCalibration();
+    const c = new ScreenCorrection();
     c.add({ x: 0.3, y: 0.3 }, { x: 0.2, y: 0.25 });
     c.add({ x: 0.7, y: 0.6 }, { x: 0.8, y: 0.65 });
-    const d = ImplicitCalibration.fromJSON(
-      JSON.parse(JSON.stringify(c.toJSON()))
-    );
+    const d = ScreenCorrection.fromJSON(JSON.parse(JSON.stringify(c.toJSON())));
     expect(d.apply({ x: 0.6, y: 0.4 })).toEqual(c.apply({ x: 0.6, y: 0.4 }));
     expect(d.count).toBe(2);
   });

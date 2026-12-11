@@ -64,10 +64,8 @@ type Props = {
 
 /**
  * A 5-dot calibration (or, with `dots`, a 2-dot re-centre) of the model's
- * estimate: records where the
- * model puts the gaze while the user looks at each dot. The pairs seed an
- * ImplicitCalibration (a per-axis shift and stretch), which taps then keep
- * refining.
+ * estimate: records where the model puts the gaze while the user looks at
+ * each dot. The pairs fit a ScreenCorrection (a per-axis shift and stretch).
  */
 export function QuickCalibration({
   onComplete,

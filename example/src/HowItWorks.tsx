@@ -27,7 +27,6 @@ import {
   SmoothingDiagram,
   StretchShiftDiagram,
   Table,
-  TapWindowDiagram,
   TimidArkitDiagram,
   TwoEyesDiagram,
   WeightsDiagram,
@@ -37,19 +36,14 @@ import { Body, Callout, H2, Note, Page } from './ui';
 type Props = {
   /** Shows the title and a Back link (when not inside the app's frame). */
   onClose?: () => void;
-  onTouch?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
 };
 
-export function HowItWorks({ onClose, onTouch }: Props) {
+export function HowItWorks({ onClose }: Props) {
   const styles = useStyles();
   const ios = Platform.OS === 'ios';
 
   return (
-    <Page
-      title={onClose ? 'How it works' : undefined}
-      onClose={onClose}
-      onTouch={onTouch}
-    >
+    <Page title={onClose ? 'How it works' : undefined} onClose={onClose}>
       <Body>
         Everything between the front camera and the teal dot, step by step: what
         each step does, why it is there, and how well it works so far. Nothing
@@ -500,40 +494,9 @@ export function HowItWorks({ onClose, onTouch }: Props) {
         above), timed like the 5-dot calibration: about 3.5 s. From one session
         to the next the estimate mostly shifts, and a shift needs only one or
         two points, while the stretch needs the corners. So the re-centre keeps
-        the stretch already learned and measures only the shift, moving every
-        saved observation by it so taps keep refining from there. It is a button
+        the stretch already learned and measures only the shift. It is a button
         on the Calibration screen for when speed matters more than the last 0.4
         cm.
-      </Body>
-
-      <Text style={styles.h3}>Learning from taps (off by default)</Text>
-      <Body>
-        When you tap something, you are almost always looking at it. With “Learn
-        from taps” on, every tap in this app becomes a free calibration point
-        for the stretch and shift (not the adjusted weights).
-      </Body>
-      <TapWindowDiagram />
-      <Bullets
-        items={[
-          'Cautious: the fit is pulled toward “no change”, so one or two taps only move it a little. A tap near the edge counts most for the stretch, because a stretch barely moves the centre.',
-          'Forgetful: each new tap keeps 90% of the weight of what came before, so roughly the last 10 taps matter and it follows you when you shift position.',
-          'Sceptical: a tap more than 250 points (about 4 cm) from where the gaze currently is gets ignored; you were probably not looking at what you tapped.',
-          'Never mirrored: the stretch cannot go below 0.2, so left and right can never swap.',
-        ]}
-      />
-      <Callout>
-        On a phone run, 12 taps took the average error from 1.53 cm to 0.98 cm.
-      </Callout>
-
-      <Text style={styles.h3}>9-dot calibration (the library’s full one)</Text>
-      <Body>
-        GazeCalibrationView shows a 3 × 3 grid (10%, 50% and 90% across and
-        down) with the same timing per dot. Instead of a stretch and shift, it
-        fits a separate model from six signals (the model’s x and y, ARKit’s
-        look-at point x and y, head yaw and pitch), each also squared,
-        standardised and fitted with ridge regression. It is more flexible, so
-        it needs a careful calibration and does not learn from taps. While it is
-        set it takes precedence (the “2 personal” row reads “9-dot model”).
       </Body>
 
       <H2>{ios ? '8' : '7'} · Smoothing</H2>
@@ -572,9 +535,9 @@ export function HowItWorks({ onClose, onTouch }: Props) {
       <Note>
         Sources in the repository: ios/RNGazeTracker.mm (camera, gaze model, eye
         crops, the calibration solve), ios/RNGazeIris.mm (iris network),
-        src/useGaze.ts (the chain), src/implicitCalibration.ts (stretch and
-        shift), src/filter.ts, benchmarks/analysis/iris_calibrate.py (the fit
-        and every calibration number here), and benchmarks/README.md.
+        src/useGaze.ts (the chain), src/screenCorrection.ts (stretch and shift),
+        src/filter.ts, benchmarks/analysis/iris_calibrate.py (the fit and every
+        calibration number here), and benchmarks/README.md.
       </Note>
     </Page>
   );

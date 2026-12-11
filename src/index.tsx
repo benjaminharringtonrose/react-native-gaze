@@ -36,28 +36,8 @@ export {
 } from './GazeCalibrationView';
 export { GazePointer, type GazePointerProps } from './GazePointer';
 export {
-  BENCHMARK_TARGETS,
-  RAW_FEATURE_NAMES,
-  dataCollectionTargets,
-  computeAccuracy,
-  computePerformance,
-  cpuPercent,
-  normalizedToCm,
-  percentile,
-  type AccuracyOptions,
-  type AccuracyReport,
-  type AccuracySample,
-  type ErrorSummary,
-  type PerformanceInput,
-  type PerformanceReport,
-  type ScreenGeometry,
-  type TargetAccuracy,
-} from './benchmark';
-export {
-  ImplicitCalibration,
-  observeTouch,
-  type ImplicitCalibrationOptions,
+  ScreenCorrection,
+  type ScreenCorrectionOptions,
   type HorizontalReach,
-  type ImplicitObservationResult,
-  type SerializedImplicitCalibration,
-} from './implicitCalibration';
+  type SerializedScreenCorrection,
+} from './screenCorrection';

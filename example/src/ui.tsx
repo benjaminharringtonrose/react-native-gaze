@@ -8,7 +8,6 @@ import {
   Switch,
   Text,
   View,
-  type GestureResponderEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -20,8 +19,6 @@ import {
   useColors,
   type Palette,
 } from './theme';
-
-type TouchHandler = (event: GestureResponderEvent) => void;
 
 /** The docs logo (an eye with a gradient iris), drawn with views. */
 export function Logo({ size = 56 }: { size?: number }) {
@@ -69,12 +66,10 @@ export function Logo({ size = 56 }: { size?: number }) {
 export function Page({
   title,
   onClose,
-  onTouch,
   children,
 }: {
   title?: string;
   onClose?: () => void;
-  onTouch?: TouchHandler;
   children: ReactNode;
 }) {
   const colors = useColors();
@@ -91,12 +86,7 @@ export function Page({
       {title !== undefined ? (
         <View style={styles.pageHeader}>
           {onClose ? (
-            <Pressable
-              onPressIn={onTouch}
-              onPress={onClose}
-              hitSlop={12}
-              style={styles.back}
-            >
+            <Pressable onPress={onClose} hitSlop={12} style={styles.back}>
               <Text style={styles.backText}>‹ Back</Text>
             </Pressable>
           ) : null}
@@ -111,13 +101,11 @@ export function Page({
 export function Button({
   label,
   onPress,
-  onTouch,
   variant = 'brand',
   style,
 }: {
   label: string;
   onPress: () => void;
-  onTouch?: TouchHandler;
   variant?: 'brand' | 'alt' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) {
@@ -125,7 +113,6 @@ export function Button({
   const styles = useStyles();
   return (
     <Pressable
-      onPressIn={onTouch}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,

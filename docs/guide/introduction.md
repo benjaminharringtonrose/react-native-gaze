@@ -4,7 +4,7 @@ react-native-gaze estimates **where on the screen a person is looking**, using t
 
 - **`useGaze()`**: a hook that runs the tracker while a component is mounted and gives you the current gaze point in window coordinates. On iOS it works without calibration.
 - **`useGazeAnimated()`** and **`react-native-gaze/reanimated`**: the same point as an Animated value or Reanimated shared values, for drawing at the gaze point without re-rendering.
-- **`ImplicitCalibration`**: optional, refines the point from the user's taps, with no calibration screen.
+- **`ScreenCorrection`**: optional, a stretch and shift of the point fitted from a few calibration dots.
 - **`<GazeCalibrationView>`**: an optional full-screen, 9-point calibration that fits a model for the current user (needed on Android).
 - **`GazeCalibration`**: the fitted model, which you can save and restore.
 - **`Gaze`**: lower-level control: permissions, start and stop, raw samples.
@@ -37,4 +37,4 @@ react-native-gaze fills that gap with a native implementation per platform and o
 
 ## Status
 
-This is a **0.3.0 pre-release**. The JavaScript layer is unit-tested. The iOS module builds with React Native's Swift Package Manager integration and runs on an iPhone 17. The Android module compiles in CI but has not yet been run on a device. [Platform support](/guide/platform-support) lists exactly what has been verified.
+This is a **work in progress** (0.3.0, pre-release): the API, the models and their accuracy still change between releases. The JavaScript layer is unit-tested. The iOS module builds with React Native's Swift Package Manager integration and runs on an iPhone 17. The Android module compiles in CI but has not yet been run on a device. [Platform support](/guide/platform-support) lists exactly what has been verified.

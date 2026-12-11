@@ -4,7 +4,7 @@ Gaze isn't a mouse. Eyes jump between points rather than gliding (these jumps ar
 
 ## How big should targets be?
 
-Expect an error of **1–2 cm** on a phone: on an iPhone 17 the uncalibrated iOS estimate measured 1.5–2.1 cm, and implicit calibration can bring it closer to 1 cm. That's a few degrees of visual angle at 30–40 cm, which is typical for camera-based tracking.
+Expect an error of **1–2 cm** on a phone: on an iPhone 17 the uncalibrated iOS estimate measured 1.5–2.1 cm, and a calibration can bring it closer to 1 cm. That's a few degrees of visual angle at 30–40 cm, which is typical for camera-based tracking.
 
 | Layout | Works with gaze? |
 |---|---|

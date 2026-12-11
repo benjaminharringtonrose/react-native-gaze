@@ -10,12 +10,10 @@ import {
 } from 'react-native';
 import {
   Gaze,
-  GazeCalibrationView,
   GazePointer,
-  ImplicitCalibration,
+  ScreenCorrection,
   useGaze,
   type CameraPermissionStatus,
-  type GazeCalibration,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
 import { GazeButtons } from './GazeButtons';
@@ -45,11 +43,11 @@ import {
 // The library's root package.json (this example lives in its repo).
 const libraryVersion: string = require('../../package.json').version;
 
-// Saved on the device (iOS NSUserDefaults) between launches.
-const IMPLICIT_KEY = 'rngaze.example.implicitCalibration';
-// The three flags below got new defaults (taps off, iris and full reach on);
-// new keys so existing installs start from them once.
-const IMPLICIT_ON_KEY = 'rngaze.example.learnFromTaps';
+// Saved on the device (iOS NSUserDefaults) between launches. The stretch and
+// shift; the key predates the ScreenCorrection name (same format).
+const CORRECTION_KEY = 'rngaze.example.implicitCalibration';
+// The two flags below got new defaults (iris and full reach on); new keys so
+// existing installs start from them once.
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
 const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
@@ -78,30 +76,24 @@ function loadFullReach(): boolean {
   return loadFlag(REACH_KEY, true);
 }
 
-function loadImplicit(): ImplicitCalibration {
+function loadCorrection(): ScreenCorrection {
   try {
-    const saved = Settings.get(IMPLICIT_KEY);
+    const saved = Settings.get(CORRECTION_KEY);
     if (typeof saved === 'string') {
-      return ImplicitCalibration.fromJSON(JSON.parse(saved));
+      return ScreenCorrection.fromJSON(JSON.parse(saved));
     }
   } catch {
     // No saved calibration, or an unreadable one: start fresh.
   }
-  return new ImplicitCalibration();
+  return new ScreenCorrection();
 }
 
-function saveImplicit(c: ImplicitCalibration) {
+function saveCorrection(c: ScreenCorrection) {
   try {
-    Settings.set({ [IMPLICIT_KEY]: JSON.stringify(c.toJSON()) });
+    Settings.set({ [CORRECTION_KEY]: JSON.stringify(c.toJSON()) });
   } catch {
     // Settings is iOS-only; elsewhere the calibration lasts until restart.
   }
-}
-
-// Off by default: the 5-dot calibration and the re-centre still apply; taps
-// only refine them when this is on.
-function loadImplicitOn(): boolean {
-  return loadFlag(IMPLICIT_ON_KEY, false);
 }
 
 // On by default (iOS). Without the model file on the phone the built-in
@@ -170,21 +162,19 @@ function Main({
   const [permission, setPermission] = useState<CameraPermissionStatus>(() =>
     Gaze.getCameraPermissionStatus()
   );
-  const [calibrating, setCalibrating] = useState(false);
-  // At launch: a 2-dot re-centre when a calibration is saved, else the 5-dot
-  // quick calibration. Both also run from their buttons.
+  // The 5-dot calibration runs at launch; it and the 2-dot re-centre also run
+  // from their buttons.
   const [quickCalibrating, setQuickCalibrating] = useState(false);
   const [recentering, setRecentering] = useState(false);
   const [autoCalibrated, setAutoCalibrated] = useState(false);
-  const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
   const [benchmarking, setBenchmarking] = useState(false);
   const [buttons, setButtons] = useState(false);
   // The section shown in the app's frame (the drawer switches it).
   const [section, setSection] = useState<Section>('home');
-  // A per-axis shift and stretch of the built-in model's estimate, seeded by
-  // the 5-dot calibration and refined by every tap. Kept when switched off.
-  const [implicit] = useState(() => {
-    const c = loadImplicit();
+  // A per-axis shift and stretch of the model's estimate, fitted by the 5-dot
+  // calibration and moved by the re-centre.
+  const [correction] = useState(() => {
+    const c = loadCorrection();
     c.horizontalReach = loadFullReach() ? REACH_ON : 'balanced';
     return c;
   });
@@ -192,13 +182,15 @@ function Main({
   const [fullReach, setFullReachState] = useState(loadFullReach);
   const setFullReach = (on: boolean) => {
     setFullReachState(on);
-    implicit.horizontalReach = on ? REACH_ON : 'balanced';
+    correction.horizontalReach = on ? REACH_ON : 'balanced';
     try {
       Settings.set({ [REACH_KEY]: on });
     } catch {}
   };
-  const [implicitOn, setImplicitOnState] = useState(loadImplicitOn);
-  const [implicitCount, setImplicitCount] = useState(() => implicit.count);
+  // Calibration dots in the correction (0: uncalibrated).
+  const [correctionCount, setCorrectionCount] = useState(
+    () => correction.count
+  );
   // Research: the experimental iris model (iOS, needs the Core ML model in
   // the app's Documents folder). Its estimate differs from the built-in
   // model's, so switching recalibrates.
@@ -214,18 +206,11 @@ function Main({
       Settings.set({ [IRIS_KEY]: on });
     } catch {}
     setIrisAdjustment(null);
-    implicit.reset();
-    saveImplicit(implicit);
-    setImplicitCount(0);
+    correction.reset();
+    saveCorrection(correction);
+    setCorrectionCount(0);
     setQuickCalibrating(true);
   };
-  const setImplicitOn = (on: boolean) => {
-    setImplicitOnState(on);
-    try {
-      Settings.set({ [IMPLICIT_ON_KEY]: on });
-    } catch {}
-  };
-
   useEffect(() => {
     if (supported && permission === 'granted' && !autoCalibrated) {
       setAutoCalibrated(true);
@@ -239,29 +224,17 @@ function Main({
   const tracking =
     supported &&
     permission === 'granted' &&
-    !calibrating &&
     !quickCalibrating &&
     !recentering &&
     !benchmarking &&
     // Nothing on How it works uses the gaze, so the camera is off there.
     section !== 'learn';
-  const { point, faceDetected, status, error, observeTouch } = useGaze({
+  const { point, faceDetected, status, error } = useGaze({
     enabled: tracking,
-    calibration,
     // The 5-dot calibration and re-centre always apply.
-    implicitCalibration: implicit,
+    screenCorrection: correction,
     irisModel: irisOn,
   });
-  // With "Learn from taps" on, every tap in the app is an observation of
-  // where the user is looking.
-  const onTouch = (event: {
-    nativeEvent: { pageX: number; pageY: number };
-  }) => {
-    if (implicitOn && observeTouch(event) === 'accepted') {
-      setImplicitCount(implicit.count);
-      saveImplicit(implicit);
-    }
-  };
 
   if (!supported) {
     return (
@@ -303,7 +276,7 @@ function Main({
   if (quickCalibrating) {
     return (
       <QuickCalibration
-        skipLabel={implicit.count > 0 ? 'Use saved' : 'Skip'}
+        skipLabel={correction.count > 0 ? 'Use saved' : 'Skip'}
         irisModel={irisOn}
         adaptIris
         onSkip={() => setQuickCalibrating(false)}
@@ -312,10 +285,10 @@ function Main({
           if (irisAdjustment) setIrisAdjustment(irisAdjustment);
           if (pairs.length >= 3) {
             // A fresh start: the posture may have changed since last time.
-            implicit.reset();
-            for (const p of pairs) implicit.add(p.estimate, p.target);
-            saveImplicit(implicit);
-            setImplicitCount(implicit.count);
+            correction.reset();
+            for (const p of pairs) correction.add(p.estimate, p.target);
+            saveCorrection(correction);
+            setCorrectionCount(correction.count);
           }
           setQuickCalibrating(false);
         }}
@@ -339,9 +312,9 @@ function Main({
         onSkip={() => setRecentering(false)}
         onComplete={(pairs) => {
           if (pairs.length > 0) {
-            implicit.recenter(pairs);
-            saveImplicit(implicit);
-            setImplicitCount(implicit.count);
+            correction.recenter(pairs);
+            saveCorrection(correction);
+            setCorrectionCount(correction.count);
           }
           setRecentering(false);
         }}
@@ -349,25 +322,9 @@ function Main({
     );
   }
 
-  if (calibrating) {
-    return (
-      <GazeCalibrationView
-        onComplete={(model) => {
-          setCalibration(model);
-          setCalibrating(false);
-        }}
-        onCancel={() => setCalibrating(false)}
-      />
-    );
-  }
-
   if (benchmarking) {
     return (
-      <Benchmark
-        calibration={calibration}
-        irisModel={irisOn}
-        onClose={() => setBenchmarking(false)}
-      />
+      <Benchmark irisModel={irisOn} onClose={() => setBenchmarking(false)} />
     );
   }
 
@@ -376,21 +333,12 @@ function Main({
       <GazeButtons
         point={point}
         faceDetected={faceDetected}
-        observeTouch={onTouch}
-        implicitOn={implicitOn && !calibration}
-        implicitCount={implicitCount}
         onClose={() => setButtons(false)}
       />
     );
   }
 
-  const mode = calibration
-    ? '9-dot calibration'
-    : implicitCount === 0
-      ? 'uncalibrated'
-      : implicitOn
-        ? `calibrated + taps · ${implicitCount}`
-        : 'calibrated';
+  const mode = correctionCount === 0 ? 'uncalibrated' : 'calibrated';
   const tone = !faceDetected
     ? 'yellow'
     : status === 'running'
@@ -470,13 +418,11 @@ function Main({
       <Button
         label="Docs"
         variant="alt"
-        onTouch={onTouch}
         onPress={() => Linking.openURL(DOCS_URL)}
       />
       <Button
         label="GitHub"
         variant="alt"
-        onTouch={onTouch}
         onPress={() => Linking.openURL(REPO_URL)}
       />
     </View>
@@ -484,7 +430,7 @@ function Main({
 
   let content: React.ReactNode;
   if (section === 'learn') {
-    content = <HowItWorks onTouch={onTouch} />;
+    content = <HowItWorks />;
   } else if (section === 'calibration') {
     content = (
       <Page>
@@ -494,40 +440,14 @@ function Main({
           Currently: {mode}.
         </Text>
 
-        <Card icon="👆" title="Learn from taps">
-          <Text style={ui.note}>
-            {implicitOn && calibration
-              ? 'Paused: the 9-dot calibration is set and takes precedence.'
-              : implicitOn
-                ? `On: starts from the 5-dot calibration and learns from every tap anywhere in the app: look at what you tap. ${implicitCount} observations.`
-                : 'Off (default): the 5-dot calibration and re-centre are used as they are; taps change nothing.'}{' '}
-            Turn it on or off, and choose full horizontal reach, in ⚑ Feature
-            flags.
-          </Text>
-          {implicitCount > 0 ? (
-            <Button
-              label="Reset taps"
-              variant="danger"
-              onTouch={onTouch}
-              onPress={() => {
-                implicit.reset();
-                saveImplicit(implicit);
-                setImplicitCount(0);
-              }}
-            />
-          ) : null}
-        </Card>
-
         <Card icon="⏱" title="5-dot calibration">
           <Text style={ui.note}>
             Five dots, about 9 seconds. Runs at every launch; redo it when you
             change position (sitting, standing, lying down). With the iris model
-            it also adjusts the model to you and this session. It restarts the
-            tap learning from the new dots.
+            it also adjusts the model to you and this session.
           </Text>
           <Button
             label="Start 5-dot"
-            onTouch={onTouch}
             onPress={() => setQuickCalibrating(true)}
           />
           <Text style={ui.note}>
@@ -538,47 +458,13 @@ function Main({
           <Button
             label="Re-centre"
             variant="alt"
-            onTouch={onTouch}
             // Nothing learned yet to keep: the full calibration instead.
             onPress={() =>
-              implicit.count > 0
+              correction.count > 0
                 ? setRecentering(true)
                 : setQuickCalibrating(true)
             }
           />
-        </Card>
-
-        <Card icon="🧭" title="9-dot calibration">
-          <Text style={ui.note}>
-            The library’s full calibration (GazeCalibrationView): nine dots and
-            a more flexible model. While it is set it replaces the tap learning.
-          </Text>
-          {calibration ? (
-            <Readout
-              rows={[
-                [
-                  'fit error',
-                  `${(calibration.trainingError * 100).toFixed(1)}% of screen`,
-                ],
-              ]}
-            />
-          ) : null}
-          <View style={styles.buttonRow}>
-            <Button
-              label={calibration ? 'Redo 9-dot' : 'Start 9-dot'}
-              variant="alt"
-              onTouch={onTouch}
-              onPress={() => setCalibrating(true)}
-            />
-            {calibration ? (
-              <Button
-                label="Clear 9-dot"
-                variant="danger"
-                onTouch={onTouch}
-                onPress={() => setCalibration(null)}
-              />
-            ) : null}
-          </View>
         </Card>
       </Page>
     );
@@ -609,8 +495,8 @@ function Main({
             Know where your users are looking.
           </Text>
           <Text style={styles.tagline}>
-            The teal dot follows your eyes. Every tap teaches it where you were
-            looking, so tap things while looking at them.
+            The teal dot follows your eyes. It calibrates with five dots at
+            launch; recalibrate when you change position.
           </Text>
         </View>
 
@@ -622,7 +508,7 @@ function Main({
             />
             <Badge
               label={mode}
-              tone={calibration || implicitCount > 0 ? 'brand' : 'muted'}
+              tone={correctionCount > 0 ? 'brand' : 'muted'}
             />
             {Platform.OS === 'ios' ? (
               <Badge
@@ -670,13 +556,11 @@ function Main({
         <View style={styles.buttonRow}>
           <Button
             label="Recalibrate"
-            onTouch={onTouch}
             onPress={() => setQuickCalibrating(true)}
           />
           <Button
             label="Gaze buttons"
             variant="alt"
-            onTouch={onTouch}
             onPress={() => setButtons(true)}
           />
         </View>
@@ -694,7 +578,6 @@ function Main({
         groups={groups}
         active={section}
         onSelect={select}
-        onTouch={onTouch}
         right={<Badge label={faceDetected ? 'Face' : 'No face'} tone={tone} />}
         flags={
           <>
@@ -712,26 +595,14 @@ function Main({
 
             <FlagGroup title="Calibration">
               <SwitchRow
-                label="Learn from taps"
-                value={implicitOn}
-                onValueChange={setImplicitOn}
-              />
-              <Text style={ui.note}>
-                {implicitOn && calibration
-                  ? 'Paused while the 9-dot calibration is set.'
-                  : implicitOn
-                    ? `On: taps refine the 5-dot calibration. ${implicitCount} observations.`
-                    : 'Off (default): taps change nothing; the 5-dot calibration and re-centre still apply.'}
-              </Text>
-              <SwitchRow
                 label="Full horizontal reach"
                 value={fullReach}
                 onValueChange={setFullReach}
               />
               <Text style={ui.note}>
                 {fullReach
-                  ? `On: a stronger stretch, so the dot gets closer to the left and right edges (about 91% of the way, instead of 85%), for a little more error and shake. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`
-                  : `Off: the stretch with the least average error, which stops the dot about 15% short of the left and right edges. Stretch now ×${implicit.correction.x.scale.toFixed(2)}.`}
+                  ? `On: a stronger stretch, so the dot gets closer to the left and right edges (about 91% of the way, instead of 85%), for a little more error and shake. Stretch now ×${correction.correction.x.scale.toFixed(2)}.`
+                  : `Off: the stretch with the least average error, which stops the dot about 15% short of the left and right edges. Stretch now ×${correction.correction.x.scale.toFixed(2)}.`}
               </Text>
             </FlagGroup>
 
@@ -745,7 +616,7 @@ function Main({
                 <Text style={ui.note}>
                   {irisOn
                     ? point?.sample.estimator === 'iris'
-                      ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates. The 9-dot calibration uses the built-in model.'
+                      ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates.'
                       : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
                     : 'Off: the built-in ARKit model. Switching recalibrates. On by default.'}
                 </Text>

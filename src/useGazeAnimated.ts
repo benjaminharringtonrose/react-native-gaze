@@ -30,7 +30,7 @@ export function useGazeAnimated(
 ): UseGazeAnimatedResult {
   const position = useRef(new Animated.ValueXY()).current;
   const onGaze = options.onGaze;
-  const { faceDetected, status, error, observeTouch } = useGaze({
+  const { faceDetected, status, error } = useGaze({
     ...options,
     trackState: false,
     onGaze: (point: GazePoint) => {
@@ -38,5 +38,5 @@ export function useGazeAnimated(
       onGaze?.(point);
     },
   });
-  return { position, faceDetected, status, error, observeTouch };
+  return { position, faceDetected, status, error };
 }

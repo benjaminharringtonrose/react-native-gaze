@@ -3,7 +3,6 @@
 
 #import <ARKit/ARKit.h>
 #import <UIKit/UIKit.h>
-#import <Vision/Vision.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -578,46 +577,6 @@ EyeCropGeometry cropEye(ARCamera *camera, simd_float4x4 faceToWorld,
   return g;
 }
 
-// Orientations to try for Vision (the camera image is landscape and the
-// front camera mirrors): EXIF leftMirrored, rightMirrored, right, left.
-constexpr CGImagePropertyOrientation kVisionOrientations[4] = {
-    kCGImagePropertyOrientationLeftMirrored,
-    kCGImagePropertyOrientationRightMirrored,
-    kCGImagePropertyOrientationRight,
-    kCGImagePropertyOrientationLeft,
-};
-
-// A Vision point (normalised, origin bottom left, in the image as turned
-// upright by `o`) -> pixels in the camera buffer (W x H, origin top left).
-// The upright image is H wide and W tall for these four orientations.
-simd_double2 visionToBuffer(double xn, double yn, CGImagePropertyOrientation o,
-                            double W, double H) {
-  switch (o) {
-    case kCGImagePropertyOrientationLeftMirrored:   // 5
-      return simd_make_double2((1 - yn) * W, xn * H);
-    case kCGImagePropertyOrientationRight:          // 6
-      return simd_make_double2((1 - yn) * W, (1 - xn) * H);
-    case kCGImagePropertyOrientationRightMirrored:  // 7
-      return simd_make_double2(yn * W, (1 - xn) * H);
-    case kCGImagePropertyOrientationLeft:           // 8
-    default:
-      return simd_make_double2(yn * W, xn * H);
-  }
-}
-
-// Image pixels -> crop pixels (0..S), inverting the crop's affine.
-simd_float2 imageToCrop(const EyeCropGeometry &g, simd_double2 p) {
-  const double a = g.affine[0], b = g.affine[1], c = g.affine[3],
-               d = g.affine[4];
-  const double det = a * d - b * c;
-  if (std::fabs(det) < 1e-12) {
-    return simd_make_float2(-1, -1);
-  }
-  const double x = p.x - g.affine[2], y = p.y - g.affine[5];
-  return simd_make_float2((float)((d * x - b * y) / det),
-                          (float)((-c * x + a * y) / det));
-}
-
 double pointsPerInchForScreen(UIScreen *screen) {
   return screen.nativeScale >= 2.5 ? kPointsPerInch3x : kPointsPerInch2x;
 }
@@ -652,11 +611,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
   // Eye-crop recording (research). Used only on _queue.
   FILE *_eyeCropOut;
   std::vector<uint8_t> _eyeCropBuffer;
-  // Apple Vision's pupils, written next to the crops (research, RFC 0002).
-  FILE *_visionOut;
-  VNDetectFaceLandmarksRequest *_visionRequest;
-  int _visionOrientation;  // index into kVisionOrientations
-  int _visionMisses;
 
   // Experimental iris model. Used only on _queue.
   RNGazeIrisNet *_irisNet;
@@ -806,17 +760,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
   fwrite(header, sizeof(uint32_t), 3, f);
   _eyeCropOut = f;
   _eyeCropBuffer.assign((size_t)kEyeCropSize * kEyeCropSize * 2, 0);
-
-  // Apple Vision's pupils for the same frames, to compare detectors offline.
-  NSURL *visionURL = [dir URLByAppendingPathComponent:
-                              [safe stringByAppendingString:@".vision.csv"]];
-  _visionOut = fopen(visionURL.fileSystemRepresentation, "w");
-  if (_visionOut != NULL) {
-    fputs("timestampMs,orientation,lx,ly,rx,ry,confidence\n", _visionOut);
-    _visionRequest = [VNDetectFaceLandmarksRequest new];
-    _visionRequest.constellation = VNRequestFaceLandmarksConstellation76Points;
-    _visionMisses = 0;
-  }
 }
 
 // On _queue.
@@ -826,11 +769,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
     fclose(_eyeCropOut);
     _eyeCropOut = NULL;
   }
-  if (_visionOut != NULL) {
-    fclose(_visionOut);
-    _visionOut = NULL;
-  }
-  _visionRequest = nil;
 }
 
 // On _queue: appends one frame (see benchmarks/README.md for the layout).
@@ -871,88 +809,6 @@ double pointsPerInchForScreen(UIScreen *screen) {
   fwrite(&left, sizeof(EyeCropGeometry), 1, _eyeCropOut);
   fwrite(&right, sizeof(EyeCropGeometry), 1, _eyeCropOut);
   fwrite(_eyeCropBuffer.data(), 1, pixels * 2, _eyeCropOut);
-
-  if (_visionOut != NULL) {
-    [self writeVisionPupilsForFrame:frame
-                               left:left
-                              right:right
-                        timestampMs:timestampMs];
-  }
-}
-
-// On _queue. Runs Apple Vision's face landmarks on the whole camera image and
-// writes its two pupils in the same crop coordinates as the MediaPipe iris
-// centre (mm, x right / y down, origin at the crop centre), so the two
-// detectors can be scored on the same frames. NaN when Vision found no face
-// or its pupils fall outside the crops.
-- (void)writeVisionPupilsForFrame:(ARFrame *)frame
-                             left:(EyeCropGeometry)left
-                            right:(EyeCropGeometry)right
-                      timestampMs:(double)timestampMs
-{
-  CVPixelBufferRef buffer = frame.capturedImage;
-  const double W = (double)CVPixelBufferGetWidth(buffer);
-  const double H = (double)CVPixelBufferGetHeight(buffer);
-  const CGImagePropertyOrientation orientation =
-      kVisionOrientations[_visionOrientation];
-  VNImageRequestHandler *handler =
-      [[VNImageRequestHandler alloc] initWithCVPixelBuffer:buffer
-                                               orientation:orientation
-                                                   options:@{}];
-  NSError *error = nil;
-  simd_float2 mm[2] = {simd_make_float2(NAN, NAN), simd_make_float2(NAN, NAN)};
-  float confidence = NAN;
-  BOOL found = NO;
-  if ([handler performRequests:@[ _visionRequest ] error:&error]) {
-    VNFaceObservation *face = _visionRequest.results.firstObject;
-    VNFaceLandmarks2D *marks = face.landmarks;
-    if (marks.leftPupil.pointCount > 0 && marks.rightPupil.pointCount > 0) {
-      const EyeCropGeometry *crops[2] = {&left, &right};
-      bool used[2] = {false, false};
-      found = YES;
-      for (VNFaceLandmarkRegion2D *pupil in @[ marks.leftPupil, marks.rightPupil ]) {
-        // Normalised in the upright image (origin bottom left) -> buffer pixels.
-        CGPoint q = pupil.normalizedPoints[0];
-        CGRect box = face.boundingBox;
-        simd_double2 px = visionToBuffer(
-            box.origin.x + q.x * box.size.width,
-            box.origin.y + q.y * box.size.height, orientation, W, H);
-        // The crop it falls in (Vision's "left" may be either eye).
-        int which = -1;
-        simd_float2 uv = {0, 0};
-        for (int e = 0; e < 2; e++) {
-          simd_float2 c = imageToCrop(*crops[e], px);
-          if (!used[e] && c.x >= 0 && c.y >= 0 && c.x <= kEyeCropSize &&
-              c.y <= kEyeCropSize) {
-            which = e;
-            uv = c;
-            break;
-          }
-        }
-        if (which < 0) {
-          found = NO;
-          break;
-        }
-        used[which] = true;
-        const float mmPerPixel = kEyeCropMeters * 1000.0f / kEyeCropSize;
-        mm[which] = (uv - kEyeCropSize / 2.0f) * mmPerPixel;
-      }
-      confidence = face.landmarks.confidence;
-    }
-  }
-  if (!found) {
-    mm[0] = mm[1] = simd_make_float2(NAN, NAN);
-    // Wrong orientation guess finds no face, or pupils off the eyes: after a
-    // few misses in a row try the next one.
-    if (++_visionMisses >= 5) {
-      _visionMisses = 0;
-      _visionOrientation = (_visionOrientation + 1) % 4;
-    }
-  } else {
-    _visionMisses = 0;
-  }
-  fprintf(_visionOut, "%.3f,%d,%.3f,%.3f,%.3f,%.3f,%.3f\n", timestampMs,
-          (int)orientation, mm[0].x, mm[0].y, mm[1].x, mm[1].y, confidence);
 }
 
 #pragma mark - Iris model (experimental)

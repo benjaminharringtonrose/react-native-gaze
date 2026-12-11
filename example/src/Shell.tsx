@@ -13,12 +13,9 @@ import {
   Text,
   View,
   useWindowDimensions,
-  type GestureResponderEvent,
 } from 'react-native';
 import { radius, themedStyles, useColors } from './theme';
 import { Logo } from './ui';
-
-type TouchHandler = (event: GestureResponderEvent) => void;
 
 /** Space for the status bar / Dynamic Island above the top bar. */
 export const TOP_INSET = 54;
@@ -43,7 +40,6 @@ export function Shell({
   onSelect,
   footer,
   flags,
-  onTouch,
   right,
   children,
 }: {
@@ -55,7 +51,6 @@ export function Shell({
   footer?: ReactNode;
   /** Contents of the feature-flags drawer (from the right). */
   flags?: ReactNode;
-  onTouch?: TouchHandler;
   /** Small element in the top bar, left of the flags button (a badge). */
   right?: ReactNode;
   children: ReactNode;
@@ -75,7 +70,6 @@ export function Shell({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open menu"
-          onPressIn={onTouch}
           onPress={() => setMenuOpen(true)}
           hitSlop={10}
           style={({ pressed }) => [
@@ -95,7 +89,6 @@ export function Shell({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open feature flags"
-            onPressIn={onTouch}
             onPress={() => setFlagsOpen(true)}
             hitSlop={10}
             style={({ pressed }) => [
@@ -132,7 +125,6 @@ export function Shell({
                   key={item.key}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  onPressIn={onTouch}
                   onPress={() => {
                     setMenuOpen(false);
                     if (item.opensFlags) setFlagsOpen(true);
@@ -180,7 +172,6 @@ export function Shell({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close feature flags"
-              onPressIn={onTouch}
               onPress={() => setFlagsOpen(false)}
               hitSlop={12}
             >

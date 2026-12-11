@@ -74,15 +74,16 @@ const { position, faceDetected } = useGazeAnimated();
 return <GazePointer position={position} visible={faceDetected} />;
 ```
 
-## 4. Refine with taps (optional)
+## 4. Correct with a few dots (optional)
 
-[`ImplicitCalibration`](/api/implicit-calibration) learns from the user's taps, with no calibration screen:
+[`ScreenCorrection`](/api/screen-correction) fits a stretch and shift from a few calibration dots that your app shows (five take about 9 seconds):
 
 ```tsx
-const implicit = useMemo(() => new ImplicitCalibration(), []);
-const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
+const correction = useMemo(() => new ScreenCorrection(), []);
+const { point } = useGaze({ screenCorrection: correction });
 
-<Pressable onPressIn={observeTouch} onPress={open}>…</Pressable>
+// For each dot: the median uncalibrated estimate while the user looked at it.
+correction.add({ x: medianX, y: medianY }, dot);
 ```
 
 ## 5. Calibrate (optional on iOS, needed on Android)
@@ -132,7 +133,7 @@ yarn example ios      # or: yarn example android
 ## Next steps
 
 - [Calibration](/guide/calibration): how it works and how to tune it.
-- [Implicit calibration](/api/implicit-calibration): refine the point from taps.
+- [ScreenCorrection](/api/screen-correction): correct the point from a few dots.
 - [Animations & performance](/guide/performance): battery, latency and drawing a pointer.
 - [Dwell selection](/guide/dwell-selection): select by looking.
 - [Designing for gaze](/guide/design): target sizes and timing that work.

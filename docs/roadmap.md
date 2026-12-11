@@ -23,6 +23,6 @@ This is the plan, not a promise. Ideas and pull requests are welcome in [GitHub 
 
 ## Later
 
-- ~~On-device personalization that keeps adapting~~: `ImplicitCalibration` (0.2)
+- ~~On-device personalization that keeps adapting~~: `ImplicitCalibration` (0.2). Its tap learning was removed later; the stretch and shift it fitted is now `ScreenCorrection`, fitted from calibration dots.
 - Heatmap utilities for UX research, computed on the device
 - An Expo config plugin

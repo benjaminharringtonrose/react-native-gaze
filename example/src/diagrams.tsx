@@ -1281,11 +1281,6 @@ export function WeightsDiagram() {
 export function CalibrationLayersDiagram() {
   const layers: { title: string; detail: string; tone: Bar['tone'] }[] = [
     {
-      title: 'Taps (optional)',
-      detail: 'keep refining the stretch & shift',
-      tone: 'yellow',
-    },
-    {
       title: 'Stretch & shift',
       detail: '4 numbers: how far and where the dot goes',
       tone: 'green',
@@ -1304,7 +1299,7 @@ export function CalibrationLayersDiagram() {
   return (
     <Figure
       height={layers.length * 44 + 4}
-      caption="The correction is a stack. The model at the bottom is the same for everyone. Each launch, the 5-dot calibration builds the two layers above it for you and this session. Taps, when switched on, keep nudging the top one."
+      caption="The correction is a stack. The model at the bottom is the same for everyone. Each launch, the 5-dot calibration builds the two layers above it for you and this session."
     >
       {(w, c) =>
         layers.map((l, i) => {
@@ -1767,77 +1762,6 @@ export function ReachDiagram() {
               text="right edge"
               color={c.text3}
               align="right"
-            />
-          </>
-        );
-      }}
-    </Figure>
-  );
-}
-
-/** A tap and the 0.4 s window before it. */
-export function TapWindowDiagram() {
-  return (
-    <Figure
-      height={84}
-      caption="With “Learn from taps” on: when your finger lands, the app looks back 0.4 s, takes the median of the estimates in that window (where you were looking just before tapping), and pairs it with where you tapped."
-    >
-      {(w, c) => {
-        const x = (t: number) => 8 + (t / 1.2) * (w - 16);
-        return (
-          <>
-            <Arrow
-              x1={x(0)}
-              y1={40}
-              x2={x(1.2)}
-              y2={40}
-              color={c.text3}
-              width={1}
-            />
-            {Array.from({ length: 30 }, (_, i) => (
-              <Dot
-                key={i}
-                x={x(i * 0.035 + 0.05)}
-                y={40}
-                r={2}
-                color={
-                  i * 0.035 + 0.05 > 0.6 && i * 0.035 + 0.05 <= 1.0
-                    ? c.teal
-                    : c.text3
-                }
-              />
-            ))}
-            <Box
-              x={x(0.6)}
-              y={26}
-              w={x(1.0) - x(0.6)}
-              h={28}
-              r={4}
-              border={c.teal}
-            />
-            <Label
-              x={(x(0.6) + x(1.0)) / 2}
-              y={16}
-              text="0.4 s used"
-              color={c.teal}
-              align="center"
-              width={100}
-            />
-            <Line
-              x1={x(1.0)}
-              y1={20}
-              x2={x(1.0)}
-              y2={62}
-              color={c.yellow}
-              width={2}
-            />
-            <Label
-              x={x(1.0)}
-              y={72}
-              text="tap 👆"
-              color={c.yellow}
-              align="center"
-              width={60}
             />
           </>
         );

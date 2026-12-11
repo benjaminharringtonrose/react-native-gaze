@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+Breaking changes:
+
+- Tap learning is removed: `observeTouch` (the function and the hook
+  result), `ImplicitCalibration.observe`, `addSample`, `clearSamples` and
+  the `maxDistance` / `windowMs` options. The example app never turned it on.
+- `ImplicitCalibration` is renamed `ScreenCorrection` (and its types
+  `ScreenCorrectionOptions`, `SerializedScreenCorrection`); the `useGaze`
+  option `implicitCalibration` is now `screenCorrection`. The fit and the
+  saved format are unchanged, so `fromJSON` reads existing saves.
+- The benchmark helpers (`BENCHMARK_TARGETS`, `computeAccuracy`,
+  `computePerformance`, `RAW_FEATURE_NAMES`, `dataCollectionTargets`, …)
+  are no longer exported; they moved into the example app.
+- Research (iOS): eye-crop recording no longer runs Apple Vision's pupils
+  next to the crops (`.vision.csv`), and the library no longer links Vision.
+
+Other changes:
+
 - Research (iOS, iris model): a 17th input, ARKit's `browInnerUp` (the
   brows move with the upper lids, which shift the iris reading). Held out by
   session, after the 5-dot: 1.23 cm instead of 1.26. The calibration

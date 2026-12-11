@@ -5,8 +5,8 @@ import {
   normalizedToCm,
   percentile,
   type AccuracySample,
-} from '../benchmark';
-import type { NativeGazeStats } from '../NativeGaze';
+} from '../metrics';
+import type { GazeStats } from 'react-native-gaze';
 
 // 100 pt/in makes the arithmetic easy: 254 pt wide = 2.54 in = 6.45 cm.
 const screen = { screenWidth: 254, screenHeight: 508, pointsPerInch: 100 };
@@ -112,7 +112,7 @@ describe('computeAccuracy', () => {
 });
 
 describe('computePerformance', () => {
-  const base: NativeGazeStats = {
+  const base: GazeStats = {
     uptimeMs: 1000,
     cameraFrames: 0,
     processedFrames: 0,
@@ -127,7 +127,7 @@ describe('computePerformance', () => {
   };
 
   it('computes rates, CPU and latency percentiles', () => {
-    const end: NativeGazeStats = {
+    const end: GazeStats = {
       ...base,
       uptimeMs: 11000, // 10 s
       cameraFrames: 600,
@@ -183,7 +183,7 @@ describe('computePerformance', () => {
 
 describe('dataCollectionTargets', () => {
   it('covers the grid once, inset by the margin', () => {
-    const { dataCollectionTargets } = require('../benchmark');
+    const { dataCollectionTargets } = require('../metrics');
     const pts = dataCollectionTargets(5, 7, 0.06, () => 0.5);
     expect(pts).toHaveLength(35);
     const keys = new Set(
@@ -199,7 +199,7 @@ describe('dataCollectionTargets', () => {
   });
 
   it('names 42 raw features', () => {
-    const { RAW_FEATURE_NAMES } = require('../benchmark');
+    const { RAW_FEATURE_NAMES } = require('../metrics');
     expect(RAW_FEATURE_NAMES).toHaveLength(9 * 3 + 15);
   });
 });

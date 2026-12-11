@@ -7,12 +7,11 @@ Usage:
 
 Each SESSION names DATA_DIR/SESSION.json (a "Collect gaze data" run recorded
 with eye crops) and DATA_DIR/I5_SESSION.csv (its MediaPipe iris centres per
-chunk, from benchmarks/data/mp_iris5.py, or any chunks file with lCx, lCy,
-rCx, rCy).
+chunk, from iris_detect.py).
 
 Reports, held out by session (each scored with a model fitted on the others):
   - per session, cm on the 30 dots not used for calibration: no calibration;
-    the per-axis stretch and shift (the app's ImplicitCalibration, without
+    the per-axis stretch and shift (the app's ScreenCorrection, without
     its priors); and the model's weights adjusted to the 5 dots (ridge toward
     the fitted weights in standardised units, the constant free), alone and
     with the stretch and shift fitted on top, as ios/RNGazeTracker.mm does;
