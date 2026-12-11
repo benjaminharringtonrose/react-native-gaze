@@ -57,7 +57,7 @@ Effort: S = hours, M = a day or two, L = a week or more.
 | --- | --- | --- | --- | --- |
 | 24 | Split the error into left–right and up–down. | S | guides the rest | Done: up–down dominates |
 | 25 | Error map across the screen; error by head distance and angle. | S | guides the rest | Done: lower half worst |
-| 26 | Drift session: one calibration, then dot tests every few minutes for 10–15 minutes. | S to record | needed for 16–18 | Needs a recording |
+| 26 | Drift session: one calibration, then dot tests every few minutes for 10–15 minutes. | S to record | needed for 16–18 | Needs a recording. Pose drift from calibration already tracks error (see Results) |
 | 27 | Other people, glasses, dim and side lighting. | M to record | needed for 8 and 12 | Needs recordings |
 
 ## 6. Speed and polish
@@ -397,3 +397,43 @@ one and fed the new degree tables. The model now carries the metadata tag
 `rngaze.output = head_angles_deg`, and the tracker refuses an eye network
 without it and falls back to the bundled one. With that, it works on the
 phone.
+
+### Why moving sessions are worst (2026-12-11)
+
+`benchmarks/analysis/motion_error.py` sets each 100 ms chunk's error (held
+out by session, after the 5-dot, calibration dots left out; 22 sessions)
+beside how fast the face moved relative to the camera, from ARKit's pose in
+every frame.
+
+Raw error grows with speed: 0.74 cm below 1 cm/s, 1.3–1.4 cm above 4 cm/s;
+0.75 cm below 2°/s, 1.3–1.6 cm above 10°/s. But around each target's own mean
+the link is gone (correlation +0.04 for translation, +0.05 for rotation): a
+fast chunk is no worse than a slow chunk of the same target. So it isn't
+blur, lag or noise in the moment, and a faster shutter or 60 fps would not
+fix it.
+
+What does track the error is how far the pose has drifted from where it was
+during the 5 calibration dots:
+
+| Face angle vs calibration | Targets | Error |
+| --- | --- | --- |
+| within 2° | 507 | 0.72 cm |
+| 2–5° | 123 | 1.17 cm |
+| 5–10° | 52 | 1.28 cm |
+
+Distance to the camera does the same (0.79 cm within 1 cm, 1.46 cm 4–8 cm
+away). Within single sessions drift explains 10–30% of the per-target error
+in most sessions (68% in standing 1739), so it is a large part, not all.
+The calibration fits the pose it was made in; the model doesn't carry it
+over well to other head–phone geometry. That points at the physical eye
+model (8) and a re-centre prompt on drift (18), not at the camera.
+
+### Feel test (2026-12-11)
+
+Built: the example app's menu, Research → Feel test (`example/src/FeelTest.tsx`,
+metrics in `example/src/feel.ts`). 13 targets, 2.5 s each, with the dot
+shown; it scores the app's own point (calibration, iris model and smoothing)
+as it reaches the screen: error, jitter and jumps over 1 cm after the first
+second, time to settle, reach at the edges, and a 1–5 rating. The last 10
+runs are kept on the phone with the settings they ran with, so a candidate
+build can be compared with the one before.

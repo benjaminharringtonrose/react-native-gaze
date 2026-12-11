@@ -16,6 +16,7 @@ import {
   type CameraPermissionStatus,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
+import { FeelTest } from './FeelTest';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
 import { QuickCalibration, RECENTER_DOTS } from './QuickCalibration';
@@ -168,6 +169,7 @@ function Main({
   const [recentering, setRecentering] = useState(false);
   const [autoCalibrated, setAutoCalibrated] = useState(false);
   const [benchmarking, setBenchmarking] = useState(false);
+  const [feelTesting, setFeelTesting] = useState(false);
   const [buttons, setButtons] = useState(false);
   // The section shown in the app's frame (the drawer switches it).
   const [section, setSection] = useState<Section>('home');
@@ -328,6 +330,23 @@ function Main({
     );
   }
 
+  if (feelTesting) {
+    return (
+      <FeelTest
+        point={point}
+        faceDetected={faceDetected}
+        config={{
+          libraryVersion,
+          irisModel: irisOn,
+          fullReach,
+          scaleX: correction.correction.x.scale,
+          scaleY: correction.correction.y.scale,
+        }}
+        onClose={() => setFeelTesting(false)}
+      />
+    );
+  }
+
   if (buttons) {
     return (
       <GazeButtons
@@ -385,6 +404,13 @@ function Main({
           hint: 'Accuracy tests and data',
           opensScreen: true,
         },
+        {
+          key: 'feel',
+          label: 'Feel test',
+          icon: '🎯',
+          hint: 'Score the dot as you see it',
+          opensScreen: true,
+        },
       ],
     },
     {
@@ -410,6 +436,7 @@ function Main({
   const select = (key: string) => {
     if (key === 'buttons') setButtons(true);
     else if (key === 'benchmark') setBenchmarking(true);
+    else if (key === 'feel') setFeelTesting(true);
     else setSection(key as Section);
   };
 
