@@ -475,3 +475,21 @@ per radian) but buys nothing: given the same inputs a fitted mapping does as
 well, and the drift penalty is the same shape (physical: 1.37 / 2.44 / 2.61
 cm at 0–2 / 2–5 / 5–10° of drift; today: 0.73 / 1.17 / 1.30). The limit is
 the eye measurement, not the mapping from it to the screen. Not shipped.
+
+### Would more recordings help the eye network? (2026-12-11)
+
+`eye_net_learning_curve.py`, the network's own angle error (mean |deg|) on
+sessions it never saw:
+
+| Trained on | Yaw | Pitch |
+| --- | --- | --- |
+| 4 posture groups | 2.11 | 3.19 |
+| 5 posture groups | 2.03 | 2.87 |
+
+One more group (3–4 sessions, about a fifth more data) cuts the pitch error
+by 10% and the yaw error by 4%: not levelling off. Pitch, the worse axis and
+the one behind the bad rows in the feel test, gains most. On the dim-light
+lying session (unseen by every network) pitch goes 3.23 → 2.84 → 1.94 with
+4, 5 and 6 groups: a network that has seen the same posture does far
+better. Without the eye-openness group pitch there is 5.09. Next: record
+more sessions, in the postures the phone is really used in.
