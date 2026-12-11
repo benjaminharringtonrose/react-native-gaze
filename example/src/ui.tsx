@@ -1,6 +1,6 @@
 // Small building blocks in the docs site's style: pill buttons, soft cards,
 // a code-block readout and the eye logo. See theme.ts for the palette.
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, RefObject } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -66,16 +66,20 @@ export function Logo({ size = 56 }: { size?: number }) {
 export function Page({
   title,
   onClose,
+  scrollRef,
   children,
 }: {
   title?: string;
   onClose?: () => void;
+  /** To scroll the page from outside (a table of contents). */
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
   children: ReactNode;
 }) {
   const colors = useColors();
   const styles = useStyles();
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.page}
       contentContainerStyle={[
         styles.pageContent,

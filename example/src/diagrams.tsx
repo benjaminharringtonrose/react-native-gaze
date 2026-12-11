@@ -413,13 +413,18 @@ const PIPELINE: { title: string; detail: string; tone: Bar['tone'] }[] = [
     tone: 'brand',
   },
   {
-    title: 'Iris network',
-    detail: 'iris centre in each eye, mm',
+    title: 'Iris finder',
+    detail: 'MediaPipe: iris centre in each eye, mm',
+    tone: 'brand',
+  },
+  {
+    title: 'Eye network',
+    detail: 'reads each eye image: where it looks',
     tone: 'brand',
   },
   {
     title: 'Gaze model',
-    detail: '17 inputs × weights → 2 angles per eye',
+    detail: '22 inputs × weights → 2 angles per eye',
     tone: 'teal',
   },
   {
@@ -1171,35 +1176,43 @@ export function CurveDiagram() {
 
 /** What the model listens to: each input's typical effect, in degrees. */
 export function WeightsDiagram() {
-  // |weight × standard deviation| for the shipped left/right eye models
-  // (ios/RNGazeTracker.mm): how far a typical change in each input turns
-  // the gaze, in degrees. Yaw then pitch, left eye then right eye.
+  // |weight × standard deviation| for the shipped model with the eye network
+  // (kLeftNetModel / kRightNetModel and their term scales in
+  // ios/RNGazeTracker.mm): how far a typical change in each input turns the
+  // gaze, in degrees. Yaw then pitch, left eye then right eye.
   const rows: [string, number, number, number, number][] = [
-    ['head yaw', 1.94, 1.32, 2.05, 0.92],
-    ['head pitch', 0.96, 2.3, 0.44, 2.79],
-    ['iris x', 2.97, 1.72, 1.35, 1.08],
-    ['iris y', 0.16, 2.31, 0.51, 1.03],
-    ['eye yaw (ARKit)', 1.03, 0.63, 1.41, 1.62],
-    ['eye pitch (ARKit)', 0.28, 1.73, 0.61, 2.82],
-    ['look down', 0.22, 1.11, 0.16, 0.51],
-    ['look in', 0, 0, 0.8, 1.14],
-    ['look out', 0.86, 0.88, 0, 0],
-    ['squint', 0.57, 0.28, 0.03, 0.44],
-    ['wide', 0.2, 0.17, 0.07, 0.27],
-    ['iris x²', 0, 0, 0.26, 1.34],
-    ['iris y²', 1.19, 1.44, 0.14, 2.36],
-    ['iris x·y', 0.34, 0.52, 0.68, 0.46],
+    ['head yaw', 1.49, 0.55, 1.78, 0.54],
+    ['head pitch', 0.84, 4.17, 0.36, 6.06],
+    ['eye net: yaw', 1.41, 0.19, 1.18, 0.56],
+    ['eye net: pitch', 1.06, 3.49, 0.61, 3.76],
+    ['eye net: pitch²', 0.73, 1.5, 1.4, 1.44],
+    ['eye net: yaw·pitch', 0.54, 0.72, 0.99, 0.53],
+    ['eye net: yaw²', 0.19, 0.08, 0.02, 0.44],
+    ['eye yaw (ARKit)', 1.31, 0.7, 1.82, 0.83],
+    ['eye pitch (ARKit)', 0.24, 0.82, 0.34, 1.99],
+    ['iris x', 1.06, 0.15, 0.7, 0.03],
+    ['iris y', 0.16, 1.05, 0.42, 0.27],
+    ['iris y²', 0.77, 0.3, 0.17, 0.47],
+    ['iris x·y', 0.03, 0.38, 0.36, 0.14],
+    ['iris x²', 0.03, 0.19, 0.12, 0.16],
+    ['squint', 0.49, 1.25, 0.29, 1.03],
+    ['look out', 0.34, 0.79, 0, 0],
+    ['look in', 0.08, 0.38, 0.27, 0.87],
+    ['look down', 0.2, 0.43, 0.06, 0.82],
+    ['look up', 0.47, 0.01, 0.16, 0.11],
+    ['brows raised', 0.26, 0.28, 0.14, 0.29],
+    ['wide', 0, 0.15, 0.1, 0],
   ];
   const row = 22;
   return (
     <Figure
       height={rows.length * row + 30}
-      caption="How far a typical change in each input (one standard deviation over the recordings) turns the gaze, in degrees. Left bar pair: left eye; right pair: right eye. Purple: yaw (left–right). Teal: pitch (up–down). Missing bars are inputs left out because they barely changed in the recordings (look up is always out)."
+      caption="How far a typical change in each input (one standard deviation over the recordings) turns the gaze, in degrees. Left bar pair: left eye; right pair: right eye. Purple: yaw (left–right). Teal: pitch (up–down). Missing bars are inputs left out because they barely changed in the recordings."
     >
       {(w, c) => {
-        const lw = 104;
+        const lw = 112;
         const col = (w - lw - 8) / 2;
-        const scale = (col - 6) / 3;
+        const scale = (col - 6) / 6.1;
         return (
           <>
             <Label
@@ -1275,6 +1288,225 @@ export function WeightsDiagram() {
   );
 }
 
+// ---- The eye network ------------------------------------------------------------
+
+/** The eye network's layers: one eye image in, two angles out. */
+export function EyeNetDiagram() {
+  // [what, picture side in pixels, channels]; each 3×3 convolution is
+  // followed by batch normalisation and ReLU; every other one halves the
+  // picture (stride 2).
+  const layers: [string, number, number][] = [
+    ['3×3 conv', 64, 32],
+    ['3×3 conv, stride 2', 32, 32],
+    ['3×3 conv', 32, 64],
+    ['3×3 conv, stride 2', 16, 64],
+    ['3×3 conv', 16, 128],
+    ['3×3 conv, stride 2', 8, 128],
+    ['3×3 conv', 8, 256],
+    ['3×3 conv, stride 2', 4, 256],
+  ];
+  const top = 58;
+  const step = 26;
+  const height = top + layers.length * step + 118;
+  return (
+    <Figure
+      height={height}
+      caption="One eye goes in at the top; two angles come out at the bottom. Each bar is one layer: its width is the size of the picture at that point, its label the number of patterns (channels) it looks for. The picture shrinks from 64 × 64 to 4 × 4 while the patterns grow from 32 to 256; the last 256 numbers describe the eye, and a small head turns them into where it looks. Both eyes share the tower; each has its own head."
+    >
+      {(w, c) => {
+        const maxW = w - 120;
+        const colors = [c.brand1, c.brand2, c.brand3, c.teal];
+        const y0 = top + layers.length * step;
+        return (
+          <>
+            <Box x={w / 2 - 70} y={0} w={140} h={22} fill={c.bgMute}>
+              <Text style={{ color: c.text1, fontSize: 11, fontWeight: '600' }}>
+                eye crop · 144 × 144 px
+              </Text>
+            </Box>
+            <Arrow x1={w / 2} y1={23} x2={w / 2} y2={33} color={c.text3} />
+            <Box x={w / 2 - 110} y={34} w={220} h={20} fill={c.bgSoft}>
+              <Text style={{ color: c.text2, fontSize: 10 }}>
+                shrunk to 64 × 64 · brightness evened out
+              </Text>
+            </Box>
+            {layers.map(([what, side, ch], i) => {
+              const bw = 30 + (side / 64) * maxW;
+              const y = top + i * step;
+              const color = colors[Math.min(3, Math.floor(i / 2))]!;
+              return (
+                <View key={i}>
+                  <Box
+                    x={w / 2 - bw / 2}
+                    y={y}
+                    w={bw}
+                    h={18}
+                    r={4}
+                    fill={color}
+                  >
+                    <Text
+                      style={{
+                        color: c.white,
+                        fontSize: 9.5,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {side}×{side} · {ch}
+                    </Text>
+                  </Box>
+                  <Label
+                    x={w}
+                    y={y + 9}
+                    text={what}
+                    color={c.text3}
+                    size={9}
+                    align="right"
+                    width={52}
+                  />
+                </View>
+              );
+            })}
+            <Arrow x1={w / 2} y1={y0} x2={w / 2} y2={y0 + 12} color={c.text3} />
+            <Box
+              x={w / 2 - 95}
+              y={y0 + 13}
+              w={190}
+              h={22}
+              fill={c.bgSoft}
+              border={c.teal}
+            >
+              <Text style={{ color: c.text1, fontSize: 10.5 }}>
+                average → 256 numbers per eye
+              </Text>
+            </Box>
+            <Arrow
+              x1={w / 2}
+              y1={y0 + 36}
+              x2={w / 2}
+              y2={y0 + 48}
+              color={c.text3}
+            />
+            <Box
+              x={w / 2 - 95}
+              y={y0 + 49}
+              w={190}
+              h={22}
+              fill={c.bgSoft}
+              border={c.teal}
+            >
+              <Text style={{ color: c.text1, fontSize: 10.5 }}>
+                head: 256 → 128 → 2
+              </Text>
+            </Box>
+            <Arrow
+              x1={w / 2}
+              y1={y0 + 72}
+              x2={w / 2}
+              y2={y0 + 84}
+              color={c.text3}
+            />
+            <Box
+              x={w / 2 - 95}
+              y={y0 + 85}
+              w={190}
+              h={26}
+              fill={c.greenSoft}
+              border={c.green}
+            >
+              <Text style={{ color: c.text1, fontSize: 11, fontWeight: '600' }}>
+                yaw, pitch of this eye (°)
+              </Text>
+            </Box>
+          </>
+        );
+      }}
+    </Figure>
+  );
+}
+
+/** How the eye network was taught: many strangers first, then you. */
+export function TrainingStagesDiagram() {
+  const stages: { title: string; lines: string[]; tone: Bar['tone'] }[] = [
+    {
+      title: '1 · Learn eyes in general',
+      lines: [
+        'eyetrackingdata: 427,092 phone frames',
+        '1,075 people, phone held upright',
+        'answer: where on the phone they looked (cm)',
+        'random zoom, turn, blur, noise, light',
+      ],
+      tone: 'brand',
+    },
+    {
+      title: '2 · Learn this tracker’s eye crops',
+      lines: [
+        'the 21 recorded sessions (35–45 dots each)',
+        'answer: each eye’s yaw & pitch, in the head’s frame',
+        'every step also mixes in eyetrackingdata',
+        'only light & blur changes: position is the signal',
+      ],
+      tone: 'teal',
+    },
+    {
+      title: '3 · Fit the gaze model on honest answers',
+      lines: [
+        'each session’s network outputs come from a network',
+        'trained without that posture, so the weights expect',
+        'a network meeting a new situation',
+      ],
+      tone: 'green',
+    },
+  ];
+  const h = 86;
+  const gap = 18;
+  return (
+    <Figure
+      height={stages.length * (h + gap) - gap}
+      caption="Stage 1 is where the network learns what eyes look like from many people. Stage 2 teaches it this library’s own eye crops and to answer in angles. Stage 3 is about trusting it the right amount."
+    >
+      {(w, c) =>
+        stages.map((st, i) => {
+          const y = i * (h + gap);
+          const color = toneColor(c, st.tone);
+          return (
+            <View key={st.title}>
+              <Box
+                x={0}
+                y={y}
+                w={w}
+                h={h}
+                fill={c.bgSoft}
+                border={color}
+                r={10}
+              >
+                <View style={{ width: '100%', paddingHorizontal: 12, gap: 2 }}>
+                  <Text style={{ color, fontSize: 13, fontWeight: '700' }}>
+                    {st.title}
+                  </Text>
+                  {st.lines.map((l) => (
+                    <Text key={l} style={{ color: c.text2, fontSize: 11 }}>
+                      {l}
+                    </Text>
+                  ))}
+                </View>
+              </Box>
+              {i < stages.length - 1 ? (
+                <Arrow
+                  x1={w / 2}
+                  y1={y + h + 1}
+                  x2={w / 2}
+                  y2={y + h + gap - 1}
+                  color={c.text3}
+                />
+              ) : null}
+            </View>
+          );
+        })
+      }
+    </Figure>
+  );
+}
+
 // ---- Calibration --------------------------------------------------------------
 
 /** The layers of correction, bottom (shared) to top (most personal). */
@@ -1287,12 +1519,12 @@ export function CalibrationLayersDiagram() {
     },
     {
       title: 'Adjusted weights',
-      detail: '68 small changes to the model, this session',
+      detail: '88 small changes to the model, this session',
       tone: 'teal',
     },
     {
       title: 'The fitted model',
-      detail: '68 weights from 21 recordings, built in',
+      detail: '88 weights from 21 recordings, built in',
       tone: 'brand',
     },
   ];
