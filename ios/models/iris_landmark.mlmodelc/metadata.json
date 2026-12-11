@@ -1,0 +1,80 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "shortDescription" : "MediaPipe iris_landmark (Apache-2.0), iris points only",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 15)",
+        "shortDescription" : "",
+        "shape" : "[1, 15]",
+        "name" : "iris",
+        "type" : "MultiArray"
+      }
+    ],
+    "storagePrecision" : "Float32",
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 6,
+    "mlProgramOperationTypeHistogram" : {
+      "MaxPool" : 4,
+      "Concat" : 37,
+      "Reshape" : 1,
+      "Select" : 37,
+      "NonZero" : 74,
+      "SliceByIndex" : 37,
+      "GreaterEqual" : 37,
+      "Transpose" : 1,
+      "Shape" : 74,
+      "RealDiv" : 37,
+      "Mul" : 37,
+      "Cast" : 37,
+      "Equal" : 37,
+      "Tile" : 37,
+      "ScatterNd" : 37,
+      "Add" : 18,
+      "GatherNd" : 37,
+      "Conv" : 56,
+      "Pad" : 2
+    },
+    "computePrecision" : "Mixed (Float32, Int32)",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "12.0",
+      "tvOS" : "15.0",
+      "visionOS" : "1.0",
+      "watchOS" : "8.0",
+      "iOS" : "15.0",
+      "macCatalyst" : "15.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 3 × 64 × 64)",
+        "shortDescription" : "",
+        "shape" : "[1, 3, 64, 64]",
+        "name" : "input",
+        "type" : "MultiArray"
+      }
+    ],
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-08",
+      "com.github.apple.coremltools.source" : "torch==2.15.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "generatedClassName" : "iris_landmark",
+    "method" : "predict"
+  }
+]

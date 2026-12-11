@@ -83,7 +83,9 @@ import { ImplicitCalibration, useGaze } from 'react-native-gaze';
 const implicit = useMemo(() => new ImplicitCalibration(), []);
 const { point, observeTouch } = useGaze({ implicitCalibration: implicit });
 
-<Pressable onPressIn={observeTouch} onPress={open}>…</Pressable>
+<Pressable onPressIn={observeTouch} onPress={open}>
+  …
+</Pressable>;
 ```
 
 Save it with `implicit.toJSON()` and restore it with `ImplicitCalibration.fromJSON()`.
@@ -94,7 +96,7 @@ Save it with `implicit.toJSON()` and restore it with `ImplicitCalibration.fromJS
 <GazeCalibrationView
   onComplete={(model) => setCalibration(model)}
   onCancel={() => setCalibrating(false)}
-/>
+/>;
 // then
 useGaze({ calibration });
 ```
@@ -113,7 +115,10 @@ return <GazePointer position={position} visible={faceDetected} />;
 Or, with Reanimated installed, the optional `react-native-gaze/reanimated` entry point moves the pointer on the UI thread:
 
 ```tsx
-import { ReanimatedGazePointer, useGazeSharedValue } from 'react-native-gaze/reanimated';
+import {
+  ReanimatedGazePointer,
+  useGazeSharedValue,
+} from 'react-native-gaze/reanimated';
 
 const { x, y, faceDetected } = useGazeSharedValue();
 return <ReanimatedGazePointer x={x} y={y} visible={faceDetected} />;
@@ -127,16 +132,16 @@ Full reference: https://benjaminharringtonrose.github.io/react-native-gaze/api/
 
 ### `useGaze(options)`
 
-| Option | Default | |
-|---|---|---|
-| `enabled` | `true` | Runs the tracker while mounted. |
-| `calibration` | `null` | Model from `GazeCalibrationView` or `GazeCalibration.fit`. |
-| `implicitCalibration` | `null` | An `ImplicitCalibration` to refine the uncalibrated estimate from taps. |
-| `smoothing` | `{}` | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off. |
-| `maxFrameRate` | `30` | Upper limit on samples per second. |
-| `mode` | `'efficient'` | `'efficient'` runs the camera no faster than needed (least CPU); `'responsive'` has the lowest latency. iOS only for now. |
-| `onGaze` | none | Called for each sample without a re-render. |
-| `trackState` | `true` | Keeps the latest point in React state. |
+| Option                | Default       |                                                                                                                           |
+| --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`             | `true`        | Runs the tracker while mounted.                                                                                           |
+| `calibration`         | `null`        | Model from `GazeCalibrationView` or `GazeCalibration.fit`.                                                                |
+| `implicitCalibration` | `null`        | An `ImplicitCalibration` to refine the uncalibrated estimate from taps.                                                   |
+| `smoothing`           | `{}`          | One Euro filter settings (`minCutoff`, `beta`, `derivativeCutoff`), or `false` to turn smoothing off.                     |
+| `maxFrameRate`        | `30`          | Upper limit on samples per second.                                                                                        |
+| `mode`                | `'efficient'` | `'efficient'` runs the camera no faster than needed (least CPU); `'responsive'` has the lowest latency. iOS only for now. |
+| `onGaze`              | none          | Called for each sample without a re-render.                                                                               |
+| `trackState`          | `true`        | Keeps the latest point in React state.                                                                                    |
 
 It returns `{ point, faceDetected, status, error, observeTouch }`, where `point` is `{ x, y, normalizedX, normalizedY, calibrated, timestamp, sample }`. `x` and `y` are in window coordinates (dp).
 
@@ -150,15 +155,15 @@ It returns `{ point, faceDetected, status, error, observeTouch }`, where `point`
 
 ### `<GazeCalibrationView />`
 
-| Prop | Default | |
-|---|---|---|
-| `onComplete(model)` | required | Called with the fitted `GazeCalibration`. |
-| `onCancel` | none | Shows a Cancel button when set. |
-| `onError` | none | |
-| `targets` | 3×3 grid | Target positions, normalized to the window. |
-| `settleMs` / `collectMs` | `700` / `1000` | Time per target: first to let the eyes settle, then to record. |
-| `minSamplesPerTarget` | `8` | A target is shown again if the face was out of view for too much of it. |
-| `fitOptions` | none | `{ degree: 'linear' \| 'quadratic', regularization }` |
+| Prop                     | Default        |                                                                         |
+| ------------------------ | -------------- | ----------------------------------------------------------------------- |
+| `onComplete(model)`      | required       | Called with the fitted `GazeCalibration`.                               |
+| `onCancel`               | none           | Shows a Cancel button when set.                                         |
+| `onError`                | none           |                                                                         |
+| `targets`                | 3×3 grid       | Target positions, normalized to the window.                             |
+| `settleMs` / `collectMs` | `700` / `1000` | Time per target: first to let the eyes settle, then to record.          |
+| `minSamplesPerTarget`    | `8`            | A target is shown again if the face was out of view for too much of it. |
+| `fitOptions`             | none           | `{ degree: 'linear' \| 'quadratic', regularization }`                   |
 
 ### `Gaze`
 
@@ -173,6 +178,7 @@ Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`
 **iOS.** ARKit's own eye directions under-report how far the eyes turn in the head (by about 2–3×), so the tracker uses a small **head + eye model**. For each eye it computes the gaze angles as a linear function of the head's angles, ARKit's eye-in-head angles and the eye blend shapes (look up/down/in/out, squint, wide). Then it casts each eye's ray onto the screen plane (portrait view space, screen at z = 0) and averages the two hits. The coefficients were fitted to recorded sessions with `benchmarks/analysis/fit_gaze.py`.
 
 **Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker (on the GPU when available), which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
+
 - the iris position within each eye, along and across the eye
 - head yaw and pitch
 - face position in the frame
@@ -186,11 +192,11 @@ Without depth data, there is no reliable geometric estimate, so calibration is r
 
 Measured on an iPhone 17 (details and raw results in [`benchmarks/`](benchmarks/README.md)):
 
-| | |
-|---|---|
-| Uncalibrated error, iOS (3 on-device runs) | 1.5–2.1 cm (was 8.9 cm in 0.1) |
-| With implicit calibration, 12 taps (2 runs) | 0.98 cm and 1.57 cm |
-| 30 fps, `efficient` (default) / `responsive` | 7.6% / 12.5% of one core; latency ~66 / ~38 ms |
+|                                                                                        |                                                 |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Uncalibrated error, iOS (3 on-device runs)                                             | 1.5–2.1 cm (was 8.9 cm in 0.1)                  |
+| With implicit calibration, 12 taps (2 runs)                                            | 0.98 cm and 1.57 cm                             |
+| 30 fps, `efficient` (default) / `responsive`                                           | 7.6% / 12.5% of one core; latency ~66 / ~38 ms  |
 | 30 fps with a 120-row screen and a pointer: `useGaze` / `useGazeAnimated` / Reanimated | 43% / 20% / 18% of one core (tracking included) |
 
 The iOS model was fitted to **one person** so far; accuracy for other people hasn't been measured yet.
@@ -225,4 +231,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. The bundled MediaPipe Face Landmarker model is © Google, Apache License 2.0.
+MIT. The bundled MediaPipe Face Landmarker and iris landmark models are © Google, Apache License 2.0.

@@ -21,11 +21,11 @@ Every change is measured with a benchmark harness that lands first (Milestone 0)
 
 Published results set the bar:
 
-| Setup | Error on a phone screen |
-|---|---|
-| Best calibration-free appearance models (GazeCapture) | ~1.8–2.0 cm |
-| The same models after ~30 s of personal data | ~0.5 cm |
-| A 2025 phone DL model vs a Tobii Pro Nano | 17.8 mm vs 16.5 mm |
+| Setup                                                 | Error on a phone screen |
+| ----------------------------------------------------- | ----------------------- |
+| Best calibration-free appearance models (GazeCapture) | ~1.8–2.0 cm             |
+| The same models after ~30 s of personal data          | ~0.5 cm                 |
+| A 2025 phone DL model vs a Tobii Pro Nano             | 17.8 mm vs 16.5 mm      |
 
 So:
 
@@ -52,18 +52,22 @@ There is no accuracy or performance data yet, so this comes first.
 ## Milestone 1: Performance
 
 ### iOS
+
 - Pick the lowest-resolution `ARFaceTrackingConfiguration.supportedVideoFormats` entry that keeps tracking quality, and turn off everything we don't read.
-- Throttle *before* doing any work. Skip the frame in the session delegate instead of computing and then dropping it.
+- Throttle _before_ doing any work. Skip the frame in the session delegate instead of computing and then dropping it.
 - Do no per-frame Objective-C allocations in the hot path. Reuse the feature buffer.
 
 ### Android
+
 These are the biggest wins.
+
 - Run MediaPipe on the **GPU delegate**, with a CPU fallback. It is currently `Delegate.CPU`.
 - Stop allocating two bitmaps per frame. Today the code makes `image.toBitmap()` and then `Bitmap.createBitmap(...)` with a rotate and mirror. Instead, pass rotation through `ImageProcessingOptions` and mirror the landmarks in math, not pixels.
 - Lower the analysis resolution to the smallest size that keeps iris landmarks stable. 320×240 is the candidate, chosen by the harness.
 - Turn off blendshapes and the transformation matrix when nothing reads them, or compute blink from landmarks instead.
 
 ### JS bridge and rendering
+
 - Move the filter and the implicit-calibration predictor **into native code**, so JS gets one finished point per frame instead of raw features to process.
 - Add a non-React path. The current `useGaze` calls `setState` on every sample, which re-renders at 30–60 Hz.
   - Offer `useGazeValue()`, which writes into a Reanimated `SharedValue` with no re-render. Reanimated becomes an optional peer dependency.
@@ -78,6 +82,7 @@ These are the biggest wins.
 The approach is: replace learned gains with physics and use only constants the device can tell us.
 
 ### Device and screen geometry
+
 - Read the **camera intrinsics** from the platform instead of guessing:
   - Android: `CameraCharacteristics` gives the focal length, the sensor size and the lens intrinsics where available.
   - iOS: `ARFrame.camera.intrinsics`.
@@ -88,6 +93,7 @@ The approach is: replace learned gains with physics and use only constants the d
   - This replaces the current `kPointsPerInch*` and the 18 pt constant on iOS.
 
 ### Eye model on Android (MediaPipe)
+
 - **Metric scale:** the human iris is ~11.7 mm across with little variation between people. The iris diameter in pixels plus the focal length gives the eye's distance from the camera, with no calibration needed.
 - **Eyeball center:** put it at a fixed offset behind the iris plane, along the head's facing direction, using the facial transformation matrix and population-average anatomy.
 - **Optical axis:** the line from the eyeball center through the iris center. Rotate it by the population-mean **kappa angle** (~5° nasal, ~1.5° up) to get the visual axis.
@@ -95,10 +101,12 @@ The approach is: replace learned gains with physics and use only constants the d
 - **Screen hit:** intersect the visual axis with the screen plane in camera space and convert to points with the screen geometry above.
 
 ### iOS (ARKit)
+
 - Keep `lookAtPoint` and the per-eye transforms, but project with the real camera-to-screen geometry and apply the same kappa correction.
 - Compare the per-eye `leftEyeTransform` and `rightEyeTransform` rays against `lookAtPoint` in the harness and keep whichever wins.
 
 ### Output
+
 - Each sample gets a **`confidence` value from 0 to 1**, from face distance, head angle, eye openness and landmark stability. Apps can ignore low-quality frames.
 - `calibrated: boolean` becomes `source: 'geometric' | 'model' | 'personalized'`. This is a breaking change, which is fine at 0.x.
 
@@ -126,14 +134,6 @@ Appearance models beat pure geometry when lighting, glasses or eye shape vary. T
 - **Output:** a 3D gaze direction, which goes through the Milestone 2 geometry. That keeps the model device-agnostic.
 - **Runtime:** Core ML on iOS and TFLite (via LiteRT) on Android, with a model of a few MB. Run it at a lower rate than the camera and fuse it with the geometric ray.
 
-**Blocker: training-data licenses.**
-- The large gaze datasets (GazeCapture, MPIIFaceGaze, ETH-XGaze) are licensed **for non-commercial research only**.
-- A model trained on them can't ship inside an MIT package that people use in commercial apps.
-- The options are:
-  - **(a)** Skip the learned model and rely on geometry plus implicit calibration.
-  - **(b)** Train only on permissively licensed or synthetic data, and accept a likely accuracy hit.
-  - **(c)** Ship the model as a separate, opt-in download under its own non-commercial license.
-
 The recommendation is (a) first, because Milestones 2–3 have no licensing risk. Revisit (b) once the harness shows how much accuracy is left on the table.
 
 ## Milestone 5: Gaze-aware filtering
@@ -147,12 +147,12 @@ The recommendation is (a) first, because Milestones 2–3 have no licensing risk
 
 ## API changes
 
-| Today | After |
-|---|---|
-| `useGaze({ calibration })` | `useGaze()`: personalization is automatic. `calibration` stays optional. |
-| `point.calibrated` | `point.source`, `point.confidence` |
-| Raw `features` per sample in JS | Kept only behind a `debug` flag |
-| — | `useGazeValue()` (Reanimated), `Gaze.addListener()`, `Gaze.hint()`, `Gaze.resetPersonalization()`, fixation events |
+| Today                           | After                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `useGaze({ calibration })`      | `useGaze()`: personalization is automatic. `calibration` stays optional.                                           |
+| `point.calibrated`              | `point.source`, `point.confidence`                                                                                 |
+| Raw `features` per sample in JS | Kept only behind a `debug` flag                                                                                    |
+| —                               | `useGazeValue()` (Reanimated), `Gaze.addListener()`, `Gaze.hint()`, `Gaze.resetPersonalization()`, fixation events |
 
 ## Order of work and PRs
 

@@ -21,6 +21,9 @@ Pod::Spec.new do |s|
   s.source_files = "ios/**/*.{h,mm}"
   s.private_header_files = "ios/**/*.h"
   s.frameworks   = "ARKit", "AVFoundation", "CoreML", "Vision"
+  # Precompiled Core ML models (iris_landmark, eye_gaze); keep in sync with
+  # the resources in ios/Package.swift.
+  s.resource_bundles = { "RNGazeModels" => ["ios/models/*.mlmodelc"] }
 
   install_modules_dependencies(s)
 end

@@ -30,7 +30,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 /// Experimental eye-image gaze network (benchmarks/data/gc: trained on
-/// eyetrackingdata, research only; not bundled). Input: both eye crops, 144 x 144
+/// eyetrackingdata; bundled as ios/models/eye_gaze.mlmodelc). Input: both eye crops, 144 x 144
 /// grey each, left then right, not mirrored. Output: each eye's estimate of
 /// the point looked at (x, y, cm from the camera, eyetrackingdata's frame), used
 /// as more terms of the iris model.

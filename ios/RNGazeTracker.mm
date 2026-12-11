@@ -149,9 +149,9 @@ constexpr int kIrisCalibrationMinFrames = 30;
 constexpr int kIrisCalibrationMinDots = 3;
 
 // ---- Experimental eye network (benchmarks/data/gc) -------------------------
-// When Documents/eye_gaze.mlpackage is on the device too, the iris model gains
-// 5 terms per eye from a small network trained on eyetrackingdata's eye images
-// (research only, not bundled): its estimate of the point looked at (cm from
+// When the eye network loads (bundled, ios/models/eye_gaze), the iris model
+// gains 5 terms per eye from a small network trained on eyetrackingdata's eye
+// images: its estimate of the point looked at (cm from
 // the camera, / 12), the squares and the product. Fitted on the same 21
 // sessions; held out by session it cuts the error after the 5-dot from 1.23 to
 // 0.91 cm (1.98 to 1.53 cm before calibration).
@@ -969,7 +969,6 @@ static NSURL *_Nullable compiledModelInDocuments(NSString *name)
   NSURL *package = [documents
       URLByAppendingPathComponent:[name stringByAppendingString:@".mlpackage"]];
   if (![fm fileExistsAtPath:package.path]) {
-    NSLog(@"[RNGaze] %@ not found in %@", name, documents.path);
     return nil;
   }
   NSError *error = nil;
@@ -981,22 +980,61 @@ static NSURL *_Nullable compiledModelInDocuments(NSString *name)
   return compiled;
 }
 
-// On _queue. Loads Documents/iris_landmark (MediaPipe's iris_landmark
-// converted to Core ML) and, if present, Documents/eye_gaze (the eye network,
-// benchmarks/data/gc). Neither is bundled: copy them onto the device for
-// research builds. Without the iris network the ARKit model runs; without the
-// eye network the iris model runs without its terms.
+// The bundled <name>.mlmodelc (ios/models, precompiled): in RNGazeModels.bundle
+// under CocoaPods, in the package's resource bundle under SwiftPM. nil if
+// missing.
+static NSURL *_Nullable bundledModel(NSString *name)
+{
+  NSString *file = [name stringByAppendingString:@".mlmodelc"];
+  NSMutableArray<NSBundle *> *bundles = [NSMutableArray array];
+#ifdef SWIFTPM_MODULE_BUNDLE
+  [bundles addObject:SWIFTPM_MODULE_BUNDLE];
+#endif
+  for (NSBundle *base in @[ [NSBundle bundleForClass:RNGazeIrisNet.class],
+                            NSBundle.mainBundle ]) {
+    NSURL *url = [base URLForResource:@"RNGazeModels" withExtension:@"bundle"];
+    NSBundle *b = url ? [NSBundle bundleWithURL:url] : nil;
+    if (b != nil) {
+      [bundles addObject:b];
+    }
+    [bundles addObject:base];
+  }
+  NSFileManager *fm = NSFileManager.defaultManager;
+  for (NSBundle *b in bundles) {
+    NSURL *url = [b.resourceURL URLByAppendingPathComponent:file];
+    if (url != nil && [fm fileExistsAtPath:url.path]) {
+      return url;
+    }
+  }
+  return nil;
+}
+
+// A copy in Documents (research builds) wins over the bundled model.
+static NSURL *_Nullable compiledModel(NSString *name)
+{
+  NSURL *url = compiledModelInDocuments(name) ?: bundledModel(name);
+  if (url == nil) {
+    NSLog(@"[RNGaze] %@ not found", name);
+  }
+  return url;
+}
+
+// On _queue. Loads iris_landmark (MediaPipe's iris_landmark converted to
+// Core ML) and eye_gaze (the eye network, benchmarks/data/gc). Both are
+// bundled from ios/models; a copy in Documents replaces either. Without the
+// iris network the ARKit model runs; without the eye network the iris model
+// runs without its terms.
 - (void)loadIrisNet:(BOOL)wanted
 {
   _irisNet = nil;
   _eyeNet = nil;
   if (wanted) {
-    NSURL *iris = compiledModelInDocuments(@"iris_landmark");
+    NSURL *iris = compiledModel(@"iris_landmark");
     _irisNet = iris ? [RNGazeIrisNet netWithCompiledModelAtURL:iris] : nil;
   }
   if (_irisNet != nil) {
     _irisCrops.assign((size_t)kEyeCropSize * kEyeCropSize * 2, 0);
-    NSURL *eye = compiledModelInDocuments(@"eye_gaze");
+    NSURL *eye = compiledModel(@"eye_gaze");
     _eyeNet = eye ? [RNGazeEyeNet netWithCompiledModelAtURL:eye] : nil;
   }
   const IrisModelTables *tables = _eyeNet != nil ? kNetTables : kIrisTables;

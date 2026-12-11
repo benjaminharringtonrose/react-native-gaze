@@ -41,6 +41,12 @@ let package = Package(
             path: ".",
             exclude: ["Package.swift"],
             sources: ["RNGaze.mm", "RNGazeTracker.mm", "RNGazeIris.mm"],
+            // Precompiled Core ML models; keep in sync with the podspec's
+            // resource_bundles.
+            resources: [
+                .copy("models/iris_landmark.mlmodelc"),
+                .copy("models/eye_gaze.mlmodelc"),
+            ],
             publicHeadersPath: "include",
             cSettings: [.headerSearchPath(".")],
             cxxSettings: [
