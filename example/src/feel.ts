@@ -12,9 +12,12 @@
  *   - settle: when the dot stops travelling, the first t after which every
  *     point stays within SETTLE_CM of where it ends up (the median);
  *   - reach (edge targets only): how far the dot goes toward the edge, as a
- *     fraction of the way from the centre to the target (1 = all the way).
+ *     fraction of the way from the centre to the target (1 = all the way);
+ *   - drift: how far the head pose is from the pose during the calibration,
+ *     in angle (deg) and distance to the camera (cm). The gaze error grows
+ *     with it (benchmarks/analysis/motion_error.py).
  */
-import type { NormalizedPoint } from 'react-native-gaze';
+import type { GazeSample, NormalizedPoint } from 'react-native-gaze';
 import {
   BENCHMARK_TARGETS,
   normalizedToCm,
@@ -34,8 +37,11 @@ export const FEEL_TARGETS: ReadonlyArray<NormalizedPoint> = [
   0, 5, 1, 3, 7, 4, 8, 2, 6, 11, 9, 10, 12,
 ].map((i) => BENCHMARK_TARGETS[i]!);
 
+/** Head pose: yaw and pitch in degrees, distance to the camera in cm. */
+export type Pose = { yawDeg: number; pitchDeg: number; distanceCm: number };
+
 /** A point as it reached the screen, t ms after its target appeared. */
-export type FeelSample = { t: number; x: number; y: number };
+export type FeelSample = { t: number; x: number; y: number; pose?: Pose };
 
 export type FeelTarget = {
   target: NormalizedPoint;
@@ -48,12 +54,20 @@ export type FeelTarget = {
   /** Fraction of the way to the target, per axis; null away from edges. */
   reachX: number | null;
   reachY: number | null;
+  /** Median head pose while holding still, and its drift from calibration. */
+  pose: Pose | null;
+  driftDeg: number | null;
+  driftCm: number | null;
 };
 
 export type FeelSummary = {
   targets: number;
   meanErrorCm: number;
   medianErrorCm: number;
+  /** Mean error per row of targets (y < 0.35, middle, y > 0.65). */
+  errorTopCm: number;
+  errorMiddleCm: number;
+  errorBottomCm: number;
   meanJitterCm: number;
   /** Jumps per minute of holding still. */
   jumpsPerMin: number;
@@ -61,11 +75,42 @@ export type FeelSummary = {
   /** Mean reach at the left/right and top/bottom edge targets. */
   reachX: number;
   reachY: number;
+  /** Mean drift from the calibration pose (NaN without one). */
+  driftDeg: number;
+  driftCm: number;
 };
 
 const median = (v: number[]) => percentile(v, 50);
 const mean = (v: number[]) =>
   v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+
+/** A sample's head pose, or undefined when the distance is unknown. */
+export function poseOf(s: GazeSample): Pose | undefined {
+  if (!(s.faceDistance > 0)) return undefined;
+  return {
+    yawDeg: (s.headYaw * 180) / Math.PI,
+    pitchDeg: (s.headPitch * 180) / Math.PI,
+    distanceCm: s.faceDistance * 100,
+  };
+}
+
+/** The median pose of some samples, or null without any. */
+export function medianPose(poses: ReadonlyArray<Pose>): Pose | null {
+  if (poses.length === 0) return null;
+  return {
+    yawDeg: median(poses.map((p) => p.yawDeg)),
+    pitchDeg: median(poses.map((p) => p.pitchDeg)),
+    distanceCm: median(poses.map((p) => p.distanceCm)),
+  };
+}
+
+/** Angle (yaw and pitch together) and distance between two poses. */
+export function poseDrift(a: Pose, b: Pose): { deg: number; cm: number } {
+  return {
+    deg: Math.hypot(a.yawDeg - b.yawDeg, a.pitchDeg - b.pitchDeg),
+    cm: Math.abs(a.distanceCm - b.distanceCm),
+  };
+}
 
 /** A target counts as an edge for reach when this far from the centre. */
 const EDGE = 0.3;
@@ -73,7 +118,8 @@ const EDGE = 0.3;
 export function scoreTarget(
   target: NormalizedPoint,
   samples: ReadonlyArray<FeelSample>,
-  screen: ScreenGeometry
+  screen: ScreenGeometry,
+  calibrationPose: Pose | null = null
 ): FeelTarget {
   const cm = (a: NormalizedPoint, b: NormalizedPoint) =>
     normalizedToCm(a.x - b.x, a.y - b.y, screen);
@@ -87,8 +133,14 @@ export function scoreTarget(
     settleMs: null,
     reachX: null,
     reachY: null,
+    pose: null,
+    driftDeg: null,
+    driftCm: null,
   };
   if (hold.length < 3) return empty;
+  const pose = medianPose(hold.flatMap((s) => (s.pose ? [s.pose] : [])));
+  const drift =
+    pose && calibrationPose ? poseDrift(pose, calibrationPose) : null;
 
   const end = {
     x: median(hold.map((s) => s.x)),
@@ -116,6 +168,9 @@ export function scoreTarget(
     settleMs,
     reachX: reach('x'),
     reachY: reach('y'),
+    pose,
+    driftDeg: drift?.deg ?? null,
+    driftCm: drift?.cm ?? null,
   };
 }
 
@@ -130,10 +185,23 @@ export function summarize(results: ReadonlyArray<FeelTarget>): FeelSummary {
     targets: ok.length,
     meanErrorCm: mean(errors),
     medianErrorCm: median(errors),
+    errorTopCm: mean(
+      ok.filter((r) => r.target.y < 0.35).map((r) => r.errorCm!)
+    ),
+    errorMiddleCm: mean(
+      ok
+        .filter((r) => r.target.y >= 0.35 && r.target.y <= 0.65)
+        .map((r) => r.errorCm!)
+    ),
+    errorBottomCm: mean(
+      ok.filter((r) => r.target.y > 0.65).map((r) => r.errorCm!)
+    ),
     meanJitterCm: mean(ok.map((r) => r.jitterCm!)),
     jumpsPerMin: ok.reduce((a, r) => a + r.jumps, 0) / holdMin,
     medianSettleMs: median(num(ok.map((r) => r.settleMs))),
     reachX: mean(num(ok.map((r) => r.reachX))),
     reachY: mean(num(ok.map((r) => r.reachY))),
+    driftDeg: mean(num(ok.map((r) => r.driftDeg))),
+    driftCm: mean(num(ok.map((r) => r.driftCm))),
   };
 }

@@ -94,4 +94,20 @@ describe('feel test metrics', () => {
     expect(s.jumpsPerMin).toBe(0);
     expect(s.reachX).toBeNaN();
   });
+
+  it('measures drift from the calibration pose', () => {
+    const pose = { yawDeg: 3, pitchDeg: -4, distanceCm: 35 };
+    const samples = run({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }, 0).map((s) => ({
+      ...s,
+      pose,
+    }));
+    const calibration = { yawDeg: 0, pitchDeg: 0, distanceCm: 30 };
+    const r = scoreTarget({ x: 0.5, y: 0.5 }, samples, screen, calibration);
+    expect(r.pose).toEqual(pose);
+    expect(r.driftDeg).toBeCloseTo(5, 6);
+    expect(r.driftCm).toBeCloseTo(5, 6);
+    const none = scoreTarget({ x: 0.5, y: 0.5 }, samples, screen);
+    expect(none.driftDeg).toBeNull();
+    expect(summarize([r, none]).driftDeg).toBeCloseTo(5, 6);
+  });
 });

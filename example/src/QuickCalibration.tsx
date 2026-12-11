@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Gaze, type NormalizedPoint } from 'react-native-gaze';
+import { medianPose, poseOf, type Pose } from './feel';
 import { brandGradient, themedStyles } from './theme';
 
 /** Centre first, then the corners: corners pin down the stretch. */
@@ -44,7 +45,9 @@ type Props = {
    */
   onComplete: (
     pairs: CalibrationPair[],
-    irisAdjustment?: ReadonlyArray<number>
+    irisAdjustment: ReadonlyArray<number> | undefined,
+    /** The median head pose while recording the dots. */
+    pose: Pose | null
   ) => void;
   /** Shown as "Skip"; the caller keeps whatever calibration it had. */
   onSkip: () => void;
@@ -90,10 +93,13 @@ export function QuickCalibration({
     cancelled.current = false;
     const current = { dot: -1, recording: false };
     const samples: { x: number; y: number }[][] = DOTS.map(() => []);
+    const poses: Pose[] = [];
     const sub = Gaze.addSampleListener((s) => {
       setFaceLost(!s.faceDetected);
       if (!s.faceDetected || !current.recording || current.dot < 0) return;
       samples[current.dot]!.push({ x: s.estimateX, y: s.estimateY });
+      const pose = poseOf(s);
+      if (pose) poses.push(pose);
     });
     const handle = Gaze.acquire(irisModel ? { irisModel: true } : {});
     const adapt = adaptIris && irisModel;
@@ -129,7 +135,8 @@ export function QuickCalibration({
                 target: { x: d.x, y: d.y },
                 estimate: { x: d.estimateX, y: d.estimateY },
               })),
-            solved.adjustment
+            solved.adjustment,
+            medianPose(poses)
           );
           return;
         }
@@ -145,7 +152,7 @@ export function QuickCalibration({
             },
           });
         });
-        onComplete(pairs);
+        onComplete(pairs, undefined, medianPose(poses));
       } catch {
         if (!cancelled.current) onSkip();
       }

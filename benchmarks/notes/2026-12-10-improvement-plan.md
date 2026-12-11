@@ -437,3 +437,41 @@ as it reaches the screen: error, jitter and jumps over 1 cm after the first
 second, time to settle, reach at the edges, and a 1–5 rating. The last 10
 runs are kept on the phone with the settings they ran with, so a candidate
 build can be compared with the one before.
+
+### The bottom row in the feel test (2026-12-11)
+
+The second feel test (fixed build, iris model on every point) found 0.23 cm
+on the top row, 0.48 cm in the middle and 1.73 cm on the bottom row, where
+the dot reached only 66–75% of the way down. It felt bad (rated 2).
+
+A separate vertical stretch below the centre (`bottom_reach.py`, 3 numbers
+from the 5 dots instead of 2) does nothing on the recordings: there the
+bottom row reaches 103% and is barely worse than the top (0.90 vs 0.81 cm),
+and the split gives 0.843 cm against 0.838. The feel test's bottom targets
+also sit exactly on two calibration dots, which the calibration fits closely
+when it runs. So the estimate changed between calibrating and testing: pose
+drift, as in "Why moving sessions are worst". The feel test now records the
+head pose at every point and the calibration's pose, and reports the drift
+and the error per row, to check this on the phone.
+
+### Physical eye model (2026-12-11)
+
+`eye_model.py`: each eye a ball about a centre near ARKit's, the camera ray
+through MediaPipe's iris point on the crop plane meets it at the iris,
+centre -> iris turned by kappa is the visual axis, which meets the screen.
+7 numbers per eye fitted on the other sessions, kappa refit on the 5 dots,
+then the usual per-axis stretch. Held out by session, 22 sessions:
+
+| Model | Error |
+| --- | --- |
+| physical, iris point only | 1.64 cm |
+| linear, iris point + head (same inputs) | 1.63 cm |
+| linear, + ARKit eye signals | 1.41 cm |
+| today (+ eye network) | 0.838 cm |
+| today + the physical model's angles as 2 more terms | 0.835 cm |
+
+The geometry is right (signs and scale check out: 7–10 mm of iris movement
+per radian) but buys nothing: given the same inputs a fitted mapping does as
+well, and the drift penalty is the same shape (physical: 1.37 / 2.44 / 2.61
+cm at 0–2 / 2–5 / 5–10° of drift; today: 0.73 / 1.17 / 1.30). The limit is
+the eye measurement, not the mapping from it to the screen. Not shipped.

@@ -27,6 +27,8 @@ import {
   type FeelSample,
   type FeelSummary,
   type FeelTarget,
+  type Pose,
+  poseOf,
 } from './feel';
 import { brandGradient, themedStyles, useColors } from './theme';
 import { Button, Callout, Card, Page, Readout, useUi } from './ui';
@@ -42,6 +44,10 @@ export type FeelConfig = {
   /** The screen correction's stretch per axis. */
   scaleX: number;
   scaleY: number;
+  /** Head pose during the last calibration (null: none this launch). */
+  calibrationPose: Pose | null;
+  /** When it ran (ms since 1970). */
+  calibratedAt: number | null;
 };
 
 type FeelRun = {
@@ -91,6 +97,13 @@ const fmt = (v: number, digits = 2) =>
 const pct = (v: number) =>
   Number.isFinite(v) ? `${(v * 100).toFixed(0)}%` : '—';
 
+function sinceCalibration(run: FeelRun): string {
+  const at = run.config.calibratedAt;
+  if (at === null) return '';
+  const min = (Date.parse(run.createdAt) - at) / 60000;
+  return min < 1 ? 'under a minute after it' : `${min.toFixed(0)} min after it`;
+}
+
 function configLabel(c: FeelConfig, irisShare: number | null): string {
   const model = !c.irisModel
     ? 'ARKit'
@@ -128,6 +141,9 @@ export function FeelTest({
   const shown = useRef(-1);
   const onset = useRef(0);
   const frames = useRef({ iris: 0, total: 0 });
+  // Read when the run ends, without restarting the timer.
+  const calibrationPose = useRef(config.calibrationPose);
+  calibrationPose.current = config.calibrationPose;
   const running = phase.kind === 'run' ? phase.index : -1;
 
   const show = (index: number) => {
@@ -145,6 +161,7 @@ export function FeelTest({
       t: nowMs() - onset.current,
       x: point.normalizedX,
       y: point.normalizedY,
+      pose: poseOf(point.sample),
     });
     frames.current.total += 1;
     if (point.sample.estimator === 'iris') frames.current.iris += 1;
@@ -167,7 +184,12 @@ export function FeelTest({
       setPhase({
         kind: 'rate',
         targets: FEEL_TARGETS.map((t, i) =>
-          scoreTarget(t, samples.current[i] ?? [], device)
+          scoreTarget(
+            t,
+            samples.current[i] ?? [],
+            device,
+            calibrationPose.current
+          )
         ),
       });
     }, TARGET_MS);
@@ -274,9 +296,10 @@ export function FeelTest({
               {r.createdAt.slice(5, 16).replace('T', ' ')} ·{' '}
               {fmt(r.summary.meanErrorCm)} cm · jitter{' '}
               {fmt(r.summary.meanJitterCm)} · {fmt(r.summary.jumpsPerMin, 1)}{' '}
-              jumps/min · {fmt(r.summary.medianSettleMs, 0)} ms · reach{' '}
-              {pct(r.summary.reachX)}/{pct(r.summary.reachY)} · rated{' '}
-              {r.rating ?? '—'}
+              jumps/min · {fmt(r.summary.medianSettleMs, 0)} ms · bottom{' '}
+              {fmt(r.summary.errorBottomCm)} cm · drift{' '}
+              {fmt(r.summary.driftDeg, 1)}° · reach {pct(r.summary.reachX)}/
+              {pct(r.summary.reachY)} · rated {r.rating ?? '—'}
             </Text>
             <Text style={ui.note}>{r.label}</Text>
           </View>
@@ -300,7 +323,17 @@ export function FeelTest({
               ['jitter', `${fmt(s.meanJitterCm)} cm`],
               ['jumps', `${fmt(s.jumpsPerMin, 1)} per min`],
               ['settle', `${fmt(s.medianSettleMs, 0)} ms`],
+              [
+                'by row',
+                `top ${fmt(s.errorTopCm)} · middle ${fmt(s.errorMiddleCm)} · bottom ${fmt(s.errorBottomCm)} cm`,
+              ],
               ['reach', `${pct(s.reachX)} across, ${pct(s.reachY)} down`],
+              [
+                'drift',
+                run.config.calibrationPose
+                  ? `${fmt(s.driftDeg, 1)}° · ${fmt(s.driftCm, 1)} cm from the calibration pose, ${sinceCalibration(run)}`
+                  : 'no calibration this launch',
+              ],
               ['rating', run.rating ? `${run.rating} / 5` : '—'],
             ]}
           />
