@@ -468,6 +468,42 @@ xcrun devicectl device copy to --device <DEVICE> --domain-type appDataContainer 
 
 Each sample's `estimator` is `iris` when the model ran and `arkit` otherwise.
 
+### The eye network
+
+The bundled eye network (`ios/models/eye_gaze.mlmodelc`) adds 5 terms per eye
+to the iris model. It was trained on eyetrackingdata, then fine-tuned on the
+recorded sessions. The scripts are in `analysis/eye_net_*.py`. Their data is
+in `data/eye-net/` (git-ignored):
+
+| Folder | What |
+|---|---|
+| `packed/` | eyetrackingdata's eye images (`eyes.u8`, 64×64) and `labels.npz` |
+| `own/` | the recorded sessions' crops and dot positions, one `.npz` each |
+| `run_pod/final.pt` | the network trained on eyetrackingdata (cm outputs) |
+| `ft/` | fine-tuned networks: one per held-out posture group or pair, and `none.pt` (all sessions) |
+
+Steps, from the repo root:
+
+1. **Pack eyetrackingdata:** `eye_net_pack.py` reads the archive from stdin and
+   writes `eyes.u8`. `eye_net_train.py` builds `labels.npz` the first time it
+   needs it (that also needs the `meta/`, `keys.npy` and `seen.npy` that
+   packing writes), then trains `run/` → `run_pod/final.pt`.
+2. **Pack the recorded sessions:** `eye_net_sessions.py` writes `own/`. It reads
+   the session JSON files, their `I5_*.csv` chunks and `data/phone/eye-crops*`.
+3. **Fine-tune:** `eye_net_finetune.py --hold GROUP` (or `A,B`, or `none`) adds
+   head-frame angle heads and trains on `own/`, mixing in eyetrackingdata
+   batches. About 3 minutes per network on an A40.
+4. **Score:** `eye_net_finetune_eval.py` holds out each posture group. It
+   needs `ft/<group>.pt` and, for the cross-fit, `ft/<a+b>.pt` for every pair.
+5. **Export:** `eye_net_export.py` fits the iris model's network terms on
+   held-out network outputs and prints the C++ tables for
+   `ios/RNGazeTracker.mm`. `eye_net_convert.py ft/none.pt OUT.mlpackage`
+   converts the network and tags it `rngaze.output = head_angles_deg`. Compile
+   it with `xcrun coremlcompiler compile OUT.mlpackage ios/models`.
+
+`eye_net_eval.py`, `eye_net_export_cm.py` and `eye_net_convert_cm.py` do the
+same for the earlier eyetrackingdata-only network (cm outputs).
+
 ### Recording plan
 
 About 10 sessions: each posture (sitting phone at face, phone at chest,

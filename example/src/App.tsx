@@ -55,7 +55,8 @@ const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
 // The 5-dot calibration's adjustment to the iris model's weights. Versioned
 // with the model's weights: an adjustment only fits the weights it was made on.
-const IRIS_ADJUSTMENT_KEY = 'rngaze.example.irisAdjustment.v1';
+// v2: the fine-tuned eye network; a v1 adjustment belongs to the old weights.
+const IRIS_ADJUSTMENT_KEY = 'rngaze.example.irisAdjustment.v2';
 // What the "Full horizontal reach" flag sets: halfway between the balanced
 // and the full stretch. Full overshot (up to ~112% of the way to the edges).
 const REACH_ON = 0.5;

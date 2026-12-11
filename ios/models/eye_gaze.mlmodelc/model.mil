@@ -2,14 +2,14 @@ program(1.0)
 [buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3520.4.1"}, {"coremlc-version", "3520.5.1"}, {"coremltools-component-torch", "2.15.0"}, {"coremltools-source-dialect", "TorchScript"}, {"coremltools-version", "9.0"}})]
 {
     func main<ios16>(tensor<fp32, [1, 2, 144, 144]> eyes) {
-            tensor<fp32, [128]> net_left_0_bias = const()[name = tensor<string, []>("net_left_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(64)))];
-            tensor<fp32, [128, 256]> net_left_0_weight = const()[name = tensor<string, []>("net_left_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(640)))];
-            tensor<fp32, [2]> net_left_2_bias = const()[name = tensor<string, []>("net_left_2_bias"), val = tensor<fp32, [2]>([-0x1.67967p-4, -0x1.fa43ecp-4])];
-            tensor<fp32, [2, 128]> net_left_2_weight = const()[name = tensor<string, []>("net_left_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(131776)))];
-            tensor<fp32, [128]> net_right_0_bias = const()[name = tensor<string, []>("net_right_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(132864)))];
-            tensor<fp32, [128, 256]> net_right_0_weight = const()[name = tensor<string, []>("net_right_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(133440)))];
-            tensor<fp32, [2]> net_right_2_bias = const()[name = tensor<string, []>("net_right_2_bias"), val = tensor<fp32, [2]>([-0x1.28236ap-4, -0x1.3a1734p-3])];
-            tensor<fp32, [2, 128]> net_right_2_weight = const()[name = tensor<string, []>("net_right_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(264576)))];
+            tensor<fp32, [128]> net_aleft_0_bias = const()[name = tensor<string, []>("net_aleft_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(64)))];
+            tensor<fp32, [128, 256]> net_aleft_0_weight = const()[name = tensor<string, []>("net_aleft_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(640)))];
+            tensor<fp32, [2]> net_aleft_2_bias = const()[name = tensor<string, []>("net_aleft_2_bias"), val = tensor<fp32, [2]>([0x1.05d27ap-4, -0x1.2e252ap-6])];
+            tensor<fp32, [2, 128]> net_aleft_2_weight = const()[name = tensor<string, []>("net_aleft_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(131776)))];
+            tensor<fp32, [128]> net_aright_0_bias = const()[name = tensor<string, []>("net_aright_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(132864)))];
+            tensor<fp32, [128, 256]> net_aright_0_weight = const()[name = tensor<string, []>("net_aright_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(133440)))];
+            tensor<fp32, [2]> net_aright_2_bias = const()[name = tensor<string, []>("net_aright_2_bias"), val = tensor<fp32, [2]>([0x1.173016p-4, -0x1.51b8bp-5])];
+            tensor<fp32, [2, 128]> net_aright_2_weight = const()[name = tensor<string, []>("net_aright_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(264576)))];
             tensor<int32, [4]> var_12 = const()[name = tensor<string, []>("op_12"), val = tensor<int32, [4]>([2, 1, 144, 144])];
             tensor<fp32, [2, 1, 144, 144]> input_1 = reshape(shape = var_12, x = eyes)[name = tensor<string, []>("input_1")];
             tensor<fp32, []> x_scale_factor_height_0 = const()[name = tensor<string, []>("x_scale_factor_height_0"), val = tensor<fp32, []>(0x1.c71cap-2)];
@@ -110,18 +110,20 @@ program(1.0)
             tensor<int32, [2]> input_55_end_0 = const()[name = tensor<string, []>("input_55_end_0"), val = tensor<int32, [2]>([1, 256])];
             tensor<bool, [2]> input_55_end_mask_0 = const()[name = tensor<string, []>("input_55_end_mask_0"), val = tensor<bool, [2]>([false, true])];
             tensor<fp32, [1, 256]> input_55 = slice_by_index(begin = input_55_begin_0, end = input_55_end_0, end_mask = input_55_end_mask_0, x = f_1)[name = tensor<string, []>("input_55")];
-            tensor<fp32, [1, 128]> input_57 = linear(bias = net_left_0_bias, weight = net_left_0_weight, x = input_55)[name = tensor<string, []>("linear_0")];
+            tensor<fp32, [1, 128]> input_57 = linear(bias = net_aleft_0_bias, weight = net_aleft_0_weight, x = input_55)[name = tensor<string, []>("linear_0")];
             tensor<fp32, [1, 128]> input_59 = relu(x = input_57)[name = tensor<string, []>("input_59")];
-            tensor<fp32, [1, 2]> var_191 = linear(bias = net_left_2_bias, weight = net_left_2_weight, x = input_59)[name = tensor<string, []>("linear_1")];
+            tensor<fp32, [1, 2]> var_191 = linear(bias = net_aleft_2_bias, weight = net_aleft_2_weight, x = input_59)[name = tensor<string, []>("linear_1")];
             tensor<int32, [2]> input_61_begin_0 = const()[name = tensor<string, []>("input_61_begin_0"), val = tensor<int32, [2]>([1, 0])];
             tensor<int32, [2]> input_61_end_0 = const()[name = tensor<string, []>("input_61_end_0"), val = tensor<int32, [2]>([1, 256])];
             tensor<bool, [2]> input_61_end_mask_0 = const()[name = tensor<string, []>("input_61_end_mask_0"), val = tensor<bool, [2]>([true, true])];
             tensor<fp32, [1, 256]> input_61 = slice_by_index(begin = input_61_begin_0, end = input_61_end_0, end_mask = input_61_end_mask_0, x = f_1)[name = tensor<string, []>("input_61")];
-            tensor<fp32, [1, 128]> input_63 = linear(bias = net_right_0_bias, weight = net_right_0_weight, x = input_61)[name = tensor<string, []>("linear_2")];
+            tensor<fp32, [1, 128]> input_63 = linear(bias = net_aright_0_bias, weight = net_aright_0_weight, x = input_61)[name = tensor<string, []>("linear_2")];
             tensor<fp32, [1, 128]> input = relu(x = input_63)[name = tensor<string, []>("input")];
-            tensor<fp32, [1, 2]> var_205 = linear(bias = net_right_2_bias, weight = net_right_2_weight, x = input)[name = tensor<string, []>("linear_3")];
+            tensor<fp32, [1, 2]> var_205 = linear(bias = net_aright_2_bias, weight = net_aright_2_weight, x = input)[name = tensor<string, []>("linear_3")];
             tensor<int32, []> var_207 = const()[name = tensor<string, []>("op_207"), val = tensor<int32, []>(1)];
             tensor<bool, []> var_208_interleave_0 = const()[name = tensor<string, []>("op_208_interleave_0"), val = tensor<bool, []>(false)];
-            tensor<fp32, [1, 4]> gaze = concat(axis = var_207, interleave = var_208_interleave_0, values = (var_191, var_205))[name = tensor<string, []>("op_208")];
+            tensor<fp32, [1, 4]> var_208 = concat(axis = var_207, interleave = var_208_interleave_0, values = (var_191, var_205))[name = tensor<string, []>("op_208")];
+            tensor<fp32, []> var_209 = const()[name = tensor<string, []>("op_209"), val = tensor<fp32, []>(0x1.4p+3)];
+            tensor<fp32, [1, 4]> gaze = mul(x = var_208, y = var_209)[name = tensor<string, []>("op_210")];
         } -> (gaze);
 }

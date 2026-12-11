@@ -136,8 +136,8 @@ export type NativeGazeStartOptions = {
   /**
    * Experimental (iOS): add the iris centre, found in each eye crop by
    * MediaPipe's iris_landmark network, to the built-in gaze model (RFC 0002),
-   * plus the estimates of a small eye-image network (benchmarks/data/gc) as
-   * more inputs. Both networks are bundled; a copy at
+   * plus the estimates of a small eye-image network (benchmarks/data/eye-net)
+   * as more inputs. Both networks are bundled; a copy at
    * `Documents/iris_landmark.mlpackage` or `Documents/eye_gaze.mlpackage` in
    * the app's container replaces the bundled one. If the iris network can't
    * load, the usual model runs; `NativeGazeSample.estimator` says which ran.
