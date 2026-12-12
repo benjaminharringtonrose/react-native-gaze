@@ -27,8 +27,6 @@ constexpr int kNetModelTerms = 22;
 /// its Core ML metadata (rngaze.model), so the two can't get out of step.
 struct NetModelEye {
   double weights[kNetModelTerms][2];  // raw weights: angles = x . weights
-  double mean[kNetModelTerms];        // the terms' training mean and scale,
-  double scale[kNetModelTerms];       // for the 5-dot calibration
   double netRange[4];   // network outputs seen in fitting (deg), clamped to
   double irisRange[4];  // iris centres seen in fitting (mm), clamped to
 };

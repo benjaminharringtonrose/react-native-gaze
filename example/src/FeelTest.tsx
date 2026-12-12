@@ -5,8 +5,8 @@
  * Runs are kept on the device (last RUNS_KEPT) so a candidate build can be
  * compared with the one before, and logged with a BENCHMARK_RESULT prefix.
  *
- * It needs the app's live point (useGaze with the app's calibration, iris
- * model and smoothing), so the app passes it in.
+ * It needs the app's live point (useGaze with the app's iris model and
+ * smoothing), so the app passes it in.
  */
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -31,9 +31,9 @@ import {
   type FeelSample,
   type FeelSummary,
   type FeelTarget,
-  type Pose,
   poseOf,
 } from './feel';
+import { eyeNetwork } from './eyeNetwork';
 import { brandGradient, themedStyles, useColors } from './theme';
 import { Button, Callout, Card, Page, Readout, useUi } from './ui';
 
@@ -44,14 +44,6 @@ const RUNS_KEPT = 10;
 export type FeelConfig = {
   libraryVersion: string;
   irisModel: boolean;
-  fullReach: boolean;
-  /** The screen correction's stretch per axis. */
-  scaleX: number;
-  scaleY: number;
-  /** Head pose during the last calibration (null: none this launch). */
-  calibrationPose: Pose | null;
-  /** When it ran (ms since 1970). */
-  calibratedAt: number | null;
 };
 
 type FeelRun = {
@@ -101,24 +93,14 @@ const fmt = (v: number, digits = 2) =>
 const pct = (v: number) =>
   Number.isFinite(v) ? `${(v * 100).toFixed(0)}%` : '—';
 
-function sinceCalibration(run: FeelRun): string {
-  const at = run.config.calibratedAt;
-  if (at === null) return '';
-  const min = (Date.parse(run.createdAt) - at) / 60000;
-  return min < 1 ? 'under a minute after it' : `${min.toFixed(0)} min after it`;
-}
-
 function configLabel(c: FeelConfig, irisShare: number | null): string {
   const model = !c.irisModel
     ? 'ARKit'
     : irisShare === null || irisShare >= 0.995
       ? 'iris'
       : `iris on ${pct(irisShare)} of points`;
-  return [
-    model,
-    c.fullReach ? 'full reach' : 'balanced',
-    `×${fmt(c.scaleX)} / ×${fmt(c.scaleY)}`,
-  ].join(' · ');
+  const net = c.irisModel ? eyeNetwork()?.name : undefined;
+  return [model, ...(net ? [net] : [])].join(' · ');
 }
 
 export function FeelTest({
@@ -145,9 +127,6 @@ export function FeelTest({
   const shown = useRef(-1);
   const onset = useRef(0);
   const frames = useRef({ iris: 0, total: 0 });
-  // Read when the run ends, without restarting the timer.
-  const calibrationPose = useRef(config.calibrationPose);
-  calibrationPose.current = config.calibrationPose;
   const running = phase.kind === 'run' ? phase.index : -1;
 
   const show = (index: number) => {
@@ -188,12 +167,7 @@ export function FeelTest({
       setPhase({
         kind: 'rate',
         targets: FEEL_TARGETS.map((t, i) =>
-          scoreTarget(
-            t,
-            samples.current[i] ?? [],
-            device,
-            calibrationPose.current
-          )
+          scoreTarget(t, samples.current[i] ?? [], device)
         ),
       });
     }, TARGET_MS);
@@ -301,8 +275,7 @@ export function FeelTest({
               {fmt(r.summary.meanErrorCm)} cm · jitter{' '}
               {fmt(r.summary.meanJitterCm)} · {fmt(r.summary.jumpsPerMin, 1)}{' '}
               jumps/min · {fmt(r.summary.medianSettleMs, 0)} ms · bottom{' '}
-              {fmt(r.summary.errorBottomCm)} cm · drift{' '}
-              {fmt(r.summary.driftDeg, 1)}° · reach {pct(r.summary.reachX)}/
+              {fmt(r.summary.errorBottomCm)} cm · reach {pct(r.summary.reachX)}/
               {pct(r.summary.reachY)} · rated {r.rating ?? '—'}
             </Text>
             <Text style={ui.note}>{r.label}</Text>
@@ -332,12 +305,6 @@ export function FeelTest({
                 `top ${fmt(s.errorTopCm)} · middle ${fmt(s.errorMiddleCm)} · bottom ${fmt(s.errorBottomCm)} cm`,
               ],
               ['reach', `${pct(s.reachX)} across, ${pct(s.reachY)} down`],
-              [
-                'drift',
-                run.config.calibrationPose
-                  ? `${fmt(s.driftDeg, 1)}° · ${fmt(s.driftCm, 1)} cm from the calibration pose, ${sinceCalibration(run)}`
-                  : 'no calibration this launch',
-              ],
               ['rating', run.rating ? `${run.rating} / 5` : '—'],
             ]}
           />
@@ -367,8 +334,8 @@ export function FeelTest({
         {FEEL_TARGETS.length} targets, {TARGET_MS / 1000} s each (about{' '}
         {Math.round((FEEL_TARGETS.length * TARGET_MS) / 1000)} s). Look at each
         target as it appears and keep looking until the next one. The teal dot
-        stays on, so the score is what you see: your calibration, the iris model
-        and the smoothing as they are set now.
+        stays on, so the score is what you see: the model and the smoothing as
+        they are set now.
       </Text>
       <Text style={ui.note}>
         Scores the error, the shake while you hold still, jumps of more than 1

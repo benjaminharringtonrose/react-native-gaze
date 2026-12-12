@@ -5,7 +5,7 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Turns MediaPipe Face Landmarker output into the gaze features sent to JS.
+ * Turns MediaPipe Face Landmarker output into the gaze estimate sent to JS.
  *
  * Landmarks must already be in "mirror" space: the image the user would see
  * in a selfie preview, so +x is the user's right as they face the screen and
@@ -16,11 +16,10 @@ internal object GazeFeatures {
   // MediaPipe Face Mesh indices (478-landmark model with irises).
   private val EYE_A = EyeIndices(corner1 = 33, corner2 = 133, upperLid = 159, lowerLid = 145, iris = 468)
   private val EYE_B = EyeIndices(corner1 = 263, corner2 = 362, upperLid = 386, lowerLid = 374, iris = 473)
-  private const val NOSE_TIP = 1
   const val LANDMARK_COUNT = 478
 
-  // Rough gains for the uncalibrated estimate. Android has no depth data, so
-  // this is only good enough to show something before calibration.
+  // Rough gains. Android has no depth data and no eye-image model yet, so the
+  // estimate is only a rough one for now.
   private const val GAIN_IRIS_X = 6.0
   private const val GAIN_IRIS_Y = 8.0
   private const val GAIN_YAW = 1.2
@@ -42,7 +41,6 @@ internal object GazeFeatures {
   class Result(
     val estimateX: Double,
     val estimateY: Double,
-    val features: DoubleArray,
   )
 
   /**
@@ -81,19 +79,12 @@ internal object GazeFeatures {
 
     val u = (a.u + b.u) / 2.0 - 0.5
     val v = (a.v + b.v) / 2.0
-    val noseX = xs[NOSE_TIP] / imageWidth - 0.5
-    val noseY = ys[NOSE_TIP] / imageHeight - 0.5
-    // Eye width relative to image width: a proxy for distance to the camera.
-    val scale = (a.width + b.width) / 2.0 / imageWidth
-
     val estimateX = 0.5 + GAIN_IRIS_X * u + GAIN_YAW * pose.yaw
     val estimateY = 0.5 + GAIN_IRIS_Y * v - GAIN_PITCH * pose.pitch
 
     return Result(
       estimateX = estimateX.coerceIn(-1.0, 2.0),
       estimateY = estimateY.coerceIn(-1.0, 2.0),
-      // Keep the order stable: calibration models are fitted against it.
-      features = doubleArrayOf(u, v, pose.yaw, pose.pitch, noseX, noseY, scale),
     )
   }
 

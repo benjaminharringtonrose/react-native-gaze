@@ -9,9 +9,8 @@ eye_net_convert.py stores that file in the Core ML model's metadata
 ios/RNGazeIris.mm): the weights travel with the network they were fitted
 on. Format, version 1: {"version": 1, "terms": [22 names], "left": {...},
 "right": {...}}, each eye with "weights" (22 x [yaw, pitch], raw: angles =
-terms . weights), "mean" and "scale" (22 each: the terms' training mean and
-standard deviation, for the 5-dot calibration), "netRange" and "irisRange"
-([min x, max x, min y, max y], the clamp ranges).
+terms . weights), "netRange" and "irisRange" ([min x, max x, min y, max y],
+the clamp ranges).
 
 The network on the phone is ft/none.pt (all 21 sessions). The ridge model is
 fitted on network outputs the network did not train on: each session's
@@ -51,15 +50,8 @@ def main():
     out = []
     for i, s in enumerate(S):
         M = ic.fit([t for j, t in enumerate(S) if j != i])
-        ic.ALL = list(range(len(M["left"]["W"])))
-        m, five = ic.five_mask(s)
-        p0 = ic.predict(M, s)
-        pa = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-        pa = ic.apply_axis(pa, ic.axis_params(pa, s, m))
-        out.append((ic.score(s, p0, five), ic.score(s, pa, five)))
-    out = np.array(out)
-    print(f"// held out by session: before calibration {out[:, 0].mean():.3f} cm, "
-          f"after the 5-dot {out[:, 1].mean():.3f} cm")
+        out.append(ic.score(s, ic.predict(M, s)))
+    print(f"// held out by session: {np.mean(out):.3f} cm")
 
     M = ic.fit(S)
     worst = 0.0
@@ -77,8 +69,6 @@ def main():
         m = M[side]
         model[side] = {
             "weights": raw_weights(m).tolist(),
-            "mean": m["mu"].tolist(),
-            "scale": m["sd"].tolist(),
             "netRange": [float(v) for v in nrng[side]],
             "irisRange": [float(v) for v in m["rng"]],
         }

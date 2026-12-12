@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""What does the calibration fix, and could we fix it without one?
+"""What is the error made of, and what could remove it?
 
-  python benchmarks/analysis/no_calibration.py
+  python benchmarks/analysis/offset_anatomy.py
 
 The model as it ships (iris model + eye network; network outputs from a
 network that never saw the session's posture, weights fitted without the
-session) on every recorded session, with no calibration. Then:
+session) on every recorded session. Then:
 
 1. Error anatomy, per session (cm, all targets):
-   - none:    no calibration at all;
+   - none:    as the user gets it;
    - shift:   minus the session's own mean error (an oracle shift);
-   - linear:  an oracle per-axis stretch + shift fitted on all its targets
-              (the best any 2-number-per-axis calibration could do);
-   - 5-dot:   today's calibration (weights adjusted + stretch & shift).
+   - linear:  an oracle per-axis stretch + shift fitted on all its targets.
 2. Is the per-session offset predictable from what the tracker measures
    (head pose, distance, ARKit's eye spacing, eyelids, image brightness)?
    Leave-one-session-out ridge on those, then the error after removing the
@@ -90,25 +88,20 @@ def main():
     preds = []
     for i, s in enumerate(S):
         M = ic.fit([t for j, t in enumerate(S) if j != i])
-        ic.ALL = list(range(len(M["left"]["W"])))
         p0 = ic.predict(M, s)
-        m, five = ic.five_mask(s)
-        pa = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-        pa = ic.apply_axis(pa, ic.axis_params(pa, s, m))
         off = (p0 - s["target"]).mean(0)
         rows.append((per_target(s, p0), per_target(s, p0 - off),
-                     per_target(s, oracle_linear(s, p0)), ic.score(s, pa, five)))
+                     per_target(s, oracle_linear(s, p0))))
         offs.append(off * 100)
         feats.append(features(s, stems[i]))
         preds.append(p0)
         print(f"  {stems[i]:28s} none {rows[-1][0]:.2f}  shift {rows[-1][1]:.2f}  "
-              f"linear {rows[-1][2]:.2f}  5-dot {rows[-1][3]:.2f}  "
+              f"linear {rows[-1][2]:.2f}  "
               f"offset ({off[0] * 100:+.1f}, {off[1] * 100:+.1f}) cm", flush=True)
     R = np.array(rows)
     offs = np.array(offs)
     print(f"\n1. Anatomy, {len(S)} sessions (cm): none {R[:, 0].mean():.2f}, "
-          f"oracle shift {R[:, 1].mean():.2f}, oracle stretch+shift {R[:, 2].mean():.2f}, "
-          f"today's 5-dot {R[:, 3].mean():.2f}")
+          f"oracle shift {R[:, 1].mean():.2f}, oracle stretch+shift {R[:, 2].mean():.2f}")
     print(f"   offset spread across sessions: x sd {offs[:, 0].std():.2f} cm, "
           f"y sd {offs[:, 1].std():.2f} cm; mean ({offs[:, 0].mean():+.2f}, {offs[:, 1].mean():+.2f})")
 

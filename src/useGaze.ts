@@ -7,9 +7,7 @@ import {
   type GazeSample,
   type GazeStartOptions,
 } from './Gaze';
-import type { GazeCalibration } from './calibration';
 import { GazeFilter, type SmoothingOptions } from './filter';
-import type { ScreenCorrection } from './screenCorrection';
 
 export type GazePoint = {
   /** Gaze position in window coordinates (dp / points). */
@@ -18,8 +16,6 @@ export type GazePoint = {
   /** Same position normalized to the window (0..1, origin top-left). */
   normalizedX: number;
   normalizedY: number;
-  /** True when a calibration model produced this point. */
-  calibrated: boolean;
   timestamp: number;
   /** The raw native sample this point came from. */
   sample: GazeSample;
@@ -30,15 +26,6 @@ export type GazeStatus = 'idle' | 'starting' | 'running' | 'error';
 export type UseGazeOptions = {
   /** Run the tracker while mounted. Default true. */
   enabled?: boolean;
-  /** Model from `<GazeCalibrationView>` / `GazeCalibration.fit`. */
-  calibration?: GazeCalibration | null;
-  /**
-   * A stretch and shift fitted from calibration dots, applied to the
-   * uncalibrated estimate. Ignored while `calibration` is set. Keep the same
-   * instance across renders (useMemo / useRef) and persist it with
-   * `toJSON()` / `ScreenCorrection.fromJSON()`.
-   */
-  screenCorrection?: ScreenCorrection | null;
   /** One Euro filter settings, or false to disable smoothing. */
   smoothing?: SmoothingOptions | false;
   /** Upper bound on samples per second. Default 30. */
@@ -76,8 +63,6 @@ export type UseGazeResult = {
 export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
   const {
     enabled = true,
-    calibration = null,
-    screenCorrection = null,
     smoothing,
     maxFrameRate,
     mode,
@@ -93,16 +78,12 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
 
   // Latest values for the event handler, without resubscribing.
   const latest = useRef({
-    calibration,
-    screenCorrection,
     width,
     height,
     trackState,
     onGaze: options.onGaze,
   });
   latest.current = {
-    calibration,
-    screenCorrection,
     width,
     height,
     trackState,
@@ -117,10 +98,6 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
     // smoothingKey captures the contents of `smoothing`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [smoothingKey]);
-
-  useEffect(() => {
-    filterRef.current?.reset();
-  }, [calibration, screenCorrection]);
 
   useEffect(() => {
     if (!enabled) {
@@ -142,12 +119,7 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
       if (!sample.faceDetected) return;
 
       const l = latest.current;
-      const calibrated = l.calibration?.predict(sample.features) ?? null;
-      let raw = calibrated;
-      if (!raw) {
-        raw = { x: sample.estimateX, y: sample.estimateY };
-        if (l.screenCorrection) raw = l.screenCorrection.apply(raw);
-      }
+      const raw = { x: sample.estimateX, y: sample.estimateY };
       const smoothed = filterRef.current
         ? filterRef.current.next(raw.x, raw.y, sample.timestamp)
         : raw;
@@ -156,7 +128,6 @@ export function useGaze(options: UseGazeOptions = {}): UseGazeResult {
         y: smoothed.y * l.height,
         normalizedX: smoothed.x,
         normalizedY: smoothed.y,
-        calibrated: calibrated !== null,
         timestamp: sample.timestamp,
         sample,
       };

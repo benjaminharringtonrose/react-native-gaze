@@ -27,14 +27,14 @@ features:
     title: Private by design
     details: Every frame is processed on the device and thrown away. No images, landmarks or gaze data leave the phone unless your app sends them.
   - icon: 🎯
-    title: No calibration needed on iOS
-    details: A head + eye model gives 1.5–2 cm out of the box on an iPhone 17. A few calibration dots can sharpen it, and a drop-in 9-point screen is there when you want it.
+    title: Nothing to set up
+    details: The point is ready as soon as the camera starts. On iOS a head + eye model gives 1.5–2 cm out of the box on an iPhone 17.
   - icon: 🔬
     title: An iris model and an eye network
-    details: "Experimental on iOS: MediaPipe's iris detector and a small eye-image network, fine-tuned on recorded sessions, feed a model for each eye. About 0.8 cm after a 5-dot calibration (one person so far)."
+    details: "Experimental on iOS: MediaPipe's iris detector and a small eye-image network, fine-tuned on recorded sessions, feed a model for each eye. About 1.7 cm on postures it never saw (one person so far)."
   - icon: 🧲
     title: Gaze targets
-    details: Wrap buttons in GazeTarget and the gaze snaps to the nearest one, with a subtle highlight, optional look-to-press, and taps that quietly correct the estimate.
+    details: Wrap buttons in GazeTarget and the gaze snaps to the nearest one, with a subtle highlight and optional look-to-press.
   - icon: 🔋
     title: Light on the battery
     details: The camera runs no faster than you need, and a pointer can move through Animated or Reanimated without re-rendering your screen.
@@ -64,31 +64,24 @@ features:
 ## A complete gaze-aware screen
 
 ```tsx
-import { useState } from 'react';
+import { Text } from 'react-native';
 import {
-  GazeCalibrationView,
   GazePointer,
+  GazePressable,
+  GazeTargetProvider,
   useGaze,
-  type GazeCalibration,
 } from 'react-native-gaze';
 
-export function Screen() {
-  const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
-  const [calibrating, setCalibrating] = useState(false);
-  const { point } = useGaze({ enabled: !calibrating, calibration });
-
-  if (calibrating) {
-    return (
-      <GazeCalibrationView
-        onComplete={(model) => {
-          setCalibration(model);
-          setCalibrating(false);
-        }}
-      />
-    );
-  }
-
-  return <GazePointer point={point} />;
+export function Screen({ onPlay }: { onPlay: () => void }) {
+  const { point, faceDetected } = useGaze();
+  return (
+    <GazeTargetProvider point={point} dwell>
+      <GazePressable onPress={onPlay}>
+        <Text>Play</Text>
+      </GazePressable>
+      <GazePointer point={point} visible={faceDetected} />
+    </GazeTargetProvider>
+  );
 }
 ```
 

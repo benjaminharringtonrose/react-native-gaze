@@ -2,8 +2,8 @@
  * Benchmark harness (RFC 0001, milestone 0).
  *
  * Accuracy: shows 13 targets in turn and records the tracker's estimates
- * while the user looks at each one. The uncalibrated estimate is scored raw
- * and smoothed, from the same samples.
+ * while the user looks at each one. The model's estimate is scored raw and
+ * smoothed, from the same samples.
  *
  * Performance: measures the app's idle CPU with the tracker stopped, then
  * runs the tracker with the screen static and reports frame rates, CPU,
@@ -91,7 +91,7 @@ const COLLECT_LABELS = [
 
 type Scene = 'none' | 'state' | 'animated' | 'reanimated';
 
-type Estimator = 'uncalibrated' | 'uncalibrated+filter';
+type Estimator = 'model' | 'model+filter';
 
 type Phase =
   | { kind: 'menu' }
@@ -284,10 +284,10 @@ export function Benchmark({
       return;
     }
 
-    const estimators: Estimator[] = ['uncalibrated', 'uncalibrated+filter'];
+    const estimators: Estimator[] = ['model', 'model+filter'];
     const recorded: Record<Estimator, AccuracySample[]> = {
-      'uncalibrated': [],
-      'uncalibrated+filter': [],
+      'model': [],
+      'model+filter': [],
     };
     const filter = new GazeFilter();
     // Which target is shown, and whether we are past its settle time.
@@ -306,8 +306,8 @@ export function Benchmark({
         timestamp: s.timestamp,
         faceDistance: s.faceDistance,
       };
-      recorded.uncalibrated.push({ ...base, point: raw });
-      recorded['uncalibrated+filter'].push({ ...base, point: smoothed });
+      recorded.model.push({ ...base, point: raw });
+      recorded['model+filter'].push({ ...base, point: smoothed });
     });
     const handle = Gaze.acquire({ maxFrameRate: ACCURACY_FPS });
 

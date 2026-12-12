@@ -17,7 +17,7 @@ shared tower keeps what it learned from many people.
 then --per-session frames from each of bs / per-session sessions, and each
 session's mean error in the batch is penalised on top of the per-frame loss.
 A constant offset over a session then costs like a large error on every
-frame, so the network is pushed to be right without calibration, not only
+frame, so the network is pushed to be right on a new session, not only
 consistent within a session (offset_source.py).
 
 --hold leaves out posture groups (see GROUPS; comma-separated for several)

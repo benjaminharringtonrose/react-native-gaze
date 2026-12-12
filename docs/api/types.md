@@ -10,7 +10,6 @@ type GazePoint = {
   y: number;
   normalizedX: number;  // 0..1 of the window
   normalizedY: number;
-  calibrated: boolean;  // produced by a calibration model
   timestamp: number;    // ms, native monotonic clock
   sample: GazeSample;   // the raw sample
 };
@@ -24,9 +23,8 @@ A raw sample from the native tracker.
 type GazeSample = {
   timestamp: number;
   faceDetected: boolean;   // false: every other field is meaningless
-  estimateX: number;       // uncalibrated, normalized to the screen
+  estimateX: number;       // the gaze point, normalized to the screen
   estimateY: number;
-  features: ReadonlyArray<number>; // calibration input; 6 values (iOS) or 7 (Android)
   headYaw: number;         // radians
   headPitch: number;
   headRoll: number;
@@ -37,16 +35,9 @@ type GazeSample = {
 };
 ```
 
-The order of `features` is fixed for each platform and version:
-
-| Platform | Features |
-|---|---|
-| iOS | `estimateX, estimateY, lookAt.x, lookAt.y, yaw, pitch` |
-| Android | `u, v, yaw, pitch, noseX, noseY, scale` |
-
 ## Errors
 
-Errors reach you as `{ code: string, message: string }`. They come through `useGaze().error`, `Gaze.addErrorListener`, `GazeCalibrationView.onError`, or a rejected `start`.
+Errors reach you as `{ code: string, message: string }`. They come through `useGaze().error`, `Gaze.addErrorListener`, or a rejected `start`.
 
 | Code | Platform | Meaning | What to do |
 |---|---|---|---|
@@ -58,7 +49,6 @@ Errors reach you as `{ code: string, message: string }`. They come through `useG
 | `camera_failed` | Android | CameraX couldn't open the front camera. | Make sure no other app holds the camera, then restart. |
 | `model_load_failed` | Android | The bundled face model couldn't be loaded. | Check that `.task` assets aren't stripped. |
 | `inference_failed` | Android | MediaPipe reported an error. | Restart the tracker. |
-| `calibration_failed` | Both | `GazeCalibration.fit` threw, for example because no face was seen. | Offer to retry. |
 | `start_failed` | Both | Starting failed with an unexpected error. | Check `message`. |
 
 ## Other types
@@ -77,5 +67,6 @@ type GazeStartOptions = {
   irisModel?: boolean; // iOS, experimental: the iris model (iris detector + eye network); default false
 };
 type SmoothingOptions = { minCutoff?: number; beta?: number; derivativeCutoff?: number };
-type CalibrationFitOptions = { degree?: 'linear' | 'quadratic'; regularization?: number };
+type NormalizedPoint = { x: number; y: number }; // 0..1, origin top-left
+type EyeNetworkInfo = { name: string; shipped: string | null; sessions: number | null; net: string | null; source: 'bundled' | 'documents' };
 ```

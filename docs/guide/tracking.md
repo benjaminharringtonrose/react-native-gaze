@@ -20,7 +20,6 @@ A `point` carries:
 ```ts
 point.x, point.y                     // window coordinates (dp)
 point.normalizedX, point.normalizedY // 0..1, origin top-left
-point.calibrated                     // true when a calibration model produced it
 point.sample                         // the raw native sample (head pose, blinks, ...)
 ```
 
@@ -29,14 +28,14 @@ point.sample                         // the raw native sample (head pose, blinks
 Pass `enabled` rather than conditionally calling the hook:
 
 ```tsx
-const { point } = useGaze({ enabled: isFocused && !calibrating });
+const { point } = useGaze({ enabled: isFocused });
 ```
 
 The camera turns off as soon as nothing needs it, including when your screen loses focus, if you pass the focus state.
 
 ## Several components, one camera
 
-Any number of `useGaze` hooks and `GazeCalibrationView`s can be mounted at once. They share one tracker through reference counting (`Gaze.acquire()`): the camera starts with the first one and stops after the last one goes away.
+Any number of `useGaze` and `useGazeAnimated` hooks can be mounted at once. They share one tracker through reference counting (`Gaze.acquire()`): the camera starts with the first one and stops after the last one goes away.
 
 ## Head pose, blinks and distance
 
@@ -84,4 +83,4 @@ sub.remove();
 handle.release();
 ```
 
-Raw samples are **normalized** (0–1) and **uncalibrated**. Pass `sample.features` to [`GazeCalibration.predict`](/api/gaze-calibration#predict) to get a calibrated point.
+Raw samples are **normalized** (0–1) to the screen and not smoothed: `sample.estimateX` and `estimateY` are the native estimate, before the filter.

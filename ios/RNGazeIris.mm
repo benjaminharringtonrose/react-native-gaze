@@ -250,16 +250,9 @@ static NSString *_Nullable parseNetModel(NSString *_Nullable json, NetModel *mod
         return @"rngaze.model weights are not numbers";
       }
     }
-    if (!readNumbers(m[@"mean"], eye.mean, kNetModelTerms) ||
-        !readNumbers(m[@"scale"], eye.scale, kNetModelTerms) ||
-        !readNumbers(m[@"netRange"], eye.netRange, 4) ||
+    if (!readNumbers(m[@"netRange"], eye.netRange, 4) ||
         !readNumbers(m[@"irisRange"], eye.irisRange, 4)) {
-      return @"rngaze.model mean, scale or ranges are malformed";
-    }
-    for (int i = 0; i < kNetModelTerms; i++) {
-      if (eye.scale[i] <= 0) {
-        return @"rngaze.model has a scale that is not positive";
-      }
+      return @"rngaze.model ranges are malformed";
     }
   }
   return nil;

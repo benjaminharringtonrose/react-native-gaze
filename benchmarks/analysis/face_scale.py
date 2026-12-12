@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Does ARKit's face size, which changes from session to session, cause the
-per-session offset of the uncalibrated estimate?
+per-session offset of the estimate?
 
   python benchmarks/analysis/face_scale.py
 
@@ -11,7 +11,7 @@ origins, and the labels' angles toward each dot) move with it.
 
 A diagnostic for one person: correct each session's eye positions to the
 median spacing over all sessions, then score the shipped model (and the
-image-free ARKit one) held out by session, with no calibration. Corrections:
+image-free ARKit one) held out by session. Corrections:
 
   none      as recorded
   midpoint  both eyes moved along their line, about their midpoint, so the
@@ -79,7 +79,7 @@ def main():
     sess = np.array([np.median(spacing(s)) for s in S0]) * 1000
     print(f"{len(S0)} sessions; eye spacing {target * 1000:.2f} mm (median), session medians "
           f"sd {sess.std():.2f} mm, range {sess.min():.1f} to {sess.max():.1f}", flush=True)
-    print("model  correction        no calibration (cm)   offset sd x / y (cm)", flush=True)
+    print("model  correction        error (cm)           offset sd x / y (cm)", flush=True)
     for how, per in (("none", "-"), ("midpoint", "session"), ("midpoint", "frame"),
                      ("camera", "session"), ("camera", "frame")):
         S = [corrected(s, how, per, target) for s in S0]

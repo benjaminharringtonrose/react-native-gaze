@@ -18,9 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// Each frame, the ARKit gaze ray (from the midpoint between the eyes to the
 /// face anchor's `lookAtPoint`) is intersected with the plane of the screen,
 /// which is the camera's z = 0 plane in portrait view space. The hit point is
-/// converted from meters to normalized screen coordinates using an approximate
-/// screen density and camera position; per-user calibration in JS removes the
-/// remaining error.
+/// converted from meters to normalized screen coordinates using the screen
+/// density and camera position.
 @interface RNGazeTracker : NSObject
 
 + (BOOL)isSupported;
@@ -49,21 +48,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, readonly) BOOL isRunning;
 
-/// Research (iris model): the 5-dot calibration adjusts the iris model's own
-/// weights to the session. `startIrisCalibration` drops recorded frames;
-/// between `recordIrisCalibrationAtX:y:` (a normalized screen point the user
-/// is looking at) and `pauseIrisCalibration` the iris model's frames are
-/// kept for that dot. `solveIrisCalibration` fits and applies the adjustment
-/// and returns `{adjustment: 64 numbers, dots: [{x, y, estimateX, estimateY,
-/// frames}]}` (each dot's median estimate with the adjusted model), or nil
-/// when too little was recorded (nothing changes then).
-/// `setIrisCalibration:` applies a saved adjustment (nil or empty: none).
-/// The adjustment is kept across start and stop.
-- (void)startIrisCalibration;
-- (void)recordIrisCalibrationAtX:(double)x y:(double)y;
-- (void)pauseIrisCalibration;
-- (nullable NSDictionary *)solveIrisCalibration;
-- (void)setIrisCalibration:(nullable NSArray<NSNumber *> *)adjustment;
 
 - (void)start;
 - (void)stop;

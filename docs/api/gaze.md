@@ -35,7 +35,7 @@ Gaze.acquire(options?: GazeStartOptions): {
 }
 ```
 
-A reference-counted start. The tracker starts with the first holder and stops when the last one calls `release`. `release` is idempotent. If the first start fails, the next `acquire` tries again. `useGaze` and `GazeCalibrationView` use this.
+A reference-counted start. The tracker starts with the first holder and stops when the last one calls `release`. `release` is idempotent. If the first start fails, the next `acquire` tries again. `useGaze` and `useGazeAnimated` use this.
 
 ## start / stop
 
@@ -59,22 +59,10 @@ Gaze.addErrorListener((error: GazeError) => void): EventSubscription
 
 Subscribing doesn't start the tracker; combine it with `acquire`. Call `.remove()` on the returned subscription to unsubscribe. See [`GazeSample`](/api/types#gazesample).
 
-## irisCalibration
+## eyeNetwork
 
 ```ts
-Gaze.irisCalibration.start(): void
-Gaze.irisCalibration.record(x: number, y: number): void
-Gaze.irisCalibration.pause(): void
-Gaze.irisCalibration.solve(): IrisCalibrationResult | null
-Gaze.irisCalibration.set(adjustment: ReadonlyArray<number>): void
+Gaze.eyeNetwork(): EyeNetworkInfo | null
 ```
 
-Research (iOS, with the `irisModel` start option). A calibration that adjusts the iris model's own weights to the session from a few dots, instead of only stretching and shifting its estimate.
-
-Call `start()`. For each dot, call `record(x, y)` (the dot's normalized screen point) while the user looks at it, and `pause()` before moving on. Then call `solve()`. It refits each eye's weights to the recorded frames (22 per axis with the eye network, 17 without it), with a penalty that keeps every weight near the fitted model, and applies the result at once. It returns `{ adjustment, dots }`: `adjustment` is the numbers to save (88 with the eye network, 68 without), and `dots` holds each dot's median estimate with the adjusted model (`x`, `y`, `estimateX`, `estimateY`, `frames`). Seed a [`ScreenCorrection`](/api/screen-correction) with those estimates to keep its shift, stretch and `horizontalReach` on top. `solve()` returns `null`, changing nothing, with fewer than 30 frames or 3 dots.
-
-`set(adjustment)` restores a saved adjustment; an empty array removes it. The adjustment stays applied across `start` and `stop`. It only fits the model weights it was made on, so save it with your app's version of the library.
-
-On 58 recorded sessions (one person, each posture scored by an eye network trained without it, 5 dots): about 0.8 cm after calibration, from about 1.6 cm without. The adjustment is specific to the session's posture and distance: used in a later session it is no better than the shift and stretch alone, so calibrate again rather than re-centring a saved calibration.
-
-On Android every call is a no-op and `solve()` returns `null`.
+Research (iOS): which eye network the iris model runs with, read from the model file itself: `name` (the training round, such as `ft-v8`), `shipped`, `sessions` (how many recorded sessions it was trained on), `net` (a fingerprint of its weights) and `source` (`'bundled'`, or `'documents'` for a research copy in the app's Documents). `null` on Android, without a network, or without the native module. The first call may load the network if the tracker hasn't yet.

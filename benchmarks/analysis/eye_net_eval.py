@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Score the eyetrackingdata eye network on the recorded sessions, the same way
-benchmarks/analysis/iris_calibrate.py scores the iris model.
+benchmarks/analysis/iris_fit.py scores the iris model.
 
   python benchmarks/analysis/eye_net_eval.py WEIGHTS [--zoom Z] [--swap] [--mirror]
 
 For each of the first person's 21 sessions: the network's per-eye outputs are
 averaged over the same 100 ms chunks the iris CSVs use, then the iris model's
-fit (ARKit + eye input, ridge), 5-dot weight adjustment and stretch are run
-held out by session with the eye input being:
+fit (ARKit + eye input, ridge) is run held out by session with the eye input
+being:
   iris     MediaPipe iris centres (the shipped model; the baseline)
   net      the network's per-eye outputs instead
   both     iris centres plus the network's outputs as extra terms
-and "net alone": the two eyes' network outputs averaged, 5-dot stretch+shift.
+and "net alone": the two eyes' network outputs averaged, as a screen point.
 --zoom: how much to zoom out the 36 mm crops before the network (1.25
 matches eyetrackingdata's ~45 mm eye boxes; edges are padded).
 """
@@ -25,7 +25,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-import iris_calibrate as ic
+import iris_fit as ic
 import iris_eval as ie
 from eye_crops import read_crops
 import eye_net_train as T
@@ -116,7 +116,7 @@ def attach(s, stem, chunks, face_keys):
 
 
 def run(S, mode):
-    """Held-out-by-session score after the 5-dot (adjusted weights + stretch)."""
+    """Held-out-by-session score, cm on every dot."""
     orig = ic.design
 
     def design(s, side, rng):
@@ -134,13 +134,7 @@ def run(S, mode):
         out = []
         for i, s in enumerate(S):
             M = ic.fit([t for j, t in enumerate(S) if j != i])
-            M = {k: dict(v, dead=np.r_[v["dead"]]) for k, v in M.items()}
-            m, five = ic.five_mask(s)
-            p0 = ic.predict(M, s)
-            ic.ALL = list(range(len(M["left"]["W"])))
-            pa = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-            pa = ic.apply_axis(pa, ic.axis_params(pa, s, m))
-            out.append((ic.score(s, p0, five), ic.score(s, pa, five)))
+            out.append(ic.score(s, ic.predict(M, s)))
         return np.array(out)
     finally:
         ic.design = orig
@@ -150,8 +144,7 @@ def alone(S):
     out = []
     for s in S:
         p = (s["leftN"] + s["rightN"]) / 200.0  # cm -> m, both eyes averaged
-        m, five = ic.five_mask(s)
-        out.append(ic.score(s, ic.apply_axis(p, ic.axis_params(p, s, m)), five))
+        out.append(ic.score(s, p))
     return np.array(out)
 
 
@@ -174,10 +167,10 @@ def main():
         S.append(s)
     print(f"{len(S)} sessions, zoom {zoom}, swap {swap}, mirror {mirror}")
     a = alone(S)
-    print(f"net alone, 5-dot stretch+shift: {a.mean():.3f} cm")
+    print(f"net alone: {a.mean():.3f} cm")
     for mode in ("iris", "net", "both"):
         r = run(S, mode)
-        print(f"{mode:5s}: before calibration {r[:, 0].mean():.3f}, after 5-dot {r[:, 1].mean():.3f} cm")
+        print(f"{mode:5s}: {r.mean():.3f} cm")
     return S
 
 

@@ -81,13 +81,15 @@ Explain in plain words:
   unfamiliar the session is to the network. Clearly above the familiar
   reference (about 1.2 / 0.9) means it teaches the network something: helps.
   Close to it: a little help (more of the same still reduces noise).
-- **Offset**: the 5-dot calibration removes it; large offsets are normal for
-  a new posture, not a problem.
+- **Offset**: large offsets are normal for a new posture; training on the
+  session is what removes them.
 - **Before blaming the light or posture**, check the file itself: frames
   with a face, dots recorded (all 35?), the fewest frames on a dot, and how
   often the eyes were closed (eyeBlink > 0.5).
-- **After the 5-dot (cm)**: the recording's quality. 0.4–1.2 cm is normal.
-  Far above, check the file (face lost, many dots missing, not looking at
+- **Phone model (cm)**: what the user would get on this session today,
+  overall and by row. **Steady** (the same with the session's own offset
+  taken out) is the recording's quality: 0.4–1.2 cm is normal. Far above,
+  check the file (face lost, many dots missing, not looking at
   the dots) before keeping it; say if it should be re-recorded.
 
 ## 4. Update the plan
@@ -184,9 +186,11 @@ pod without asking the user first**, even when training is done.
    ```sh
    $P benchmarks/analysis/eye_net_compare.py ft-v<N-1> ft-vN      # network angle error
    EYE_NET_FT=ft-v<N-1> $P benchmarks/analysis/eye_net_finetune_eval.py
-   EYE_NET_FT=ft-vN $P benchmarks/analysis/eye_net_finetune_eval.py  # cm after the 5-dot
+   EYE_NET_FT=ft-vN $P benchmarks/analysis/eye_net_finetune_eval.py  # cm, every dot
    ```
-   The "crossfit" column is the honest one (what ships). Report old vs new
+   Run both with the same `EYE_NET_SESSIONS=<file of stems>` so they are
+   scored on the same sessions. The "crossfit" column is the honest one
+   (what a new user gets, with nothing set up): judge and ship on it. Report old vs new
    in cm, overall and per group. Crossfit scores each group with a network
    trained without that group, so new sessions of a posture can't improve
    their own group's row: say so, and judge that posture by a feel test.
@@ -199,7 +203,6 @@ pod without asking the user first**, even when training is done.
    shipped, the session count from `ft-vN/info.json`, which the pod runner
    writes; a fingerprint of `none.pt`) and refuses a network it can't match
    to an `ft-vN` folder. The app shows the name in Collect and in How it
-   works (chapter 14), and every recording saves it (`eyeNetwork`): read it
+   works (the code chapter), and every recording saves it (`eyeNetwork`): read it
    there to know which model was on the phone, rather than guessing. Then `yarn ios:device` (Release build and install; settings in
-   `scripts/device.env`) and ask for a feel test (the app doesn't save
-   calibrations, so none can carry over from the old weights).
+   `scripts/device.env`) and ask for a feel test.

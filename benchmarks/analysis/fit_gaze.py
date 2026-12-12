@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fit and compare calibration-free gaze models on "Collect gaze data" files.
+"""Fit and compare gaze models on "Collect gaze data" files.
 
 Usage: python3 benchmarks/analysis/fit_gaze.py benchmarks/data/*.json
        python3 benchmarks/analysis/fit_gaze.py --export benchmarks/data/*.json
@@ -7,7 +7,7 @@ Usage: python3 benchmarks/analysis/fit_gaze.py benchmarks/data/*.json
 Each file is one session from the example app's benchmark screen. Every model
 is scored leave-one-session-out: fitted on all other sessions, tested on the
 held-out one, so the numbers estimate how a model does for a session it has
-never seen (the calibration-free case). Errors are in cm on the screen plane.
+never seen (what a new user gets). Errors are in cm on the screen plane.
 
 Models
   native      the shipped estimate (ARKit lookAtPoint ray -> screen)

@@ -7,16 +7,9 @@
  * - **Magnetism.** Instead of the raw gaze point, the target nearest to it
  *   (within `magnetRadius`) has the focus, with a little hysteresis so the
  *   focus doesn't flicker between neighbours. Small, steady errors in the
- *   estimate stop mattering: on recorded sessions with no calibration at all,
- *   buttons 3 cm apart are picked right ~73% of the time, and after a 5-dot
- *   calibration or ~10 taps, ~93% (benchmarks/analysis/magnet_sim.py).
+ *   estimate stop mattering (benchmarks/analysis/magnet_sim.py).
  * - **A subtle highlight** on the focused target (a fade, no outline), and
  *   optionally **dwell**: looking at a target for `dwellMs` presses it.
- * - **Learning from taps.** When the user taps a target, they were almost
- *   certainly looking at it just before. `onTapSample` hands over the
- *   uncorrected estimate from just before the touch and the target's centre:
- *   pass them to `ScreenCorrection.add` and every tap is a free calibration
- *   dot. On recorded sessions ~10 taps match the 5-dot calibration.
  */
 import {
   createContext,
@@ -35,20 +28,13 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
-  type GestureResponderEvent,
   type PressableProps,
   type PressableStateCallbackType,
   type HostInstance,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import type { NormalizedPoint } from './calibration';
-import {
-  pickTarget,
-  tapEstimate,
-  type GazeRect,
-  type Recent,
-} from './targetMath';
+import { pickTarget, type GazeRect } from './targetMath';
 
 export { pickTarget, type GazeRect } from './targetMath';
 import type { GazePoint } from './useGaze';
@@ -60,26 +46,10 @@ export type GazeTargetState = {
   progress: number;
 };
 
-export type GazeTapSample = {
-  /**
-   * The uncorrected estimate (`sample.estimateX/Y`, normalized) just before
-   * the touch: the median over the preceding `tapWindowMs`.
-   */
-  estimate: NormalizedPoint;
-  /** The tapped target's centre, normalized to the window. */
-  target: NormalizedPoint;
-  /**
-   * Which axes the centre is a good guess for. A target wider (taller) than
-   * a quarter of the window, like a full-width list row, says little about
-   * where along it the user looked.
-   */
-  axes: { x: boolean; y: boolean };
-};
-
 export type GazeTargetProviderProps = {
   /** The current gaze point (from `useGaze`). Null: no focus. */
   point: GazePoint | null;
-  /** Default true. False: no focus, no dwell, no tap samples. */
+  /** Default true. False: no focus, no dwell. */
   enabled?: boolean;
   /**
    * How far from a target (dp, from its edge) the gaze may be and still
@@ -96,10 +66,6 @@ export type GazeTargetProviderProps = {
   dwellMs?: number;
   /** A dwell survives the focus leaving for this long. Default 200 ms. */
   graceMs?: number;
-  /** Called on every tap of a target, with the gaze just before it. */
-  onTapSample?: (sample: GazeTapSample) => void;
-  /** Estimates from this long before the touch are used. Default 400 ms. */
-  tapWindowMs?: number;
   /** Highlight colour of the focused target. Default a light grey wash. */
   highlightColor?: string;
   /** Colour of the dwell progress bar. Default a darker grey. */
@@ -124,7 +90,6 @@ class Registry {
   start = 0;
   lastSeen = 0;
   locked = -1;
-  recent: Recent[] = [];
 
   add(entry: Entry): number {
     const id = this.next++;
@@ -172,12 +137,8 @@ class Registry {
 type Ctx = {
   registry: Registry;
   config: Required<
-    Pick<
-      GazeTargetProviderProps,
-      'dwell' | 'tapWindowMs' | 'highlightColor' | 'progressColor'
-    >
-  > & { onTapSample?: (s: GazeTapSample) => void };
-  window: { width: number; height: number };
+    Pick<GazeTargetProviderProps, 'dwell' | 'highlightColor' | 'progressColor'>
+  >;
 };
 
 const TargetContext = createContext<Ctx | null>(null);
@@ -191,8 +152,6 @@ export function GazeTargetProvider({
   dwell = false,
   dwellMs = 800,
   graceMs = 200,
-  onTapSample,
-  tapWindowMs = 400,
   highlightColor = 'rgba(128, 128, 128, 0.16)',
   progressColor = 'rgba(128, 128, 128, 0.6)',
   children,
@@ -213,14 +172,6 @@ export function GazeTargetProvider({
   useEffect(() => {
     const r = registry;
     const now = Date.now();
-    if (point && enabled) {
-      r.recent.push({
-        t: now,
-        x: point.sample.estimateX,
-        y: point.sample.estimateY,
-      });
-      while (r.recent.length && r.recent[0]!.t < now - 2000) r.recent.shift();
-    }
     if (!point || !enabled) {
       // No gaze (face out of view): nothing has the focus.
       if (r.focus >= 0) r.set(r.focus, IDLE);
@@ -293,25 +244,9 @@ export function GazeTargetProvider({
   const value = useMemo<Ctx>(
     () => ({
       registry,
-      config: {
-        dwell,
-        tapWindowMs,
-        highlightColor,
-        progressColor,
-        onTapSample,
-      },
-      window: { width, height },
+      config: { dwell, highlightColor, progressColor },
     }),
-    [
-      registry,
-      dwell,
-      tapWindowMs,
-      highlightColor,
-      progressColor,
-      onTapSample,
-      width,
-      height,
-    ]
+    [registry, dwell, highlightColor, progressColor]
   );
   return (
     <TargetContext.Provider value={value}>{children}</TargetContext.Provider>
@@ -406,39 +341,6 @@ export function GazeTarget({
     }).start();
   }, [state.focused, opacity]);
 
-  // A tap: a short touch that barely moved (not a scroll).
-  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
-  const onTouchStart = (e: GestureResponderEvent) => {
-    touch.current = {
-      x: e.nativeEvent.pageX,
-      y: e.nativeEvent.pageY,
-      t: Date.now(),
-    };
-  };
-  const onTouchEnd = (e: GestureResponderEvent) => {
-    const t0 = touch.current;
-    touch.current = null;
-    const rect = entry.current?.rect;
-    const send = ctx?.config.onTapSample;
-    if (!t0 || !rect || !send || !registry) return;
-    const moved = Math.hypot(
-      e.nativeEvent.pageX - t0.x,
-      e.nativeEvent.pageY - t0.y
-    );
-    if (moved > 10 || Date.now() - t0.t > 700) return;
-    const estimate = tapEstimate(registry.recent, t0.t, ctx.config.tapWindowMs);
-    if (!estimate) return;
-    const { width, height } = ctx.window;
-    send({
-      estimate,
-      target: {
-        x: (rect.x + rect.width / 2) / width,
-        y: (rect.y + rect.height / 2) / height,
-      },
-      axes: { x: rect.width <= width / 4, y: rect.height <= height / 4 },
-    });
-  };
-
   if (!ctx) {
     return (
       <View style={style}>
@@ -452,8 +354,6 @@ export function GazeTarget({
       collapsable={false}
       style={style}
       onLayout={() => registry?.measureAll()}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
     >
       {typeof children === 'function' ? children(state) : children}
       {highlight ? (

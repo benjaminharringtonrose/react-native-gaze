@@ -5,11 +5,11 @@ A dot drawn at the gaze point, for debugging and demos. It ignores touches (`poi
 Give it a `position` from [`useGazeAnimated`](/api/use-gaze-animated) to move it without re-rendering (recommended), or a `point` from `useGaze`:
 
 ```tsx
-const { position, faceDetected } = useGazeAnimated({ calibration });
+const { position, faceDetected } = useGazeAnimated();
 return <GazePointer position={position} visible={faceDetected} />;
 
 // or, re-rendering on every sample:
-const { point } = useGaze({ calibration });
+const { point } = useGaze();
 return <GazePointer point={point} size={28} color="rgba(0, 122, 255, 0.6)" />;
 ```
 

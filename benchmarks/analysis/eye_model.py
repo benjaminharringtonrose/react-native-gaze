@@ -14,13 +14,11 @@ Each eye is a ball turning about its centre, with the iris on its surface:
      a fixed angle (kappa, yaw and pitch in face space).
   4. The visual axis from the eye centre meets the screen (z = 0).
 Head pose and the distance to the camera enter through the geometry, not
-through weights, so a pose the calibration never saw should cost less.
+through weights, so a pose the training sessions never saw should cost less.
 
 Per eye, 7 numbers shared by all sessions (delta 3, rho, a gain on the
-detector's mm, kappa 2), fitted on the other sessions; the 5-dot calibration
-then refits kappa (and an offset) on the held-out session. Compared with
-today's model (iris_calibrate with the eye network, after the same 5 dots)
-overall and by how far the pose drifts from the calibration pose.
+detector's mm, kappa 2), fitted on the other sessions and scored on the
+held-out one, cm on every dot.
 """
 import sys
 from pathlib import Path
@@ -31,7 +29,7 @@ from scipy.optimize import least_squares
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eye_net_eval as O  # noqa: E402
 import fit_gaze as fg  # noqa: E402
-import iris_calibrate as ic  # noqa: E402
+import iris_fit as ic  # noqa: E402
 import iris_eval as ie  # noqa: E402
 
 SIDES = (("left", "l"), ("right", "r"))
@@ -118,20 +116,6 @@ def pose(s):
     return np.column_stack([a, np.linalg.norm(mid, axis=1) * 100])
 
 
-def per_target(s, p, five):
-    """(error cm, drift deg) per non-calibration target."""
-    ps = pose(s)
-    cal = np.median(ps[np.isin(s["ti"], five)], 0)
-    err = np.linalg.norm(p - s["target"], axis=1) * 100
-    out = []
-    for k in np.unique(s["ti"]):
-        if k in five:
-            continue
-        sel = s["ti"] == k
-        out.append((err[sel].mean(), np.hypot(*(ps[sel, :2].mean(0) - cal[:2]))))
-    return out
-
-
 def main():
     stems = O.FIRST_PERSON
     S = []
@@ -143,37 +127,20 @@ def main():
 
     base = {side: P0.copy() for side, _ in SIDES}
     ALL = list(range(7))
-    rows = {k: [] for k in ("raw", "kappa", "kappa+axis")}
-    drift = {k: [] for k in rows}
+    rows = []
     for i, s in enumerate(S):
         train = [t for j, t in enumerate(S) if j != i]
         G = fit(train, base, ALL)
-        m, five = ic.five_mask(s)
-        # The 5 dots: kappa per eye, held near the shared fit.
-        K = fit([s], G, [5, 6], mask=[m], prior=0.5)
-        for name, p in (("raw", predict(s, G)), ("kappa", predict(s, K)),
-                        ("kappa+axis", ic.apply_axis(predict(s, K),
-                                                     ic.axis_params(predict(s, K), s, m)))):
-            rows[name].append(ic.score(s, p, five))
-            drift[name] += per_target(s, p, five)
+        rows.append(ic.score(s, predict(s, G)))
         if i == 0:
             for side, _ in SIDES:
                 g = G[side]
                 print(f"  {side}: delta {np.round(g[:3] * 1000, 1)} mm, rho "
                       f"{g[3] * 1000:.1f} mm, gain {g[4]:.2f}, kappa "
                       f"{np.degrees(g[5]):.1f}/{np.degrees(g[6]):.1f} deg")
-        print(f"  {stems[i]:28s} " + "  ".join(f"{k} {rows[k][-1]:.2f}" for k in rows),
-              flush=True)
+        print(f"  {stems[i]:28s} {rows[-1]:.2f}", flush=True)
 
-    print("\nheld out by session (cm, non-calibration targets):")
-    for k in rows:
-        print(f"  {k:12s} {np.mean(rows[k]):.3f}")
-    print("\nby drift from the calibration pose (kappa+axis):")
-    d = np.array(drift["kappa+axis"])
-    for lo, hi in ((0, 2), (2, 5), (5, 10), (10, 90)):
-        sel = (d[:, 1] >= lo) & (d[:, 1] < hi)
-        if sel.any():
-            print(f"  {lo:2d}-{hi:2d} deg  {sel.sum():4d} targets  {d[sel, 0].mean():.2f} cm")
+    print(f"\nheld out by session (cm, every dot): {np.mean(rows):.3f}")
 
 
 if __name__ == "__main__":

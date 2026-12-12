@@ -17,9 +17,7 @@ chunks) and joined by target and chunk. Errors are cm on the screen: the mean
 error of each target, averaged over targets (fit_gaze.score).
 
 Reports, with each posture held out in turn:
-  - uncalibrated error: the model trained on the other crop sessions;
-  - after a 5-dot calibration: an affine correction fitted on the dots nearest
-    the corners and the centre, scored on the other dots;
+  - the error the user gets: the model trained on the other crop sessions;
   - same session, leave one dot out: the model fitted on the session's other
     34 dots. An upper bound: how much gaze information each signal carries
     once the person's and posture's offsets are known.
@@ -46,7 +44,6 @@ import fit_gaze as fg  # noqa: E402
 SKIP_MS = 200
 CHUNK_MS = 100
 DETECTORS = (("C", "MediaPipe"),)
-FIVE_DOTS = [(0.06, 0.06), (0.94, 0.06), (0.06, 0.94), (0.94, 0.94), (0.5, 0.5)]
 
 
 def load_chunked(session_path, chunks_path):
@@ -129,17 +126,6 @@ def fit_iris(train, det, arkit=False, lam=1e-4):
     return predict
 
 
-def five_dot_error(s, pred):
-    keys = np.unique(s["ti"])
-    five = [keys[np.argmin([np.hypot(*(s["tnorm"][k] - p)) for k in keys])]
-            for p in np.array(FIVE_DOTS)]
-    m = np.isin(s["ti"], five)
-    X = np.column_stack([pred, np.ones(len(pred))])
-    W = np.linalg.lstsq(X[m], s["target"][m], rcond=None)[0]
-    err = np.linalg.norm(X @ W - s["target"], axis=1) * 100
-    return np.mean([err[s["ti"] == k].mean() for k in keys if k not in five])
-
-
 def subset(s, m):
     o = dict(s)
     o["raw"] = {k: v[m] for k, v in s["raw"].items()}
@@ -182,14 +168,11 @@ def main():
              for name, f in models.items()}
     names = [s["name"][:14] for s in crop]
     head = "".join(f"{n:>15s}" for n in names) + f"{'mean':>7s}"
-    for title, score in (
-            ("uncalibrated, session held out", lambda s, p: fg.score(s, p)[0]),
-            ("after 5-dot calibration", five_dot_error)):
-        print(f"\n{title} (cm)\n{'model':42s}{head}")
-        for name, f in models.items():
-            r = [score(s, preds[name][i]) for i, s in enumerate(crop)]
-            print(f"{name:42s}" + "".join(f"{v:15.2f}" for v in r)
-                  + f"{np.mean(r):7.2f}")
+    print(f"\nsession held out (cm)\n{'model':42s}{head}")
+    for name, f in models.items():
+        r = [fg.score(s, preds[name][i])[0] for i, s in enumerate(crop)]
+        print(f"{name:42s}" + "".join(f"{v:15.2f}" for v in r)
+              + f"{np.mean(r):7.2f}")
 
     lidded = [i for i, s in enumerate(crop) if s["varied"]]
     if lidded:

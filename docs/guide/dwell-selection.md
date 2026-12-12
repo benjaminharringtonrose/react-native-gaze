@@ -12,12 +12,11 @@ Register the screen rectangles of your targets, then check which one the gaze is
 
 ```tsx
 import { useCallback, useRef, useState } from 'react';
-import { useGaze, type GazeCalibration } from 'react-native-gaze';
+import { useGaze } from 'react-native-gaze';
 
 type Rect = { x: number; y: number; width: number; height: number };
 
 export function useDwell(
-  calibration: GazeCalibration | null,
   onSelect: (id: string) => void,
   dwellMs = 900
 ) {
@@ -35,7 +34,6 @@ export function useDwell(
   );
 
   useGaze({
-    calibration,
     trackState: false,
     onGaze: (p) => {
       let hit: string | null = null;

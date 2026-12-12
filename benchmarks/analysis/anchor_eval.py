@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Anchor the iris on the eye image instead of ARKit's eyeball: does it lower
-the error with no calibration?
+the error?
 
   python benchmarks/analysis/anchor_eval.py
 
@@ -24,7 +24,7 @@ The per-frame anchors (corners, outline, scaled) add the eyelids' motion
 with the gaze and the corners' own noise; the session ones use no targets,
 only the session's images, but need the session's frames so far.
 
-Each is scored held out by session with no calibration (each session with a
+Each is scored held out by session (each session with a
 model fitted on the others, network outputs from a network that never saw
 its posture), for the shipped model (full) and head pose + iris alone (iris).
 """
@@ -136,7 +136,7 @@ def main():
           f"y {am[:, 1].std():.2f} mm (the iris's own per-session sd: x "
           f"{np.array([s['leftC0'].mean(0) for s in S0])[:, 0].std():.2f}, y "
           f"{np.array([s['leftC0'].mean(0) for s in S0])[:, 1].std():.2f})", flush=True)
-    print("model  iris terms   no calibration (cm)   offset sd x / y (cm)", flush=True)
+    print("model  iris terms   error (cm)           offset sd x / y (cm)", flush=True)
     amean = {side: np.mean([s[f"{side}A"].mean(0) for s in S0], 0) for side in ("left", "right")}
     hows = sys.argv[1:] or ["crop", "corners", "outline", "scaled", "session", "session-x"]
     for how in hows:

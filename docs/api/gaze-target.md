@@ -24,8 +24,6 @@ Wrap a screen, or the whole app, in it. It measures every `GazeTarget` inside an
 | `dwell` | `boolean` | `false` | Press a target by looking at it. Each target can override it. |
 | `dwellMs` | `number` | `800` | How long to look to press. |
 | `graceMs` | `number` | `200` | How long the focus can leave without cancelling a dwell. |
-| `onTapSample` | `(s: GazeTapSample) => void` | | Called on every tap of a target, with the gaze just before it. |
-| `tapWindowMs` | `number` | `400` | How far back before the touch the estimate is taken (median). |
 | `highlightColor` | `string` | light grey wash | The focused target's highlight. |
 | `progressColor` | `string` | darker grey | The dwell progress bar. |
 

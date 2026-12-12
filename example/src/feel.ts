@@ -1,8 +1,8 @@
 /**
  * The feel test's metrics (FeelTest.tsx): how the dot behaves while the user
  * looks at targets that appear one at a time, with the dot shown. Scores what
- * the user sees: the app's own point (calibration, iris model and smoothing
- * included), timed when it reaches the screen.
+ * the user sees: the app's own point (iris model and smoothing included),
+ * timed when it reaches the screen.
  *
  * Per target, with t in ms from the target appearing:
  *   - error: the median point after HOLD_FROM_MS, against the target (cm);
@@ -13,9 +13,7 @@
  *     point stays within SETTLE_CM of where it ends up (the median);
  *   - reach (edge targets only): how far the dot goes toward the edge, as a
  *     fraction of the way from the centre to the target (1 = all the way);
- *   - drift: how far the head pose is from the pose during the calibration,
- *     in angle (deg) and distance to the camera (cm). The gaze error grows
- *     with it (benchmarks/analysis/motion_error.py).
+ *   - pose: the median head pose while holding still.
  */
 import type { GazeSample, NormalizedPoint } from 'react-native-gaze';
 import {
@@ -54,10 +52,8 @@ export type FeelTarget = {
   /** Fraction of the way to the target, per axis; null away from edges. */
   reachX: number | null;
   reachY: number | null;
-  /** Median head pose while holding still, and its drift from calibration. */
+  /** Median head pose while holding still. */
   pose: Pose | null;
-  driftDeg: number | null;
-  driftCm: number | null;
 };
 
 export type FeelSummary = {
@@ -75,9 +71,6 @@ export type FeelSummary = {
   /** Mean reach at the left/right and top/bottom edge targets. */
   reachX: number;
   reachY: number;
-  /** Mean drift from the calibration pose (NaN without one). */
-  driftDeg: number;
-  driftCm: number;
 };
 
 const median = (v: number[]) => percentile(v, 50);
@@ -104,22 +97,13 @@ export function medianPose(poses: ReadonlyArray<Pose>): Pose | null {
   };
 }
 
-/** Angle (yaw and pitch together) and distance between two poses. */
-export function poseDrift(a: Pose, b: Pose): { deg: number; cm: number } {
-  return {
-    deg: Math.hypot(a.yawDeg - b.yawDeg, a.pitchDeg - b.pitchDeg),
-    cm: Math.abs(a.distanceCm - b.distanceCm),
-  };
-}
-
 /** A target counts as an edge for reach when this far from the centre. */
 const EDGE = 0.3;
 
 export function scoreTarget(
   target: NormalizedPoint,
   samples: ReadonlyArray<FeelSample>,
-  screen: ScreenGeometry,
-  calibrationPose: Pose | null = null
+  screen: ScreenGeometry
 ): FeelTarget {
   const cm = (a: NormalizedPoint, b: NormalizedPoint) =>
     normalizedToCm(a.x - b.x, a.y - b.y, screen);
@@ -134,13 +118,9 @@ export function scoreTarget(
     reachX: null,
     reachY: null,
     pose: null,
-    driftDeg: null,
-    driftCm: null,
   };
   if (hold.length < 3) return empty;
   const pose = medianPose(hold.flatMap((s) => (s.pose ? [s.pose] : [])));
-  const drift =
-    pose && calibrationPose ? poseDrift(pose, calibrationPose) : null;
 
   const end = {
     x: median(hold.map((s) => s.x)),
@@ -169,8 +149,6 @@ export function scoreTarget(
     reachX: reach('x'),
     reachY: reach('y'),
     pose,
-    driftDeg: drift?.deg ?? null,
-    driftCm: drift?.cm ?? null,
   };
 }
 
@@ -201,7 +179,5 @@ export function summarize(results: ReadonlyArray<FeelTarget>): FeelSummary {
     medianSettleMs: median(num(ok.map((r) => r.settleMs))),
     reachX: mean(num(ok.map((r) => r.reachX))),
     reachY: mean(num(ok.map((r) => r.reachY))),
-    driftDeg: mean(num(ok.map((r) => r.driftDeg))),
-    driftCm: mean(num(ok.map((r) => r.driftCm))),
   };
 }

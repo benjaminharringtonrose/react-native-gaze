@@ -19,7 +19,6 @@ namespace {
 
 // Approximate density of iPhone screens in points per inch. 2x Retina panels
 // are 326 ppi (163 pt/in); 3x OLED panels are 458-460 ppi (~153 pt/in).
-// Calibration absorbs the residual error, including models that differ.
 constexpr double kPointsPerInch2x = 163.0;
 constexpr double kPointsPerInch3x = 153.0;
 constexpr double kMetersPerInch = 0.0254;
@@ -29,7 +28,7 @@ constexpr double kMetersPerInch = 0.0254;
 constexpr double kCameraOffsetFromTopPoints = 18.0;
 
 // +1 when view-space +x is the user's right as they look at the screen. Flip
-// if a device test shows the uncalibrated estimate mirrored horizontally.
+// if a device test shows the estimate mirrored horizontally.
 constexpr double kMirrorX = 1.0;
 
 inline double clampd(double v, double lo, double hi) {
@@ -44,7 +43,7 @@ inline simd_float3 xyz(simd_float4 v) {
 }
 
 
-// ---- Calibration-free gaze model (RFC 0001, M2) ----------------------------
+// ---- Gaze model (RFC 0001, M2) ----------------------------------------------
 // ARKit reports each eye's rotation in the head at about a half to a third of
 // the true angle, and with an offset that follows head pitch. The model maps
 // head angles, ARKit's eye-in-head angles and the eye blendshapes linearly to
@@ -127,25 +126,11 @@ constexpr double kRightIrisModel[kIrisModelTerms][2] = {
     {  0.903150,  -0.028108},  // irisX*irisY
     { -0.022276,  -0.177264},  // browInnerUp
 };
-// Mean and standard deviation of each term over the training frames (1 and 0
-// for terms left out). The calibration adjusts the weights in these units, so
-// one penalty suits every term.
-constexpr double kLeftIrisTermMean[kIrisModelTerms] = {0, -0.0219365, 0.362264, 0.0487913, 0.111965, 0.0239023, -0.18629, 0.0059908, 0.309576, 0.0037321, 0.0432565, 0.0656439, 0.00847638, 0.00880352, 0.0214399, 0.00280026, 0.131287};
-constexpr double kLeftIrisTermScale[kIrisModelTerms] = {1, 0.0313191, 0.111627, 0.0801432, 0.0943601, 0.0289385, 0.0936174, 0.0368416, 0.142792, 0.0205936, 0.0269935, 0.0618054, 0.0347126, 0.0118156, 0.0223042, 0.0123023, 0.117468};
-constexpr double kRightIrisTermMean[kIrisModelTerms] = {0, -0.0219365, 0.362264, 0.124674, 0.171571, 0.095179, -0.186964, 0.00595644, 0.308337, 0.154056, 0, 0.0656313, 0.00838498, 0.0206265, 0.0435178, 0.0228317, 0.131287};
-constexpr double kRightIrisTermScale[kIrisModelTerms] = {1, 0.0313191, 0.111627, 0.0712949, 0.118665, 0.0264377, 0.0926644, 0.0366065, 0.142288, 0.0337946, 1, 0.0618276, 0.0343928, 0.0193694, 0.0394017, 0.021872, 0.117468};
 // The iris centres seen in training (mm). A reading outside them is clamped,
 // so a bad detection can't run the squared terms off to a far corner.
 // {minX, maxX, minY, maxY}.
 constexpr double kLeftIrisRange[4] = {-4.23, 4.05, -3.40, 4.86};
 constexpr double kRightIrisRange[4] = {-1.46, 7.97, -2.71, 6.80};
-// How strongly the 5-dot calibration keeps the weights near the fitted model
-// (ridge on standardised terms, per calibration frame). Held out by session,
-// 1 to 3 gave the least error after calibration; weaker overfits 5 dots.
-constexpr double kIrisCalibrationStrength = 2.0;
-// Too few frames (or dots) to adjust 16 weights per eye safely.
-constexpr int kIrisCalibrationMinFrames = 30;
-constexpr int kIrisCalibrationMinDots = 3;
 
 // ---- Experimental eye network (benchmarks/data/eye-net) --------------------
 // When the eye network loads (bundled, ios/models/eye_gaze), the iris model
@@ -168,12 +153,9 @@ constexpr int kMaxModelTerms = kNetModelTerms;
 struct IrisModelTables {
   int terms;
   const double (*weights)[2];
-  const double *mean;
-  const double *scale;
 };
-constexpr IrisModelTables kIrisTables[2] = {
-    {kIrisModelTerms, kLeftIrisModel, kLeftIrisTermMean, kLeftIrisTermScale},
-    {kIrisModelTerms, kRightIrisModel, kRightIrisTermMean, kRightIrisTermScale}};
+constexpr IrisModelTables kIrisTables[2] = {{kIrisModelTerms, kLeftIrisModel},
+                                            {kIrisModelTerms, kRightIrisModel}};
 
 struct Angles {
   double yaw;
@@ -283,70 +265,11 @@ inline Angles irisAngles(const double (&x)[kMaxModelTerms],
   return a;
 }
 
-// One eye's frame, kept while the 5-dot calibration records a dot.
-struct IrisCalibrationFrame {
+// One frame's iris-model terms and eye positions.
+struct IrisFrame {
   double x[2][kMaxModelTerms];  // left, right; unused terms 0
   simd_float3 eye[2];
-  double target[2];  // normalized screen point
-  int dot;
 };
-
-// Solves A X = B in place (A n x n, B n x 2, row-major) by Gaussian
-// elimination with partial pivoting. False when A is singular.
-bool solveLinear(std::vector<double> &A, std::vector<double> &B, int n) {
-  for (int c = 0; c < n; c++) {
-    int pivot = c;
-    for (int r = c + 1; r < n; r++) {
-      if (std::fabs(A[r * n + c]) > std::fabs(A[pivot * n + c])) {
-        pivot = r;
-      }
-    }
-    if (std::fabs(A[pivot * n + c]) < 1e-12) {
-      return false;
-    }
-    if (pivot != c) {
-      for (int k = 0; k < n; k++) {
-        std::swap(A[c * n + k], A[pivot * n + k]);
-      }
-      std::swap(B[c * 2], B[pivot * 2]);
-      std::swap(B[c * 2 + 1], B[pivot * 2 + 1]);
-    }
-    for (int r = c + 1; r < n; r++) {
-      double f = A[r * n + c] / A[c * n + c];
-      if (f == 0) {
-        continue;
-      }
-      for (int k = c; k < n; k++) {
-        A[r * n + k] -= f * A[c * n + k];
-      }
-      B[r * 2] -= f * B[c * 2];
-      B[r * 2 + 1] -= f * B[c * 2 + 1];
-    }
-  }
-  for (int c = n - 1; c >= 0; c--) {
-    for (int j = 0; j < 2; j++) {
-      double v = B[c * 2 + j];
-      for (int k = c + 1; k < n; k++) {
-        v -= A[c * n + k] * B[k * 2 + j];
-      }
-      B[c * 2 + j] = v / A[c * n + c];
-    }
-  }
-  return true;
-}
-
-double median(std::vector<double> v) {
-  if (v.empty()) {
-    return 0;
-  }
-  size_t mid = v.size() / 2;
-  std::nth_element(v.begin(), v.begin() + mid, v.end());
-  double hi = v[mid];
-  if (v.size() % 2 == 1) {
-    return hi;
-  }
-  return (*std::max_element(v.begin(), v.begin() + mid) + hi) / 2.0;
-}
 
 double processCpuTimeMs() {
   struct rusage usage {};
@@ -565,14 +488,9 @@ double pointsPerInchForScreen(UIScreen *screen) {
   // The eye network's linear model (a copy of _eyeNet.model) and its tables.
   rngaze::NetModel _netModel;
   IrisModelTables _netTables[2];
-  // Its weights in use: the fitted model plus the 5-dot calibration's
-  // adjustment for this session. [eye][term][yaw, pitch]; eye 0 is left.
+  // Its weights, padded with zeros to kMaxModelTerms.
+  // [eye][term][yaw, pitch]; eye 0 is left.
   double _irisWeights[2][kMaxModelTerms][2];
-  // Frames recorded by the 5-dot calibration, and the dot being recorded
-  // (-1: none).
-  std::vector<IrisCalibrationFrame> _irisCalFrames;
-  int _irisCalDot;
-  double _irisCalTarget[2];
 }
 
 + (BOOL)isSupported
@@ -585,9 +503,8 @@ double pointsPerInchForScreen(UIScreen *screen) {
   if (self = [super init]) {
     _queue = dispatch_queue_create("com.rngaze.tracker", DISPATCH_QUEUE_SERIAL);
     _maxFrameRate = 30.0;
-    _irisCalDot = -1;
     _irisTables = kIrisTables;
-    [self resetIrisWeights];
+    [self loadIrisWeights];
   }
   return self;
 }
@@ -899,24 +816,14 @@ static NSURL *_Nullable compiledModel(NSString *name)
   }
   const IrisModelTables *tables = kIrisTables;
   if (_eyeNet != nil) {
-    const rngaze::NetModel &m = _eyeNet.model;
-    const BOOL changed = std::memcmp(&m, &_netModel, sizeof m) != 0;
-    _netModel = m;
+    _netModel = _eyeNet.model;
     for (int e = 0; e < 2; e++) {
-      _netTables[e] = {kNetModelTerms, _netModel.eye[e].weights, _netModel.eye[e].mean,
-                       _netModel.eye[e].scale};
+      _netTables[e] = {kNetModelTerms, _netModel.eye[e].weights};
     }
     tables = _netTables;
-    if (changed && _irisTables == _netTables) {
-      // Another network with other weights: the calibration no longer applies.
-      [self resetIrisWeights];
-    }
   }
-  if (tables != _irisTables) {
-    // A different model: its calibration no longer applies.
-    _irisTables = tables;
-    [self resetIrisWeights];
-  }
+  _irisTables = tables;
+  [self loadIrisWeights];
 }
 
 // On _queue. Both eyes' iris centres for this frame (index 0: left eye).
@@ -1052,7 +959,6 @@ static NSURL *_Nullable compiledModel(NSString *name)
             @"faceDetected" : @NO,
             @"estimateX" : @0.5,
             @"estimateY" : @0.5,
-            @"features" : @[],
             @"headYaw" : @0,
             @"headPitch" : @0,
             @"headRoll" : @0,
@@ -1115,7 +1021,7 @@ static NSURL *_Nullable compiledModel(NSString *name)
   const BOOL withNet = _eyeNet != nil;
   simd_double2 hit;
   if (usedIris) {
-    IrisCalibrationFrame f;
+    IrisFrame f;
     const double brow = bs(ARBlendShapeLocationBrowInnerUp);
     // With the network, its model's own clamp ranges (fitted with it).
     irisTerms(withNet ? _netModel.eye[0].irisRange : kLeftIrisRange, leftDir, head,
@@ -1127,12 +1033,6 @@ static NSURL *_Nullable compiledModel(NSString *name)
     f.eye[0] = leftEye;
     f.eye[1] = rightEye;
     hit = [self irisHit:f];
-    if (_irisCalDot >= 0) {
-      f.target[0] = _irisCalTarget[0];
-      f.target[1] = _irisCalTarget[1];
-      f.dot = _irisCalDot;
-      _irisCalFrames.push_back(f);
-    }
   } else {
     hit = (modelEyeHit(kLeftEyeModel, leftEye, leftDir, head, leftBlend) +
            modelEyeHit(kRightEyeModel, rightEye, rightDir, head, rightBlend)) *
@@ -1156,15 +1056,6 @@ static NSURL *_Nullable compiledModel(NSString *name)
           @"faceDetected" : @YES,
           @"estimateX" : @(estimateX),
           @"estimateY" : @(estimateY),
-          // Keep the order stable: calibration models are fitted against it.
-          @"features" : @[
-            @(estimateX),
-            @(estimateY),
-            @(clampd(lookAt.x, -10, 10)),
-            @(clampd(lookAt.y, -10, 10)),
-            @(yaw),
-            @(pitch),
-          ],
           @"headYaw" : @(yaw),
           @"headPitch" : @(pitch),
           @"headRoll" : @(roll),
@@ -1220,9 +1111,9 @@ static NSURL *_Nullable compiledModel(NSString *name)
   [delegate gazeTracker:self didOutputSample:sample];
 }
 
-#pragma mark - Iris model calibration
+#pragma mark - Iris model
 
-- (void)resetIrisWeights
+- (void)loadIrisWeights
 {
   for (int e = 0; e < 2; e++) {
     const IrisModelTables &t = _irisTables[e];
@@ -1235,7 +1126,7 @@ static NSURL *_Nullable compiledModel(NSString *name)
 }
 
 // Both eyes' hits with the weights in use, averaged (view-space meters).
-- (simd_double2)irisHit:(const IrisCalibrationFrame &)f
+- (simd_double2)irisHit:(const IrisFrame &)f
 {
   Angles l = irisAngles(f.x[0], _irisWeights[0]);
   Angles r = irisAngles(f.x[1], _irisWeights[1]);
@@ -1250,210 +1141,6 @@ static NSURL *_Nullable compiledModel(NSString *name)
   double yPoints = kCameraOffsetFromTopPoints - hit.y * _pointsPerMeter;
   return {clampd(xPoints / _screenWidthPoints, -1.0, 2.0),
           clampd(yPoints / _screenHeightPoints, -1.0, 2.0)};
-}
-
-- (void)startIrisCalibration
-{
-  dispatch_async(_queue, ^{
-    self->_irisCalFrames.clear();
-    self->_irisCalDot = -1;
-  });
-}
-
-- (void)recordIrisCalibrationAtX:(double)x y:(double)y
-{
-  dispatch_async(_queue, ^{
-    // A new target is a new dot; the same target again continues it.
-    if (self->_irisCalDot < 0 || x != self->_irisCalTarget[0] ||
-        y != self->_irisCalTarget[1]) {
-      int last = self->_irisCalFrames.empty() ? -1 : self->_irisCalFrames.back().dot;
-      self->_irisCalDot = last + 1;
-    }
-    self->_irisCalTarget[0] = x;
-    self->_irisCalTarget[1] = y;
-  });
-}
-
-- (void)pauseIrisCalibration
-{
-  dispatch_async(_queue, ^{
-    self->_irisCalDot = -1;
-  });
-}
-
-- (nullable NSDictionary *)solveIrisCalibration
-{
-  __block NSDictionary *result = nil;
-  dispatch_sync(_queue, ^{
-    result = [self solveIrisCalibrationOnQueue];
-  });
-  return result;
-}
-
-// Adjusts the fitted weights to the recorded dots: per eye, least squares on
-// the angles from the eye to each dot, with a ridge penalty that keeps every
-// term near the fitted model (in standardised units). The constant is free.
-- (nullable NSDictionary *)solveIrisCalibrationOnQueue
-{
-  std::vector<IrisCalibrationFrame> frames;
-  frames.swap(_irisCalFrames);
-  _irisCalDot = -1;
-  int dots = 0;
-  for (const auto &f : frames) {
-    dots = std::max(dots, f.dot + 1);
-  }
-  std::vector<int> perDot(dots, 0);
-  for (const auto &f : frames) {
-    perDot[f.dot]++;
-  }
-  int usedDots = (int)std::count_if(perDot.begin(), perDot.end(),
-                                    [](int n) { return n > 0; });
-  if ((int)frames.size() < kIrisCalibrationMinFrames ||
-      usedDots < kIrisCalibrationMinDots || _pointsPerMeter <= 0) {
-    return nil;
-  }
-
-  const IrisModelTables *tables = _irisTables;
-  const int terms = tables[0].terms;
-  const double(*models[2])[2] = {tables[0].weights, tables[1].weights};
-  const double *means[2] = {tables[0].mean, tables[1].mean};
-  const double *scales[2] = {tables[0].scale, tables[1].scale};
-  double delta[2][kMaxModelTerms][2] = {};
-  const double n = (double)frames.size();
-
-  for (int e = 0; e < 2; e++) {
-    // Terms the fitted model leaves out stay out.
-    std::vector<int> free;
-    for (int i = 0; i < terms; i++) {
-      if (i == 0 || models[e][i][0] != 0 || models[e][i][1] != 0) {
-        free.push_back(i);
-      }
-    }
-    const int k = (int)free.size();
-    std::vector<double> A(k * k, 0.0), B(k * 2, 0.0);
-    std::vector<double> z(k);
-    for (const auto &f : frames) {
-      for (int a = 0; a < k; a++) {
-        int i = free[a];
-        z[a] = i == 0 ? 1.0 : (f.x[e][i] - means[e][i]) / scales[e][i];
-      }
-      // The angles that hit the dot, minus the fitted model's.
-      simd_float3 dot = simd_make_float3(
-          (float)((f.target[0] * _screenWidthPoints - _screenWidthPoints / 2.0) /
-                  (kMirrorX * _pointsPerMeter)),
-          (float)((kCameraOffsetFromTopPoints - f.target[1] * _screenHeightPoints) /
-                  _pointsPerMeter),
-          0.0f);
-      Angles want = anglesOf(dot - f.eye[e]);
-      Angles have{0, 0};
-      for (int i = 0; i < terms; i++) {
-        have.yaw += f.x[e][i] * models[e][i][0];
-        have.pitch += f.x[e][i] * models[e][i][1];
-      }
-      double r0 = want.yaw - have.yaw, r1 = want.pitch - have.pitch;
-      for (int a = 0; a < k; a++) {
-        for (int b = 0; b < k; b++) {
-          A[a * k + b] += z[a] * z[b];
-        }
-        B[a * 2] += z[a] * r0;
-        B[a * 2 + 1] += z[a] * r1;
-      }
-    }
-    for (int a = 1; a < k; a++) {
-      A[a * k + a] += kIrisCalibrationStrength * n;
-    }
-    if (!solveLinear(A, B, k)) {
-      return nil;
-    }
-    // Back from standardised units to the raw terms.
-    for (int a = 0; a < k; a++) {
-      int i = free[a];
-      for (int j = 0; j < 2; j++) {
-        double dz = B[a * 2 + j];
-        if (!std::isfinite(dz)) {
-          return nil;
-        }
-        if (i == 0) {
-          delta[e][0][j] += dz;
-        } else {
-          delta[e][i][j] = dz / scales[e][i];
-          delta[e][0][j] -= dz * means[e][i] / scales[e][i];
-        }
-      }
-    }
-  }
-
-  NSMutableArray<NSNumber *> *adjustment = [NSMutableArray arrayWithCapacity:2 * terms * 2];
-  for (int e = 0; e < 2; e++) {
-    for (int i = 0; i < terms; i++) {
-      for (int j = 0; j < 2; j++) {
-        [adjustment addObject:@(delta[e][i][j])];
-      }
-    }
-  }
-  [self applyIrisCalibration:adjustment];
-
-  // Where the adjusted model now puts each dot (median over its frames).
-  NSMutableArray *dotResults = [NSMutableArray array];
-  for (int d = 0; d < dots; d++) {
-    std::vector<double> xs, ys;
-    double tx = 0, ty = 0;
-    for (const auto &f : frames) {
-      if (f.dot != d) {
-        continue;
-      }
-      simd_double2 p = [self normalizedFromHit:[self irisHit:f]];
-      xs.push_back(p.x);
-      ys.push_back(p.y);
-      tx = f.target[0];
-      ty = f.target[1];
-    }
-    if (xs.empty()) {
-      continue;
-    }
-    [dotResults addObject:@{
-      @"x" : @(tx),
-      @"y" : @(ty),
-      @"estimateX" : @(median(xs)),
-      @"estimateY" : @(median(ys)),
-      @"frames" : @(xs.size()),
-    }];
-  }
-  return @{@"adjustment" : adjustment, @"dots" : dotResults};
-}
-
-// [eye][term][yaw, pitch] added to the fitted weights: 68 numbers for the
-// iris model, 88 with the eye network's terms. Any other length (or a
-// non-finite number) resets to the fitted model, so a calibration made with
-// the other model is not applied.
-- (void)applyIrisCalibration:(nullable NSArray<NSNumber *> *)adjustment
-{
-  [self resetIrisWeights];
-  const int terms = _irisTables[0].terms;
-  if (adjustment.count != (NSUInteger)(2 * terms * 2)) {
-    return;
-  }
-  for (NSNumber *v in adjustment) {
-    if (!std::isfinite(v.doubleValue)) {
-      return;
-    }
-  }
-  int k = 0;
-  for (int e = 0; e < 2; e++) {
-    for (int i = 0; i < terms; i++) {
-      for (int j = 0; j < 2; j++) {
-        _irisWeights[e][i][j] += adjustment[k++].doubleValue;
-      }
-    }
-  }
-}
-
-- (void)setIrisCalibration:(nullable NSArray<NSNumber *> *)adjustment
-{
-  NSArray<NSNumber *> *copy = [adjustment copy];
-  dispatch_async(_queue, ^{
-    [self applyIrisCalibration:copy];
-  });
 }
 
 - (void)session:(ARSession *)session didFailWithError:(NSError *)error
