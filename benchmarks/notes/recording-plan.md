@@ -77,7 +77,8 @@ postures above:
 Each network is judged on the crossfit score (`eye_net_finetune_eval.py`):
 every posture group scored by networks that never saw it, the error a new
 user gets with nothing set up. Up to ft-v6 the score left out 5 of the 35
-dots (the corners and the centre); from ft-v8 on it counts every dot.
+dots (the corners and the centre); from ft-v10 on it counts every dot
+(ft-v8 scores 1.690 that way, against 1.672 without those 5 dots).
 
 | Round | Sessions | What changed | Crossfit, cm | Shipped |
 | --- | --- | --- | --- | --- |
@@ -90,6 +91,7 @@ dots (the corners and the centre); from ft-v8 on it counts every dot.
 | ft-v7 | 69 | +11 sessions | 1.848 vs 1.832 (ft-v6) | No |
 | ft-v8 | 69 | A new training recipe | 1.672 vs 1.832 (ft-v6) | Yes |
 | ft-v9 | 69 | Eye crops re-centred on the iris | 1.682 | No |
+| ft-v10 | 81 | +12 lying, ft-v8's recipe | 1.692 vs 1.690 (ft-v8), 69 sessions, every dot | Yes: a tie (±0.02 cm), kept for the lying sessions |
 
 Each "vs" is the network before, scored on the same sessions (the totals
 move between rows as harder sessions are added).
@@ -115,3 +117,11 @@ ft-v8 (ft-v6 → ft-v8, 69 sessions), better in every group: lying 2.22 →
 Feel tests on the phone: ft-v2 felt worse than ft-v1 (jitter 0.30 cm against
 0.17–0.18) and was reverted; ft-v4 and ft-v5 were rated 3 of 5, the best
 yet, with jitter still above ft-v1's (0.28 cm).
+
+ft-v10 against ft-v8 (`compare_evals.py`, paired bootstrap over the 69
+sessions both were scored on): +0.002 cm, 95% interval −0.016 .. +0.020;
+32 sessions won, 32 lost, 5 tied. On these sessions a difference under about
+0.02 cm is noise (training randomness would add more). Per group, chest
+(−0.05) and openness (−0.04) are better, the rest can't be told apart; the
+12 new lying sessions can't show in crossfit (lying is held out when lying is
+scored). Shipped anyway for them; judge lying down by a feel test.

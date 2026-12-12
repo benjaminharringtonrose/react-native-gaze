@@ -22,9 +22,9 @@ Breaking changes:
 
 Other changes:
 
-- Research (iOS, iris model): the eye network is ft-v8, fine-tuned on 69
-  recorded sessions: about 1.7 cm on postures it never saw (1.83 for the
-  one before). Its gaze-model weights travel inside the Core ML file, and
+- Research (iOS, iris model): the eye network is ft-v10, fine-tuned on 81
+  recorded sessions: about 1.7 cm on postures it never saw (1.83 for ft-v6;
+  ft-v8 and ft-v10 tie). Its gaze-model weights travel inside the Core ML file, and
   the file carries its name; `Gaze.eyeNetwork()` reads it.
 - Research (iOS, iris model): a 17th input, ARKit's `browInnerUp` (the
   brows move with the upper lids, which shift the iris reading).

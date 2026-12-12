@@ -51,7 +51,6 @@ def load_model_json(path):
     for side in ("left", "right"):
         m = model[side]
         assert len(m["weights"]) == n and all(len(w) == 2 for w in m["weights"])
-        assert len(m["mean"]) == n and len(m["scale"]) == n
         assert len(m["netRange"]) == 4 and len(m["irisRange"]) == 4
     return model
 

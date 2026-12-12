@@ -144,7 +144,7 @@ def main():
     stems = sorted(res["shipped"])
     print("\nper session, cm: shipped / insample / crossfit")
     for t in stems:
-        print(f"  {t:32s} " + " / ".join(f"{res[m][t]:5.2f}" for m in MODES))
+        print(f"  {t:32s} " + " / ".join(f"{res[m][t]:6.3f}" for m in MODES))
     mov = np.array([t.startswith(("moving", "walking")) for t in stems])
     print(f"\n{len(stems)} sessions            all   still  moving")
     for m in MODES:
