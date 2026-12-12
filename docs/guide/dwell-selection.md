@@ -2,6 +2,10 @@
 
 **Dwell selection** means choosing something by looking at it for a moment. It is the standard way to "click" with your eyes, and the main building block for gaze-driven accessibility. The [demo on the home page](/#try-it-in-your-browser) shows it in action.
 
+::: tip Built in
+[Gaze targets](/guide/gaze-targets) do dwell selection for you: wrap buttons in `GazePressable` and set `dwell` on the `GazeTargetProvider`. They also snap the gaze to the nearest target, which makes small errors in the estimate matter much less. The hook below shows how to build it yourself.
+:::
+
 ## A `useDwell` hook
 
 Register the screen rectangles of your targets, then check which one the gaze is in on every sample:

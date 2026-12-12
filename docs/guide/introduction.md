@@ -3,11 +3,14 @@
 react-native-gaze estimates **where on the screen a person is looking**, using the phone's front camera, entirely on the device. It is a React Native [TurboModule](https://reactnative.dev/docs/turbo-native-modules-introduction) with a small JavaScript API on top:
 
 - **`useGaze()`**: a hook that runs the tracker while a component is mounted and gives you the current gaze point in window coordinates. On iOS it works without calibration.
+- **`<GazeTargetProvider>` and `<GazeTarget>`**: [gaze targets](/guide/gaze-targets). The gaze snaps to the nearest button, which gets a subtle highlight and can be pressed by looking; taps quietly correct the estimate.
 - **`useGazeAnimated()`** and **`react-native-gaze/reanimated`**: the same point as an Animated value or Reanimated shared values, for drawing at the gaze point without re-rendering.
 - **`ScreenCorrection`**: optional, a stretch and shift of the point fitted from a few calibration dots.
 - **`<GazeCalibrationView>`**: an optional full-screen, 9-point calibration that fits a model for the current user (needed on Android).
 - **`GazeCalibration`**: the fitted model, which you can save and restore.
 - **`Gaze`**: lower-level control: permissions, start and stop, raw samples.
+
+On iOS, an experimental **iris model** (the `irisModel` start option) adds MediaPipe's iris detector and a small eye network trained for the job, with a 5-dot calibration that adjusts the model to the session. See [How it works](/guide/how-it-works#ios-the-iris-model-experimental).
 
 ## Why it exists
 

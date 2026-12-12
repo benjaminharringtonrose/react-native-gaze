@@ -602,7 +602,7 @@ function Main({
       <Page>
         <View style={styles.hero}>
           <Text style={styles.heroText}>
-            Know where your users are looking.
+            Eye gaze tracking for React Native.
           </Text>
           <Text style={styles.tagline}>
             The teal dot follows your eyes. It calibrates with five dots at
