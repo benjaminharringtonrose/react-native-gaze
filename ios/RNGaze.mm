@@ -127,6 +127,11 @@ static NSString *RNGazePermissionString(AVAuthorizationStatus status)
   return @([RNGazeTracker nowMs]);
 }
 
+- (NSString *)getEyeNetwork
+{
+  return [RNGazeTracker eyeNetworkInfo];
+}
+
 - (NSDictionary *)getDeviceInfo
 {
   // UIScreen is main-thread only; sync methods run on the JS thread.

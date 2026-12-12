@@ -32,6 +32,20 @@ export type GazeStartOptions = Omit<
 export type GazeStats = NativeGazeStats;
 export type IrisCalibrationResult = NativeIrisCalibrationResult;
 export type GazeDeviceInfo = NativeGazeDeviceInfo;
+
+/** Which eye network the iris model runs with (`Gaze.eyeNetwork()`). */
+export type EyeNetworkInfo = {
+  /** The training round, e.g. "ft-v8"; "unnamed" for one shipped before names. */
+  name: string;
+  /** When it was shipped into the app, UTC, e.g. "2026-12-12T03:45Z". */
+  shipped: string | null;
+  /** How many recorded sessions it was trained on. */
+  sessions: number | null;
+  /** The first 12 hex digits of its weights' SHA-256. */
+  net: string | null;
+  /** Bundled with the app, or a research copy in the app's Documents. */
+  source: 'bundled' | 'documents';
+};
 export type CameraPermissionStatus = 'granted' | 'denied' | 'undetermined';
 
 const LINKING_ERROR =
@@ -128,6 +142,30 @@ export const Gaze = {
   /** Screen size and density, for converting errors to cm. Null when not linked. */
   getDeviceInfo(): GazeDeviceInfo | null {
     return NativeGaze?.getDeviceInfo() ?? null;
+  },
+
+  /**
+   * Research (iOS): which eye network the iris model runs with: the training
+   * round, when it was shipped, how many sessions it learnt from, and a
+   * fingerprint of its weights. Null when there is none (Android, no
+   * network in the app, not linked). The first call may take a moment: it
+   * loads the network if the tracker hasn't yet.
+   */
+  eyeNetwork(): EyeNetworkInfo | null {
+    const json = NativeGaze?.getEyeNetwork() ?? '';
+    if (!json) return null;
+    try {
+      const v = JSON.parse(json) as Partial<EyeNetworkInfo>;
+      return {
+        name: typeof v.name === 'string' ? v.name : 'unnamed',
+        shipped: typeof v.shipped === 'string' ? v.shipped : null,
+        sessions: typeof v.sessions === 'number' ? v.sessions : null,
+        net: typeof v.net === 'string' ? v.net : null,
+        source: v.source === 'documents' ? 'documents' : 'bundled',
+      };
+    } catch {
+      return null;
+    }
   },
 
   /**

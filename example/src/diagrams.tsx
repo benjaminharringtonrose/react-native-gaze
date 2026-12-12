@@ -2161,3 +2161,139 @@ const useStyles = themedStyles((colors) =>
     thText: { fontWeight: '600', color: colors.text1 },
   })
 );
+
+// ---- Where it lives in the code ---------------------------------------------
+
+type CodeStep = {
+  file: string;
+  title: string;
+  tone: Bar['tone'];
+  side?: { file: string; title: string; tone: Bar['tone']; dashed?: boolean };
+};
+
+const CODE_FLOW: CodeStep[] = [
+  { file: 'Apple', title: 'Camera + ARKit face', tone: 'muted' },
+  {
+    file: 'RNGazeTracker.mm',
+    title: 'Cuts the two eye crops',
+    tone: 'brand',
+    side: {
+      file: 'RNGazeExport.mm',
+      title: 'Collect: saves crops',
+      tone: 'muted',
+      dashed: true,
+    },
+  },
+  {
+    file: 'RNGazeIris.mm',
+    title: 'Iris finder + eye network',
+    tone: 'teal',
+    side: {
+      file: 'ios/models',
+      title: 'Core ML files + weights',
+      tone: 'teal',
+    },
+  },
+  {
+    file: 'RNGazeTracker.mm',
+    title: 'Gaze model: terms × weights, rays',
+    tone: 'brand',
+  },
+  { file: 'RNGaze.mm', title: 'Sends each sample to JS', tone: 'yellow' },
+  {
+    file: 'src/ (JavaScript)',
+    title: 'Smoothing, screen point',
+    tone: 'green',
+  },
+  { file: 'Your app', title: 'The teal dot', tone: 'green' },
+];
+
+/** How one camera frame flows through the native files to the dot. */
+export function CodeFlowDiagram() {
+  const step = 56;
+  const h = 42;
+  return (
+    <Figure
+      height={CODE_FLOW.length * step - (step - h)}
+      caption="One frame, top to bottom, with the file that does each step. Purple: RNGazeTracker.mm. Teal: RNGazeIris.mm and the models it loads. Yellow: the bridge. Green: JavaScript. Dashed: research only."
+    >
+      {(w, c) => {
+        const main = Math.round(w * 0.6);
+        const sideX = main + 18;
+        const sideW = w - sideX;
+        const box = (
+          x: number,
+          y: number,
+          bw: number,
+          s: {
+            file: string;
+            title: string;
+            tone: Bar['tone'];
+            dashed?: boolean;
+          }
+        ) => (
+          <Box
+            x={x}
+            y={y}
+            w={bw}
+            h={h}
+            fill={c.bgSoft}
+            border={toneColor(c, s.tone)}
+            dashed={s.dashed}
+          >
+            <View style={{ width: '100%', paddingHorizontal: 8 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: toneColor(c, s.tone),
+                  fontSize: 10,
+                  fontFamily: mono,
+                }}
+              >
+                {s.file}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{ color: c.text1, fontSize: 12, fontWeight: '600' }}
+              >
+                {s.title}
+              </Text>
+            </View>
+          </Box>
+        );
+        return CODE_FLOW.map((s, i) => {
+          const y = i * step;
+          return (
+            <View key={`${s.file}-${i}`}>
+              {box(0, y, main, s)}
+              {s.side ? (
+                <>
+                  {box(sideX, y, sideW, s.side)}
+                  <Arrow
+                    x1={main + 2}
+                    y1={y + h / 2}
+                    x2={sideX - 2}
+                    y2={y + h / 2}
+                    color={c.text3}
+                    width={1.5}
+                    dashed={s.side.dashed}
+                  />
+                </>
+              ) : null}
+              {i < CODE_FLOW.length - 1 ? (
+                <Arrow
+                  x1={main / 2}
+                  y1={y + h + 1}
+                  x2={main / 2}
+                  y2={y + step - 1}
+                  color={c.text3}
+                />
+              ) : null}
+            </View>
+          );
+        });
+      }}
+    </Figure>
+  );
+}

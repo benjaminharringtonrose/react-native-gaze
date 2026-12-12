@@ -45,6 +45,9 @@
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
+    "ios:device": "sh scripts/ios-device.sh",
+    "model:ship": "sh scripts/model-ship.sh",
+    "bench:setup": "sh scripts/bench-setup.sh",
     "docs:dev": "yarn workspace react-native-gaze-docs dev",
     "docs:build": "yarn workspace react-native-gaze-docs build"
   },

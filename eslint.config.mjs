@@ -31,6 +31,7 @@ export default defineConfig([
       'example/ios/build/',
       'example/android/build/',
       'docs/',
+      'benchmarks/data/',
     ],
   },
 ]);

@@ -4,11 +4,11 @@ program(1.0)
     func main<ios16>(tensor<fp32, [1, 2, 144, 144]> eyes) {
             tensor<fp32, [128]> net_aleft_0_bias = const()[name = tensor<string, []>("net_aleft_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(64)))];
             tensor<fp32, [128, 256]> net_aleft_0_weight = const()[name = tensor<string, []>("net_aleft_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(640)))];
-            tensor<fp32, [2]> net_aleft_2_bias = const()[name = tensor<string, []>("net_aleft_2_bias"), val = tensor<fp32, [2]>([0x1.0df85cp-4, -0x1.1a0d0ep-6])];
+            tensor<fp32, [2]> net_aleft_2_bias = const()[name = tensor<string, []>("net_aleft_2_bias"), val = tensor<fp32, [2]>([0x1.02ac06p-4, -0x1.1bbab4p-6])];
             tensor<fp32, [2, 128]> net_aleft_2_weight = const()[name = tensor<string, []>("net_aleft_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(131776)))];
             tensor<fp32, [128]> net_aright_0_bias = const()[name = tensor<string, []>("net_aright_0_bias"), val = tensor<fp32, [128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(132864)))];
             tensor<fp32, [128, 256]> net_aright_0_weight = const()[name = tensor<string, []>("net_aright_0_weight"), val = tensor<fp32, [128, 256]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(133440)))];
-            tensor<fp32, [2]> net_aright_2_bias = const()[name = tensor<string, []>("net_aright_2_bias"), val = tensor<fp32, [2]>([0x1.15c14p-4, -0x1.42eacap-5])];
+            tensor<fp32, [2]> net_aright_2_bias = const()[name = tensor<string, []>("net_aright_2_bias"), val = tensor<fp32, [2]>([0x1.121964p-4, -0x1.54001ap-5])];
             tensor<fp32, [2, 128]> net_aright_2_weight = const()[name = tensor<string, []>("net_aright_2_weight"), val = tensor<fp32, [2, 128]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(264576)))];
             tensor<int32, [4]> var_12 = const()[name = tensor<string, []>("op_12"), val = tensor<int32, [4]>([2, 1, 144, 144])];
             tensor<fp32, [2, 1, 144, 144]> input_1 = reshape(shape = var_12, x = eyes)[name = tensor<string, []>("input_1")];

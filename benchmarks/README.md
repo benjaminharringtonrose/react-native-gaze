@@ -403,13 +403,12 @@ python3 benchmarks/analysis/eye_crops.py benchmarks/data/SESSION.json \
 ### Iris detection (RFC 0002, Milestone 1)
 
 Offline, on the recorded crops. The detector needs Python 3.10+ with numpy,
-opencv-python-headless and ai-edge-litert, and MediaPipe's iris model
+opencv-python-headless and ai-edge-litert (scikit-learn too, for the iris
+model's fits in `iris_calibrate.py`), and MediaPipe's iris model
 (Apache 2.0, not committed):
 
 ```sh
-uv venv benchmarks/data/.venv
-uv pip install --python benchmarks/data/.venv/bin/python \
-  numpy opencv-python-headless ai-edge-litert
+yarn bench:setup   # both environments, from benchmarks/pyproject.toml (needs uv)
 curl -o benchmarks/data/iris_landmark.tflite \
   https://storage.googleapis.com/mediapipe-assets/iris_landmark.tflite
 
@@ -503,10 +502,20 @@ Steps, from the repo root:
 4. **Score:** `eye_net_finetune_eval.py` holds out each posture group. It
    needs `ft/<group>.pt` and, for the cross-fit, `ft/<a+b>.pt` for every pair.
 5. **Export:** `eye_net_export.py` fits the iris model's network terms on
-   held-out network outputs and prints the C++ tables for
-   `ios/RNGazeTracker.mm`. `eye_net_convert.py ft/none.pt OUT.mlpackage`
-   converts the network and tags it `rngaze.output = head_angles_deg`. Compile
-   it with `xcrun coremlcompiler compile OUT.mlpackage ios/models`.
+   held-out network outputs and writes them to `ft/net_model.json`.
+   `eye_net_convert.py ft/none.pt OUT.mlpackage` converts the network, tags it
+   `rngaze.output = head_angles_deg` and stores `net_model.json` in its
+   metadata as `rngaze.model`; the tracker reads the weights from there
+   (`RNGazeEyeNet.model`), so no native code changes on a retrain, and a
+   network without them is refused. Compile it with
+   `xcrun coremlcompiler compile OUT.mlpackage ios/models`.
+   `yarn model:ship` runs all three for `ft/` (or `EYE_NET_FT=ft-vN`);
+   `yarn ios:device` then builds the app and installs it on your iPhone.
+   The model carries its name too (`rngaze.version`: `name` ft-vN,
+   `shipped`, `sessions` from `ft-vN/info.json`, `net` the start of
+   `none.pt`'s SHA-256); `model:ship` won't ship a network it can't name.
+   `Gaze.eyeNetwork()` reads it, the example app shows it (Collect, How it
+   works) and each recording saves it as `eyeNetwork`.
 
 `eye_net_eval.py`, `eye_net_export_cm.py` and `eye_net_convert_cm.py` do the
 same for the earlier eyetrackingdata-only network (cm outputs).

@@ -2,16 +2,23 @@
 """Convert a fine-tuned eye network (eye_net_finetune.py) to Core ML for the phone.
 
   python benchmarks/analysis/eye_net_convert.py \
-      benchmarks/data/eye-net/ft/none.pt OUT.mlpackage
+      benchmarks/data/eye-net/ft/none.pt OUT.mlpackage [MODEL.json]
 
 Same input as eye_net_convert_cm.py ("eyes": [1, 2, 144, 144] float32, the two eye
 crops, left then right, 0..255 grey, not mirrored; the 144 -> 64 bilinear
 resize is inside the model). Output "gaze": [1, 4] float32, the left and right
 eyes' gaze in the head's frame: yaw, pitch in degrees (eye_net_finetune.py's angle
-heads), tagged rngaze.output = head_angles_deg in the model's metadata. Also
-checks Core ML against PyTorch on recorded crops.
+heads), tagged rngaze.output = head_angles_deg in the model's metadata.
+
+The linear model fitted for this network (eye_net_export.py writes
+net_model.json next to the weights; or pass another path) goes into the
+metadata as rngaze.model, so the tracker uses the weights that belong to
+this network. Also checks Core ML against PyTorch on recorded crops.
 """
+import json
+import os
 import sys
+from pathlib import Path
 
 import coremltools as ct
 import numpy as np
@@ -37,7 +44,21 @@ class Phone(nn.Module):
         return torch.cat([self.net.aleft(f[0:1]), self.net.aright(f[1:2])], 1) * FT.DEG_SCALE
 
 
+def load_model_json(path):
+    model = json.loads(Path(path).read_text())
+    n = len(model["terms"])
+    assert model["version"] == 1 and n == 22, (model["version"], n)
+    for side in ("left", "right"):
+        m = model[side]
+        assert len(m["weights"]) == n and all(len(w) == 2 for w in m["weights"])
+        assert len(m["mean"]) == n and len(m["scale"]) == n
+        assert len(m["netRange"]) == 4 and len(m["irisRange"]) == 4
+    return model
+
+
 def main():
+    model = load_model_json(sys.argv[3] if len(sys.argv) > 3
+                            else Path(sys.argv[1]).parent / "net_model.json")
     net = FT.FT()
     net.load_state_dict(torch.load(sys.argv[1], map_location="cpu"))
     net.eval()
@@ -53,6 +74,12 @@ def main():
     # What "gaze" holds. The tracker (RNGazeEyeNet) refuses an eye network
     # without this tag, e.g. an old research copy in the app's Documents.
     ml.user_defined_metadata["rngaze.output"] = "head_angles_deg"
+    # The iris model's weights for this network (RNGazeEyeNet.model).
+    ml.user_defined_metadata["rngaze.model"] = json.dumps(model, separators=(",", ":"))
+    # Which network this is (name, shipped, sessions, net), from model-ship.sh:
+    # the app shows it and writes it into every recording.
+    if os.environ.get("RNGAZE_VERSION"):
+        ml.user_defined_metadata["rngaze.version"] = os.environ["RNGAZE_VERSION"]
     ml.save(sys.argv[2])
 
     errs, ref = [], []

@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Fit the shipped iris model's eye-network terms for the fine-tuned network
-and print the C++ tables for ios/RNGazeTracker.mm.
+and write them to ft/net_model.json.
 
   python benchmarks/analysis/eye_net_export.py
+
+eye_net_convert.py stores that file in the Core ML model's metadata
+(rngaze.model), where the tracker reads it (RNGazeEyeNet.model in
+ios/RNGazeIris.mm): the weights travel with the network they were fitted
+on. Format, version 1: {"version": 1, "terms": [22 names], "left": {...},
+"right": {...}}, each eye with "weights" (22 x [yaw, pitch], raw: angles =
+terms . weights), "mean" and "scale" (22 each: the terms' training mean and
+standard deviation, for the 5-dot calibration), "netRange" and "irisRange"
+([min x, max x, min y, max y], the clamp ranges).
 
 The network on the phone is ft/none.pt (all 21 sessions). The ridge model is
 fitted on network outputs the network did not train on: each session's
 outputs come from ft/<its posture group>.pt, so the weights match how the
 network behaves on a new session (see eye_net_finetune_eval.py, "crossfit").
 
-Prints the held-out-by-session score of that fit, a check that the raw C++
-weights reproduce the Python model, then the tables.
+Prints the held-out-by-session score of that fit and a check that the raw
+weights reproduce the Python model.
 """
+import json
+
 import numpy as np
 
 import eye_net_finetune as FT
@@ -61,26 +72,20 @@ def main():
     print(f"// raw weights vs standardised model, max angle difference {worst:.2e} rad")
 
     names = ic.TERMS + NET_TERMS
-    for side, L in (("left", "Left"), ("right", "Right")):
+    model = {"version": 1, "terms": names}
+    for side in ic.SIDES:
         m = M[side]
-        W = raw_weights(m)
-        print(f"constexpr double k{L}NetModel[kNetModelTerms][2] = {{")
-        for n, w in zip(names, W):
-            print(f"    {{{w[0]:10.6f}, {w[1]:10.6f}}},  // {n}")
-        print("};")
-    for side, L in (("left", "Left"), ("right", "Right")):
-        m = M[side]
-        print(f"constexpr double k{L}NetTermMean[kNetModelTerms] = {{"
-              + ", ".join(f"{x:.6g}" for x in m["mu"]) + "};")
-        print(f"constexpr double k{L}NetTermScale[kNetModelTerms] = {{"
-              + ", ".join(f"{x:.6g}" for x in m["sd"]) + "};")
-    for side, L in (("left", "Left"), ("right", "Right")):
-        r = nrng[side]
-        print(f"constexpr double k{L}NetRange[4] = {{{r[0]:.2f}, {r[1]:.2f}, {r[2]:.2f}, {r[3]:.2f}}};")
-    for side, L in (("left", "Left"), ("right", "Right")):
-        r = M[side]["rng"]
-        print(f"// iris range, should match k{L}IrisRange: {{{r[0]:.2f}, {r[1]:.2f}, {r[2]:.2f}, {r[3]:.2f}}}")
-
+        model[side] = {
+            "weights": raw_weights(m).tolist(),
+            "mean": m["mu"].tolist(),
+            "scale": m["sd"].tolist(),
+            "netRange": [float(v) for v in nrng[side]],
+            "irisRange": [float(v) for v in m["rng"]],
+        }
+        assert len(model[side]["weights"]) == len(names)
+    path = FT.OUT / "net_model.json"
+    path.write_text(json.dumps(model, indent=1) + "\n")
+    print(f"// wrote {path}")
 
 if __name__ == "__main__":
     main()

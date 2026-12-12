@@ -150,73 +150,19 @@ constexpr int kIrisCalibrationMinDots = 3;
 // ---- Experimental eye network (benchmarks/data/eye-net) --------------------
 // When the eye network loads (bundled, ios/models/eye_gaze), the iris model
 // gains 5 terms per eye from a small network trained on eyetrackingdata's eye
-// images and fine-tuned on the 58 recorded sessions: each eye's gaze in the
+// images and fine-tuned on the recorded sessions: each eye's gaze in the
 // head's frame (yaw and pitch toward the point looked at, in ARKit's face
 // axes, degrees, / 12), the squares and the product. The weights are fitted on
 // the network's outputs for sessions it did not train on (each from a network
 // trained without that session's posture), so they match how it behaves on a
-// new session. Held out by session (58 sessions), the error after the 5-dot
-// is 0.79 cm, 1.38 cm before calibration. Held out by posture group, against
-// the network fine-tuned on 47 sessions: 0.805 cm after (0.810), 1.605 before
-// (1.611). Earlier: 0.91 cm with the network before fine-tuning, 1.23 without
-// a network.
-constexpr int kNetModelTerms = 22;
+// new session. Its accuracy, per retrain: benchmarks/notes/recording-plan.md.
+// The weights, the terms' mean and scale, and the clamp ranges are not here:
+// they are fitted together with the network (eye_net_export.py) and stored
+// in its Core ML metadata (rngaze.model), read when it loads
+// (RNGazeEyeNet.model). A network without them is refused, and the iris
+// model then runs without the network terms.
+using rngaze::kNetModelTerms;
 constexpr int kMaxModelTerms = kNetModelTerms;
-constexpr double kLeftNetModel[kNetModelTerms][2] = {
-    { -0.079976,  -0.053009},  // 1
-    {  0.813389,  -0.092161},  // headYaw
-    { -0.006781,   0.890594},  // headPitch
-    {  0.283447,   0.002857},  // irisX
-    { -0.073881,  -0.110984},  // irisY
-    {  0.871334,  -0.319902},  // eyeYaw
-    { -0.167177,   0.258929},  // eyePitch
-    { -0.089308,  -0.029252},  // lookUp
-    {  0.098694,  -0.148381},  // lookDown
-    {  0.130992,   0.001498},  // lookIn
-    {  0.142132,  -0.011091},  // lookOut
-    {  0.042728,   0.354626},  // squint
-    {  0.021207,  -0.104945},  // wide
-    { -0.277641,  -0.337523},  // irisX^2
-    {  0.142635,   0.021155},  // irisY^2
-    { -0.602196,   0.203693},  // irisX*irisY
-    {  0.016232,  -0.137565},  // browInnerUp
-    {  0.065987,   0.034017},  // netYaw
-    {  0.019539,   0.084964},  // netPitch
-    { -0.002258,  -0.022689},  // netYaw^2
-    {  0.001476,  -0.009868},  // netPitch^2
-    { -0.019700,   0.006309},  // netYaw*netPitch
-};
-constexpr double kRightNetModel[kNetModelTerms][2] = {
-    { -0.012967,  -0.095519},  // 1
-    {  1.095966,  -0.288962},  // headYaw
-    { -0.044731,   0.931946},  // headPitch
-    {  0.192162,  -0.122191},  // irisX
-    { -0.130368,  -0.018666},  // irisY
-    {  1.407252,  -0.079405},  // eyeYaw
-    {  0.046945,   0.286781},  // eyePitch
-    { -0.106398,   0.155553},  // lookUp
-    {  0.033031,  -0.111266},  // lookDown
-    { -0.216658,  -0.015921},  // lookIn
-    {  0.000000,   0.000000},  // lookOut
-    {  0.012331,   0.205145},  // squint
-    {  0.043019,  -0.105752},  // wide
-    { -0.527030,   0.104925},  // irisX^2
-    {  0.030119,  -0.111172},  // irisY^2
-    {  0.468569,  -0.086831},  // irisX*irisY
-    { -0.001728,  -0.015894},  // browInnerUp
-    {  0.062264,   0.028926},  // netYaw
-    { -0.002128,   0.077996},  // netPitch
-    {  0.016906,  -0.014196},  // netYaw^2
-    { -0.002997,  -0.016860},  // netPitch^2
-    { -0.010691,  -0.007882},  // netYaw*netPitch
-};
-constexpr double kLeftNetTermMean[kNetModelTerms] = {0, -0.0254901, 0.374428, 0.0511869, 0.110032, 0.0267382, -0.203928, 0.00361371, 0.336042, 0.00238544, 0.0504355, 0.0581929, 0.00389158, 0.00846849, 0.0206651, 0.00354149, 0.155248, -0.126592, -2.08595, 0.100346, 4.75586, 0.257824};
-constexpr double kLeftNetTermScale[kNetModelTerms] = {1, 0.0299102, 0.110191, 0.0764748, 0.09251, 0.0269978, 0.0846721, 0.0284857, 0.130887, 0.0140492, 0.0321517, 0.0791434, 0.0226107, 0.010418, 0.0226113, 0.0117846, 0.128677, 0.290379, 0.636146, 0.132469, 2.66605, 0.647314};
-constexpr double kRightNetTermMean[kNetModelTerms] = {0, -0.0254901, 0.374428, 0.133572, 0.187966, 0.0970388, -0.204857, 0.00358792, 0.334638, 0.161126, 0, 0.0581373, 0.0038409, 0.0239797, 0.0486437, 0.0276307, 0.155248, 0.897915, -2.08239, 0.890354, 4.6995, -1.88458};
-constexpr double kRightNetTermScale[kNetModelTerms] = {1, 0.0299102, 0.110191, 0.0783464, 0.11538, 0.0261626, 0.0842485, 0.0282722, 0.130372, 0.0365103, 1, 0.0790092, 0.0223931, 0.0296271, 0.043122, 0.0257924, 0.128677, 0.290004, 0.602633, 0.540692, 2.50867, 0.864221};
-// The network's outputs seen in fitting (degrees), clamped like the iris.
-constexpr double kLeftNetRange[4] = {-14.07, 7.68, -46.29, -4.18};
-constexpr double kRightNetRange[4] = {2.56, 23.96, -43.43, -5.95};
 
 // One eye's model in use: its weights, the terms' training mean and scale.
 struct IrisModelTables {
@@ -228,9 +174,6 @@ struct IrisModelTables {
 constexpr IrisModelTables kIrisTables[2] = {
     {kIrisModelTerms, kLeftIrisModel, kLeftIrisTermMean, kLeftIrisTermScale},
     {kIrisModelTerms, kRightIrisModel, kRightIrisTermMean, kRightIrisTermScale}};
-constexpr IrisModelTables kNetTables[2] = {
-    {kNetModelTerms, kLeftNetModel, kLeftNetTermMean, kLeftNetTermScale},
-    {kNetModelTerms, kRightNetModel, kRightNetTermMean, kRightNetTermScale}};
 
 struct Angles {
   double yaw;
@@ -286,14 +229,14 @@ inline simd_double2 modelEyeHit(const double (&model)[11][2],
 
 // The iris model's terms for one eye: `iris` is the iris centre in the eye
 // crop, mm.
-inline void irisTerms(const double (&range)[4],
+inline void irisTerms(const double *range,
                       simd_float3 eyeDir,
                       Angles head,
                       simd_float2 iris,
                       const double (&blend)[6],
                       double brow,
                       const simd_float2 *net,
-                      const double (&netRange)[4],
+                      const double *netRange,
                       double (&x)[kMaxModelTerms]) {
   Angles eye = anglesOf(eyeDir);
   const double ix = std::clamp<double>(iris.x, range[0], range[1]) / 12.0;
@@ -618,7 +561,10 @@ double pointsPerInchForScreen(UIScreen *screen) {
   RNGazeIrisNet *_irisNet;
   RNGazeEyeNet *_eyeNet;  // nil: the iris model without the network terms
   std::vector<uint8_t> _irisCrops;
-  const IrisModelTables *_irisTables;  // kIrisTables or kNetTables
+  const IrisModelTables *_irisTables;  // kIrisTables or _netTables
+  // The eye network's linear model (a copy of _eyeNet.model) and its tables.
+  rngaze::NetModel _netModel;
+  IrisModelTables _netTables[2];
   // Its weights in use: the fitted model plus the 5-dot calibration's
   // adjustment for this session. [eye][term][yaw, pitch]; eye 0 is left.
   double _irisWeights[2][kMaxModelTerms][2];
@@ -882,6 +828,47 @@ static NSURL *_Nullable bundledModel(NSString *name)
 }
 
 // A copy in Documents (research builds) wins over the bundled model.
+// The eye network: a Documents copy wins only if it loads and has the right
+// outputs; otherwise the bundled one. `source` says which.
+static RNGazeEyeNet *_Nullable loadEyeNet(NSString *_Nullable *_Nonnull source)
+{
+  NSURL *doc = compiledModelInDocuments(@"eye_gaze");
+  RNGazeEyeNet *net = doc ? [RNGazeEyeNet netWithCompiledModelAtURL:doc] : nil;
+  if (net != nil) {
+    *source = @"documents";
+    return net;
+  }
+  NSURL *bundled = bundledModel(@"eye_gaze");
+  net = bundled ? [RNGazeEyeNet netWithCompiledModelAtURL:bundled] : nil;
+  *source = net ? @"bundled" : nil;
+  return net;
+}
+
+// What +eyeNetworkInfo reports: the network last loaded, as JSON.
+static NSString *gEyeNetInfo = nil;
+
+static void rememberEyeNet(RNGazeEyeNet *_Nullable net, NSString *_Nullable source)
+{
+  NSString *info = @"";
+  if (net != nil) {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    NSData *raw = [net.version dataUsingEncoding:NSUTF8StringEncoding];
+    id parsed = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+    if ([parsed isKindOfClass:[NSDictionary class]]) {
+      [d addEntriesFromDictionary:parsed];
+    }
+    if (d[@"name"] == nil) {
+      d[@"name"] = @"unnamed";
+    }
+    d[@"source"] = source ?: @"bundled";
+    NSData *out = [NSJSONSerialization dataWithJSONObject:d options:0 error:nil];
+    info = out ? [[NSString alloc] initWithData:out encoding:NSUTF8StringEncoding] : @"";
+  }
+  @synchronized(RNGazeTracker.class) {
+    gEyeNetInfo = info;
+  }
+}
+
 static NSURL *_Nullable compiledModel(NSString *name)
 {
   NSURL *url = compiledModelInDocuments(name) ?: bundledModel(name);
@@ -906,16 +893,25 @@ static NSURL *_Nullable compiledModel(NSString *name)
   }
   if (_irisNet != nil) {
     _irisCrops.assign((size_t)kEyeCropSize * kEyeCropSize * 2, 0);
-    // A Documents copy wins only if it loads and has the right outputs;
-    // otherwise the bundled network runs.
-    NSURL *doc = compiledModelInDocuments(@"eye_gaze");
-    _eyeNet = doc ? [RNGazeEyeNet netWithCompiledModelAtURL:doc] : nil;
-    if (_eyeNet == nil) {
-      NSURL *bundled = bundledModel(@"eye_gaze");
-      _eyeNet = bundled ? [RNGazeEyeNet netWithCompiledModelAtURL:bundled] : nil;
+    NSString *source = nil;
+    _eyeNet = loadEyeNet(&source);
+    rememberEyeNet(_eyeNet, source);
+  }
+  const IrisModelTables *tables = kIrisTables;
+  if (_eyeNet != nil) {
+    const rngaze::NetModel &m = _eyeNet.model;
+    const BOOL changed = std::memcmp(&m, &_netModel, sizeof m) != 0;
+    _netModel = m;
+    for (int e = 0; e < 2; e++) {
+      _netTables[e] = {kNetModelTerms, _netModel.eye[e].weights, _netModel.eye[e].mean,
+                       _netModel.eye[e].scale};
+    }
+    tables = _netTables;
+    if (changed && _irisTables == _netTables) {
+      // Another network with other weights: the calibration no longer applies.
+      [self resetIrisWeights];
     }
   }
-  const IrisModelTables *tables = _eyeNet != nil ? kNetTables : kIrisTables;
   if (tables != _irisTables) {
     // A different model: its calibration no longer applies.
     _irisTables = tables;
@@ -972,6 +968,22 @@ static NSURL *_Nullable compiledModel(NSString *name)
     @"deliveryMsSum" : @(_deliveryMsSum.load()),
     @"processingMsSum" : @(_processingMsSum.load()),
   };
+}
+
++ (NSString *)eyeNetworkInfo
+{
+  @synchronized(RNGazeTracker.class) {
+    if (gEyeNetInfo != nil) {
+      return gEyeNetInfo;
+    }
+  }
+  // Not loaded yet this run: load the one the tracker would (once).
+  NSString *source = nil;
+  RNGazeEyeNet *net = loadEyeNet(&source);
+  rememberEyeNet(net, source);
+  @synchronized(RNGazeTracker.class) {
+    return gEyeNetInfo;
+  }
 }
 
 + (NSDictionary *)deviceInfo
@@ -1105,10 +1117,13 @@ static NSURL *_Nullable compiledModel(NSString *name)
   if (usedIris) {
     IrisCalibrationFrame f;
     const double brow = bs(ARBlendShapeLocationBrowInnerUp);
-    irisTerms(kLeftIrisRange, leftDir, head, iris[0], leftBlend, brow,
-              withNet ? &net[0] : nullptr, kLeftNetRange, f.x[0]);
-    irisTerms(kRightIrisRange, rightDir, head, iris[1], rightBlend, brow,
-              withNet ? &net[1] : nullptr, kRightNetRange, f.x[1]);
+    // With the network, its model's own clamp ranges (fitted with it).
+    irisTerms(withNet ? _netModel.eye[0].irisRange : kLeftIrisRange, leftDir, head,
+              iris[0], leftBlend, brow, withNet ? &net[0] : nullptr,
+              _netModel.eye[0].netRange, f.x[0]);
+    irisTerms(withNet ? _netModel.eye[1].irisRange : kRightIrisRange, rightDir, head,
+              iris[1], rightBlend, brow, withNet ? &net[1] : nullptr,
+              _netModel.eye[1].netRange, f.x[1]);
     f.eye[0] = leftEye;
     f.eye[1] = rightEye;
     hit = [self irisHit:f];
