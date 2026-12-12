@@ -564,21 +564,21 @@ export function HowItWorks({ onClose }: Props) {
               unit=" cm"
               max={2}
               labelWidth={150}
-              caption="Eye network ft-v8, 69 recordings, each scored by a network trained without that whole posture group: what happens in a situation it never saw."
+              caption="Eye network ft-v10 (trained on 81 recordings), scored on 69, each by a network trained without that whole posture group: what happens in a situation it never saw."
               bars={[
-                { label: 'phone at the chest', value: 1.17, tone: 'green' },
-                { label: 'sitting, at the face', value: 1.18, tone: 'green' },
-                { label: 'standing', value: 1.29, tone: 'teal' },
-                { label: 'phone on a table', value: 1.34, tone: 'teal' },
+                { label: 'phone at the chest', value: 1.15, tone: 'green' },
+                { label: 'sitting, at the face', value: 1.22, tone: 'green' },
+                { label: 'standing', value: 1.34, tone: 'teal' },
+                { label: 'phone on a table', value: 1.36, tone: 'teal' },
                 { label: 'moving or walking', value: 1.57, tone: 'yellow' },
-                { label: 'eyes wide or narrowed', value: 1.82, tone: 'yellow' },
-                { label: 'phone in the lap', value: 1.85, tone: 'red' },
-                { label: 'lying down', value: 1.86, tone: 'red' },
+                { label: 'eyes wide or narrowed', value: 1.75, tone: 'yellow' },
+                { label: 'phone in the lap', value: 1.87, tone: 'red' },
+                { label: 'lying down', value: 1.89, tone: 'red' },
               ]}
             />
             <Bullets
               items={[
-                'Posture: lying down and the phone in your lap put the camera at angles the network has seen least. They improve the most with each new round of recordings (lying down went from 2.22 to 1.86 cm between ft-v6 and ft-v8).',
+                'Posture: lying down and the phone in your lap put the camera at angles the network has seen least. They improved the most between ft-v6 and ft-v8 (lying down 2.22 to 1.86 cm). ft-v10 adds 12 more lying-down recordings; this score can’t show what they bought, because each posture is scored by a network that never saw it.',
                 'A steady offset for the whole session: ARKit places your eyeball slightly differently from one session to the next, and 1 mm there moves the dot by 3 to 5 cm. Much of the remaining error is this.',
                 'Dim light: the eye images get dark and noisy. Light mode helps: the white screen lights your face.',
                 'Eyelids: opening your eyes wide or squinting moves the estimate while you look at the same spot.',
@@ -595,6 +595,10 @@ export function HowItWorks({ onClose }: Props) {
                   '1.68 vs 1.67 cm',
                 ],
                 ['Physical 3D eyeball model', 'no change'],
+                [
+                  'ft-v10 against ft-v8, same 69 recordings',
+                  'a tie: 1.69 vs 1.69 cm (±0.02)',
+                ],
                 ['A faster camera', 'motion isn’t the cause'],
               ]}
             />
