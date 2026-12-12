@@ -181,6 +181,9 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
     promise.reject("export", "Not available on Android")
   }
 
+  // No eye network on Android.
+  override fun getEyeNetwork(): String = ""
+
   override fun getDeviceInfo(): WritableMap {
     val metrics = DisplayMetrics()
     val display = reactApplicationContext.getSystemService(DisplayManager::class.java)

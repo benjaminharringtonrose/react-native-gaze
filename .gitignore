@@ -80,3 +80,6 @@ docs/.vitepress/dist
 docs/.vitepress/cache
 benchmarks/data/
 __pycache__/
+
+# yarn ios:device settings (your device and team)
+scripts/device.env

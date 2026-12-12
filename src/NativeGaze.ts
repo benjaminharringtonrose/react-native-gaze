@@ -181,6 +181,11 @@ export interface Spec extends TurboModule {
    */
   now(): number;
   getDeviceInfo(): NativeGazeDeviceInfo;
+  /**
+   * iOS: the eye network the iris model runs with, as JSON (see
+   * `Gaze.eyeNetwork`), or '' when there is none. Android: ''.
+   */
+  getEyeNetwork(): string;
 
   /**
    * Research (iOS, iris model): the 5-dot calibration adjusts the iris

@@ -43,10 +43,10 @@ If files in the save folder are missing or still `.icloud` placeholders,
 they are uploading from the phone: tell the user (Files app open on the
 folder, Wi-Fi, Low Power Mode off) rather than importing part of a run.
 
-From the repo root. `P=$PWD/benchmarks/data/.venv-torch/bin/python` (numpy,
-scipy, torch; git-ignored; if missing: `uv venv --python 3.12
-benchmarks/data/.venv-torch` and `uv pip install --python <it> numpy scipy
-torch`). The iris detector needs `benchmarks/data/.venv`.
+From the repo root. `P=$PWD/benchmarks/data/.venv-torch/bin/python`; the iris
+detector needs `benchmarks/data/.venv`. Both are git-ignored; if either is
+missing, `yarn bench:setup` creates them (benchmarks/pyproject.toml lists
+their packages).
 
 ```sh
 S=<stem>; CROP=<eyeCropFile>
@@ -155,9 +155,24 @@ pod without asking the user first**, even when training is done.
    `mkdir -p /root/ft && cd /root/ft && (nohup runpodctl receive <code> > recv.log 2>&1 &)`,
    then once `ft_bundle.tar` is there:
    `cd /root/ft && tar xf ft_bundle.tar 2>/dev/null; (nohup sh benchmarks/analysis/eye_net_pod_run.sh ft-vN > run.log 2>&1 &)`.
-   Each network: ~5 min loading, then ~80 s per epoch (4 epochs); 37
-   networks (none, 8 groups, 28 pairs), 7 at a time: ~45 min on an A40. Progress: `tail -1 /root/ft/logs/*.log`; finished when
-   `/root/ft/logs/done` ends with `ALL DONE` (`logs/failed` lists failures).
+   The runner first prepares the 64 x 64 crops and the eyetrackingdata
+   sample once into `/root/cache` (`logs/prepare.log`), then trains 37
+   networks (none, 8 groups, 28 pairs), 7 at a time, in float32 (don't use
+   `--amp`: lower precision might cost accuracy). Shipping needs only the first 9: `QUICK=1` trains just those,
+   for trying an idea; the crossfit score (step 6) needs all 37. Each
+   network: ~2 s loading (the cache) and ~130 s per epoch (4 epochs), ~9 min;
+   37 on one A40 take ~55 min. Faster, with the same results: a pod with
+   several A40s (create-pod `gpu.count`; the runner splits the networks
+   between its GPUs, 7 at a time on each, 7 use ~35 of the A40's 48 GB).
+   **At most 4 GPUs per pod** until the user says otherwise: 4 × A40
+   ($2.36/hour) runs the 37 in two rounds, ~20 min with setup, ~$0.83.
+   Quote the hourly price before creating.
+   Progress: `tail -1 /root/ft/logs/*.log`; finished when
+   `/root/ft/logs/done` ends with `ALL DONE in Ns` (`logs/failed` lists
+   failures). Check the unpacked bundle before starting (`tar` exit 0, every
+   `own/*.npz` loads): a cut-short unpack fails every network. When killing
+   a process with `pkill -f`, use a pattern like `'[r]unpodctl'` so it can't
+   match its own shell.
    Wait with a background `sleep` on the Mac, not by polling.
 5. **Fetch:** on the pod `cd /workspace && tar cf /root/ftv.tar ft-vN && runpodctl send /root/ftv.tar`,
    on the Mac receive it into `benchmarks/data/eye-net/` and unpack (37 `.pt`).
@@ -175,12 +190,16 @@ pod without asking the user first**, even when training is done.
    in cm, overall and per group. Crossfit scores each group with a network
    trained without that group, so new sessions of a posture can't improve
    their own group's row: say so, and judge that posture by a feel test.
-7. **Ship only if better:** copy `ft-vN` into `ft/`, refit with
-   `eye_net_export.py` (prints the C++ tables for `ios/RNGazeTracker.mm`),
-   convert the network for the phone with
-   `eye_net_convert.py benchmarks/data/eye-net/ft/none.pt OUT.mlpackage` (it
-   checks Core ML against PyTorch) and put it where the app bundles it
-   (`xcrun coremlcompiler compile OUT.mlpackage ios/models`, giving
-   `ios/models/eye_gaze.mlmodelc`; see benchmarks/README.md), bump the app's
-   `IRIS_ADJUSTMENT_KEY` version (old calibrations belong to the old weights),
-   build to the phone and ask for a feel test.
+7. **Ship only if better:** copy `ft-vN` into `ft/`, then `yarn model:ship`.
+   It refits the iris model's weights for the network (`eye_net_export.py`,
+   writing `ft/net_model.json`), converts the network with those weights in
+   its metadata and checks Core ML against PyTorch (`eye_net_convert.py`),
+   and compiles it into `ios/models/eye_gaze.mlmodelc`. No native code to
+   edit. It also names the model (`rngaze.version`: the round `ft-vN`, when
+   shipped, the session count from `ft-vN/info.json`, which the pod runner
+   writes; a fingerprint of `none.pt`) and refuses a network it can't match
+   to an `ft-vN` folder. The app shows the name in Collect and in How it
+   works (chapter 14), and every recording saves it (`eyeNetwork`): read it
+   there to know which model was on the phone, rather than guessing. Then `yarn ios:device` (Release build and install; settings in
+   `scripts/device.env`) and ask for a feel test (the app doesn't save
+   calibrations, so none can carry over from the old weights).

@@ -84,6 +84,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// The clock of sample timestamps (systemUptime), in ms.
 + (double)nowMs;
 
+/// The eye network the iris model runs (or last ran) with, as JSON: its
+/// rngaze.version (name, shipped, sessions, net) plus "source" ("bundled",
+/// or "documents" for a research copy in the app's Documents). "" when there
+/// is none. Before the tracker has loaded one, finds the one it would load.
+/// Any thread.
++ (NSString *)eyeNetworkInfo;
+
 @end
 
 NS_ASSUME_NONNULL_END

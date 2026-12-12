@@ -17,7 +17,9 @@ matches eyetrackingdata's ~45 mm eye boxes; edges are padded).
 """
 import io
 import json
+import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -32,6 +34,11 @@ DATA = T.DATA
 
 FIRST_PERSON = [p.stem[3:] for p in sorted(DATA.glob("I5_*.csv"))
                 if not p.stem[3:].startswith(("glide", "tilting"))]
+# $EYE_NET_SESSIONS: a file of stems, one per line, to keep only those (to
+# compare two networks on the same sessions after more were recorded).
+if os.environ.get("EYE_NET_SESSIONS"):
+    _keep = set(Path(os.environ["EYE_NET_SESSIONS"]).read_text().split())
+    FIRST_PERSON = [t for t in FIRST_PERSON if t in _keep]
 
 
 def find_crops(name):
@@ -42,9 +49,14 @@ def find_crops(name):
     raise SystemExit(f"no crops for {name}")
 
 
-def prep(px, zoom, mirror):
-    """px uint8 [n,144,144] -> float [n,64,64] 0..255"""
+def prep(px, zoom, mirror, shift=None):
+    """px uint8 [n,144,144] -> float [n,64,64] 0..255. shift: (x, y) mm, the
+    crop sampled that far away (recenter; zoom 1, no mirror only)."""
     x = torch.from_numpy(px).float().unsqueeze(1).to(T.dev)
+    if shift is not None:
+        assert zoom == 1 and not mirror
+        import eye_net_finetune as FT
+        return FT.shifted64(x, shift)[:, 0]
     n = x.shape[0]
     th = torch.zeros(n, 2, 3, device=T.dev)
     th[:, 0, 0] = zoom * (-1 if mirror else 1)
@@ -77,9 +89,16 @@ def net_chunks(net, stem, zoom, swap, mirror):
     L, R = px[:, 0], px[:, 1]
     if swap:
         L, R = R, L
+    import eye_net_finetune as FT
+    sh = (None, None)
+    if FT.RECENTER is not None:
+        sh = FT.RECENTER[stem]
+        if swap:
+            sh = sh[::-1]
     out = []
     for i in range(0, len(used), 512):
-        e = torch.stack([prep(L[i:i + 512], zoom, mirror), prep(R[i:i + 512], zoom, mirror)], 1)
+        e = torch.stack([prep(L[i:i + 512], zoom, mirror, sh[0]),
+                         prep(R[i:i + 512], zoom, mirror, sh[1])], 1)
         f = net.embed(e)
         out.append(torch.cat([net.left(f[:, 0]), net.right(f[:, 1])], 1).cpu().numpy())
     out = np.concatenate(out)

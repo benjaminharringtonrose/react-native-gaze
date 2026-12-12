@@ -27,6 +27,7 @@ import {
   AnglesDiagram,
   BarChart,
   CalibrationLayersDiagram,
+  CodeFlowDiagram,
   CurveDiagram,
   DotTimelineDiagram,
   DwellDiagram,
@@ -48,6 +49,7 @@ import {
   TwoEyesDiagram,
   WeightsDiagram,
 } from './diagrams';
+import { eyeNetworkLabel } from './eyeNetwork';
 import { Body, Callout, Note, Page } from './ui';
 
 type Props = {
@@ -66,11 +68,12 @@ const CHAPTERS: ChapterInfo[] = [
   { key: 'net', title: 'The eye network', icon: '🧠' },
   { key: 'model', title: 'The gaze model', icon: '🧮' },
   { key: 'screen', title: 'From angles to the screen', icon: '📱' },
-  { key: 'calibration', title: 'Making it yours: calibration', icon: '🎚️' },
+  { key: 'calibration', title: 'Calibration, on its way out', icon: '🎚️' },
   { key: 'smoothing', title: 'Smoothing', icon: '〰️' },
   { key: 'use', title: 'Using the gaze', icon: '👆' },
   { key: 'accuracy', title: 'How accurate is it?', icon: '📏' },
   { key: 'privacy', title: 'Your privacy', icon: '🔒' },
+  { key: 'code', title: 'Where it lives in the code', icon: '🗂️' },
 ];
 
 // "Open every detail" for the whole page: a version bump re-syncs each
@@ -91,7 +94,7 @@ export function HowItWorks({ onClose }: Props) {
   };
   const visible = ios
     ? CHAPTERS
-    : CHAPTERS.filter((c) => !['crop', 'iris', 'net'].includes(c.key));
+    : CHAPTERS.filter((c) => !['crop', 'iris', 'net', 'code'].includes(c.key));
   const chapter = (key: string) => ({
     number: numberOf(visible, key),
     info: CHAPTERS.find((c) => c.key === key)!,
@@ -110,9 +113,9 @@ export function HowItWorks({ onClose }: Props) {
         <Hero />
 
         <View style={styles.stats}>
-          <Stat value="≈0.85 cm" label="typical error after calibration" />
+          <Stat value="≈1.4 cm" label="typical error, no calibration" />
           <Stat value="30 / s" label="gaze points a second" />
-          <Stat value="8.5 s" label="to calibrate (5 dots)" />
+          <Stat value="0 s" label="of setup" />
           <Stat value="0" label="pictures leaving the phone" />
         </View>
 
@@ -545,26 +548,30 @@ export function HowItWorks({ onClose }: Props) {
         {/* 9 */}
         <Chapter
           {...chapter('calibration')}
-          short="At every launch you look at 5 dots for 8.5 seconds. From them the app nudges the model’s 88 weights toward you, then adds a stretch and shift so the dot reaches the edges."
+          short="Being phased out. The goal is a model accurate enough that nobody calibrates; until then, an optional 5-dot calibration (8.5 s) corrects what the model doesn’t yet get right for you. It nudges the model’s 88 weights, then adds a stretch and shift so the dot reaches the edges."
         >
           <CalibrationLayersDiagram />
           <Details>
             <Body>
-              A model fitted on recordings is off by a consistent amount for
-              someone else, in another posture, or for the same person on
-              another day: ARKit places the eyeball slightly differently each
-              session, and 1 mm there moves the dot by 3 to 5 cm. Calibration
-              measures that for you, now, and corrects it.
+              Calibration is a stopgap, and all the work on the model now aims
+              to make it unnecessary: networks are judged and shipped on their
+              error with no calibration at all. What it corrects is the model’s
+              remaining blind spot. A model fitted on recordings is off by a
+              consistent amount for someone else, in another posture, or for the
+              same person on another day: ARKit places the eyeball slightly
+              differently each session, and 1 mm there moves the dot by 3 to 5
+              cm. Calibration measures that for you, now, and corrects it.
             </Body>
 
             <Text style={styles.h3}>Step 1 · The 5 dots</Text>
             <FiveDotsDiagram />
             <DotTimelineDiagram />
             <Body>
-              The calibration opens at launch and waits for you to tap Start, so
-              you can settle into the position you’ll use. For each dot it waits
-              0.7 s for your eyes to land, then records for 1 s: about 30 frames
-              a dot, 150 in all. Two things are recorded at once: in JavaScript,
+              The app opens uncalibrated; the calibration is in the menu, under
+              Calibration (legacy). It waits for you to tap Start, so you can
+              settle into the position you’ll use. For each dot it waits 0.7 s
+              for your eyes to land, then records for 1 s: about 30 frames a
+              dot, 150 in all. Two things are recorded at once: in JavaScript,
               the model’s estimate for every frame; in the native tracker, each
               frame’s full set of inputs for both eyes and both eyeball
               positions, labelled with the dot. A dot needs at least 8 frames
@@ -625,7 +632,16 @@ export function HowItWorks({ onClose }: Props) {
             </Body>
             <ReachDiagram />
 
-            <Text style={styles.h3}>Why it runs at every launch</Text>
+            <Text style={styles.h3}>Why a calibration isn’t saved</Text>
+            <Body>
+              Each launch starts uncalibrated, and a calibration lasts until the
+              app closes. One saved from an earlier session fits badly once your
+              posture has changed. Even re-centred, it did worse than the app
+              now does with no calibration at all: about 1.4 cm on the 58
+              recorded sessions, each scored with a model that never saw it. The
+              chart is from 9 earlier recordings and an older model, so its
+              numbers aren’t directly comparable with that.
+            </Body>
             <BarChart
               unit=" cm"
               max={3.2}
@@ -705,7 +721,7 @@ export function HowItWorks({ onClose }: Props) {
         {/* 12 */}
         <Chapter
           {...chapter('accuracy')}
-          short="About 0.85 cm after calibration, roughly a fingertip on the screen. Dim light, moving around and drifting from your calibration posture make it worse."
+          short="About 1.4 cm with no calibration, on recordings the model never saw: a fingertip and a half on the screen. That’s the number the work goes into. Dim light and moving around make it worse."
         >
           <BarChart
             unit=" cm"
@@ -799,6 +815,107 @@ export function HowItWorks({ onClose }: Props) {
             </Body>
           </Details>
         </Chapter>
+
+        {/* 14 (iPhone only) */}
+        {ios ? (
+          <Chapter
+            {...chapter('code')}
+            short="Four Objective-C++ (.mm) files in ios/ do the native work. RNGazeTracker.mm runs the camera and the gaze model, RNGazeIris.mm runs the two networks, RNGaze.mm connects them to JavaScript, and RNGazeExport.mm saves research recordings."
+          >
+            <CodeFlowDiagram />
+            <Note>
+              {`On this phone: ${eyeNetworkLabel() ?? 'no eye network in this build'}. The name comes from the model file itself (written by yarn model:ship), and every Collect recording saves it.`}
+            </Note>
+            <Table
+              rows={[
+                ['File', 'What it does for the models'],
+                [
+                  'RNGazeTracker.mm',
+                  'Camera, eye crops, gaze model, calibration',
+                ],
+                [
+                  'RNGazeIris.mm',
+                  'Runs both networks; reads the network’s weights',
+                ],
+                ['RNGaze.mm', 'The bridge between JavaScript and the tracker'],
+                [
+                  'RNGazeExport.mm',
+                  'Saves recordings for training (research only)',
+                ],
+              ]}
+            />
+            <Details>
+              <Text style={styles.h3}>RNGazeTracker.mm: the pipeline</Text>
+              <Body>
+                The biggest file, and the one that turns camera frames into gaze
+                points. It runs the ARKit session, keeps at most 30 frames a
+                second, cuts the two 144 × 144 eye squares out of the camera’s
+                grey image (chapter {numberOf(visible, 'crop')}) and hands them
+                to RNGazeIris.mm.
+              </Body>
+              <Body>
+                It holds the gaze model of chapter {numberOf(visible, 'model')}:
+                it builds each eye’s terms (head angles, iris position,
+                blendshapes, and the eye network’s angles when it runs),
+                multiplies them by the weights, casts each eye’s ray to the
+                screen and averages the two. It also holds the fallback models:
+                the one without the eye network (17 terms per eye, its weights
+                written into this file) and the ARKit-only one for when the iris
+                can’t be found.
+              </Body>
+              <Body>
+                The 5-dot calibration’s solve lives here too: it records the
+                terms while you look at each dot, then adjusts the weights with
+                a ridge regression that pulls them toward the fitted ones, the
+                numbers the app saves. Everything runs on one background queue,
+                so a frame never sees half-loaded weights.
+              </Body>
+
+              <Text style={styles.h3}>RNGazeIris.mm: the two networks</Text>
+              <Body>
+                Runs the two Core ML networks from ios/models. RNGazeIrisNet is
+                MediaPipe’s iris finder (iris_landmark.mlmodelc): it pads each
+                eye square, mirrors the left eye, shrinks it to 64 × 64 and
+                returns the iris centre in millimetres (chapter{' '}
+                {numberOf(visible, 'iris')}).
+              </Body>
+              <Body>
+                RNGazeEyeNet is the eye network (eye_gaze.mlmodelc, chapter{' '}
+                {numberOf(visible, 'net')}): both squares in, each eye’s yaw and
+                pitch in the head’s frame out. The gaze model’s weights for the
+                network are fitted together with it, so they travel inside the
+                model file’s metadata. This file reads and checks them when the
+                network loads. A network without valid weights is refused, and
+                the gaze model then runs without it. Retraining therefore means
+                swapping the model file, with no code changes. Both networks run
+                on the Neural Engine, falling back to the CPU, never the GPU.
+              </Body>
+              <Body>
+                It uses only Foundation and Core ML (no camera, no UIKit), so
+                the same code can run on a Mac to test the networks against the
+                Python versions.
+              </Body>
+
+              <Text style={styles.h3}>RNGaze.mm: the bridge</Text>
+              <Body>
+                The React Native module (a TurboModule). It turns calls from
+                JavaScript (start, stop, the calibration’s record, solve and
+                restore) into calls on the tracker, and sends each gaze sample
+                back as an event. It does no model work itself. The smoothing
+                and the stretch-and-shift correction run in JavaScript (src/).
+              </Body>
+
+              <Text style={styles.h3}>RNGazeExport.mm: recordings</Text>
+              <Body>
+                Used only by the Collect screen. It saves a run’s result and its
+                eye squares into a folder you choose once (for example in iCloud
+                Drive), so the recordings can reach a computer and train the
+                next eye network. Apps that use the library don’t need it for
+                gaze.
+              </Body>
+            </Details>
+          </Chapter>
+        ) : null}
 
         <Note>
           Sources in the repository: ios/RNGazeTracker.mm (camera, eye crops,

@@ -26,6 +26,7 @@ import {
   Gaze,
   GazeFilter,
   GazePointer,
+  type EyeNetworkInfo,
   type GazeDeviceInfo,
   useGaze,
   useGazeAnimated,
@@ -47,6 +48,7 @@ import {
   type AccuracySample,
   type PerformanceReport,
 } from './metrics';
+import { eyeNetwork, eyeNetworkLabel } from './eyeNetwork';
 import { brandGradient, mono, radius, themedStyles, useColors } from './theme';
 import { Button, Page } from './ui';
 // The library's root package.json (this example lives in its repo).
@@ -115,6 +117,9 @@ type Meta = {
   platform: string;
   osVersion: string;
   device: GazeDeviceInfo | null;
+  /** The eye network the app ran with (iOS), or null: which model a
+   * recording was made with. */
+  eyeNetwork: EyeNetworkInfo | null;
 };
 
 type AccuracyRun = Meta & {
@@ -176,6 +181,7 @@ function meta(): Meta {
     platform: Platform.OS,
     osVersion: String(Platform.Version),
     device: Gaze.getDeviceInfo(),
+    eyeNetwork: eyeNetwork(),
   };
 }
 
@@ -682,6 +688,9 @@ export function Benchmark({
               {saveStatus && phase.kind === 'collect-intro' ? (
                 <Text style={styles.note}>{saveStatus}</Text>
               ) : null}
+              <Text style={styles.note}>
+                {eyeNetworkLabel() ?? 'No eye network in this build.'}
+              </Text>
             </>
           ) : null}
           {Platform.OS === 'ios' ? (

@@ -25,6 +25,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.model_selection import LeaveOneOut, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eye_net_export as X  # noqa: E402
@@ -41,9 +45,7 @@ def per_target(s, p):
 def oracle_linear(s, p):
     out = p.copy()
     for a in (0, 1):
-        A = np.column_stack([p[:, a], np.ones(len(p))])
-        k = np.linalg.lstsq(A, s["target"][:, a], rcond=None)[0]
-        out[:, a] = A @ k
+        out[:, a] = LinearRegression().fit(p[:, a:a + 1], s["target"][:, a]).predict(p[:, a:a + 1])
     return out
 
 
@@ -76,16 +78,8 @@ def features(s, stem):
 
 def loo_ridge(F, Y, lam):
     """Leave-one-out predictions of Y [n,2] from F [n,k], ridge on z-scores."""
-    n = len(F)
-    P = np.zeros_like(Y)
-    for i in range(n):
-        tr = np.arange(n) != i
-        mu, sd = F[tr].mean(0), F[tr].std(0) + 1e-9
-        Z = (F[tr] - mu) / sd
-        ym = Y[tr].mean(0)
-        W = np.linalg.solve(Z.T @ Z + lam * np.eye(Z.shape[1]), Z.T @ (Y[tr] - ym))
-        P[i] = ym + ((F[i] - mu) / sd) @ W
-    return P
+    model = make_pipeline(StandardScaler(), Ridge(alpha=lam))
+    return cross_val_predict(model, F, Y, cv=LeaveOneOut())
 
 
 def main():

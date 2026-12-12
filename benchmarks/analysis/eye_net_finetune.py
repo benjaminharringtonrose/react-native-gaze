@@ -13,14 +13,33 @@ Every step mixes a batch of the recorded crops (angle loss on the new heads)
 with a batch of eyetrackingdata (its usual loss on the old heads), so the
 shared tower keeps what it learned from many people.
 
+--session-weight W (default 0: off) adds a per-session term: batches are
+then --per-session frames from each of bs / per-session sessions, and each
+session's mean error in the batch is penalised on top of the per-frame loss.
+A constant offset over a session then costs like a large error on every
+frame, so the network is pushed to be right without calibration, not only
+consistent within a session (offset_source.py).
+
 --hold leaves out posture groups (see GROUPS; comma-separated for several)
 and reports their frame error each epoch; --hold none trains on everything.
 Weights: ft/<groups, sorted, joined by +>.pt.
+
+Speed (eye_net_pod_run.sh uses both; training stays in float32):
+  - $EYE_NET_CACHE, a folder: the 64 x 64 crops of each session and the
+    eyetrackingdata sample are read from there, and made there the first
+    time. `--prepare` fills it and exits, so a run's 37 networks don't each
+    redo the same ~5 minutes of loading.
+  - the training data is kept on the GPU (about 2 GB per network).
+
+$EYE_NET_RECENTER, a recenter.json (recenter_shifts.py): each session's crops
+are sampled shifted by its shift, cancelling ARKit's misplacement of the
+crop. eye_net_eval.py applies the same shift when scoring.
 """
 import argparse
 import math
 import os
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -46,6 +65,7 @@ GROUPS = {
 }
 EXCLUDE = ("glide", "tilting")  # left out of the iris model's sessions too
 DEG_SCALE = 10.0  # heads predict degrees / 10
+CROP_MM = 36.0  # the eye crop's side on the face (144 px, 0.25 mm each)
 
 
 def group_of(stem):
@@ -80,26 +100,97 @@ def head_angles(d):
     return np.stack(out, 1)
 
 
-def to64(px):
-    """uint8 [n,144,144] -> float16 [n,64,64], as eye_net_convert_cm.py resizes."""
+def to64(px, shift=None):
+    """uint8 [n,144,144] -> float16 [n,64,64], as eye_net_convert_cm.py resizes.
+    shift: (x, y) mm, the crop sampled that far right / down (recenter)."""
     out = []
     for i in range(0, len(px), 2048):
         x = torch.from_numpy(px[i:i + 2048]).float().unsqueeze(1)
-        out.append(F.interpolate(x, size=(64, 64), mode="bilinear", align_corners=False)[:, 0].half())
+        if shift is None:
+            y = F.interpolate(x, size=(64, 64), mode="bilinear", align_corners=False)
+        else:
+            y = shifted64(x, shift)
+        out.append(y[:, 0].half())
     return torch.cat(out).numpy()
+
+
+def shifted64(x, shift):
+    """x [n,1,144,144] float -> [n,1,64,64], bilinear, sampled `shift` mm
+    (x right, y down) away: the same samples as the plain resize when shift
+    is 0. Also used by eye_net_eval.prep."""
+    n = x.shape[0]
+    th = torch.zeros(n, 2, 3, device=x.device)
+    th[:, 0, 0] = th[:, 1, 1] = 1
+    th[:, 0, 2] = shift[0] / (0.5 * CROP_MM)
+    th[:, 1, 2] = shift[1] / (0.5 * CROP_MM)
+    g = F.affine_grid(th, (n, 1, 64, 64), align_corners=False)
+    return F.grid_sample(x, g, padding_mode="border", align_corners=False)
+
+
+def recenter_shifts():
+    """{stem: [[left x, y], [right x, y]]} mm from $EYE_NET_RECENTER, or None."""
+    path = os.environ.get("EYE_NET_RECENTER")
+    if not path:
+        return None
+    import json
+    return json.loads(Path(path).read_text())["shifts"]
+
+
+RECENTER = recenter_shifts()
+
+
+CACHE = Path(os.environ["EYE_NET_CACHE"]) if os.environ.get("EYE_NET_CACHE") else None
+
+
+def cached(name, make):
+    """make()'s dict of arrays, kept in $EYE_NET_CACHE/name.npz when that is set."""
+    if CACHE is None:
+        return make()
+    path = CACHE / f"{name}.npz"
+    if not path.exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.npz")
+        np.savez(tmp, **make())
+        os.replace(tmp, path)  # whole files only, even with several writers
+    with np.load(path) as d:
+        return {k: d[k] for k in d.files}
+
+
+def crops64(p):
+    """A session's crops at 64 x 64, [n, 2 eyes, 64, 64] float16."""
+    sh = None
+    if RECENTER is not None:
+        if p.stem not in RECENTER:
+            raise SystemExit(f"{p.stem}: no shift in $EYE_NET_RECENTER")
+        sh = RECENTER[p.stem]
+
+    def make():
+        d = np.load(p)
+        if sh is None:
+            return {"E": np.stack([to64(d["left"]), to64(d["right"])], 1)}
+        return {"E": np.stack([to64(d["left"], sh[0]), to64(d["right"], sh[1])], 1)}
+    # Keyed by the file's size and time too: a re-packed session is redone.
+    st = p.stat()
+    tag = "" if sh is None else "-rc" + "_".join(f"{v:.4f}" for e in sh for v in e)
+    return cached(f"own-{p.stem}-{st.st_size}-{int(st.st_mtime)}{tag}", make)["E"]
 
 
 def load_own(paths):
     E, Y, G = [], [], []
     for p in paths:
         d = np.load(p)
-        E.append(np.stack([to64(d["left"]), to64(d["right"])], 1))
+        E.append(crops64(p))
         Y.append(head_angles(d) / DEG_SCALE)
         G.append(np.full(len(d["ti"]), p.stem))
     return np.concatenate(E), np.concatenate(Y).astype(np.float32), np.concatenate(G)
 
 
 def load_gc(n, seed=0):
+    d = cached(f"gc-{n}-{seed}", lambda: dict(zip(("eyes", "y", "g"), load_gc_uncached(n, seed))))
+    return d["eyes"], d["y"], d["g"]
+
+
+def load_gc_uncached(n, seed):
     L = T.labels()
     sel = L["ok"] & L["phone"] & (L["orient"] == 1) & np.isfinite(L["x"]) & (L["split"] == 0)
     idx = np.sort(np.random.default_rng(seed).choice(np.where(sel)[0], n, replace=False))
@@ -181,15 +272,26 @@ def frame_error(net, E, Y, bs=1024):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hold", required=True)
+    ap.add_argument("--hold")
+    ap.add_argument("--prepare", action="store_true",
+                    help="fill $EYE_NET_CACHE (every session and the eyetrackingdata sample), then exit")
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--bs", type=int, default=128)
     ap.add_argument("--gc", type=int, default=150_000, help="eyetrackingdata frames to mix in")
     ap.add_argument("--gc-weight", type=float, default=0.5)
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--session-weight", type=float, default=0.0)
+    ap.add_argument("--per-session", type=int, default=16)
     a = ap.parse_args()
     torch.manual_seed(0)
     t0 = time.time()
+    if a.prepare:
+        assert CACHE is not None, "--prepare needs EYE_NET_CACHE"
+        load_own(sessions())
+        load_gc(a.gc)
+        print(f"cache ready in {CACHE}: {time.time() - t0:.0f}s", flush=True)
+        return
+    assert a.hold, "--hold GROUP (or none)"
 
     hold = sorted(set(a.hold.split(",")) - {"none"})
     assert all(g in GROUPS for g in hold), hold
@@ -197,7 +299,12 @@ def main():
     paths = sessions()
     tr = [p for p in paths if group_of(p.stem) not in hold]
     ho = [p for p in paths if group_of(p.stem) in hold]
-    Etr, Ytr, _ = load_own(tr)
+    Etr, Ytr, Gtr = load_own(tr)
+    _, sid = np.unique(Gtr, return_inverse=True)
+    by_sess = [np.where(sid == i)[0] for i in range(sid.max() + 1)]
+    per = a.per_session
+    if a.session_weight > 0:
+        assert a.bs % per == 0, (a.bs, per)
     Eho, Yho, _ = load_own(ho) if ho else (None, None, None)
     Egc, Ygc, Ggc = load_gc(a.gc)
     print(f"hold {tag}: train {len(tr)} sessions / {len(Etr)} frames, held out "
@@ -217,35 +324,48 @@ def main():
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda st: min(1, st / 100) * 0.5 * (1 + math.cos(math.pi * min(st, total) / total)))
     rng = np.random.default_rng(0)
+    # On the GPU once: each step then only indexes.
+    Etr_d, Ytr_d = torch.from_numpy(Etr).to(dev), torch.from_numpy(Ytr).to(dev)
+    Egc_d, Ygc_d, Ggc_d = (torch.from_numpy(Egc).to(dev), torch.from_numpy(Ygc).to(dev),
+                           torch.from_numpy(Ggc).to(dev))
     if Eho is not None:
         e = frame_error(net, Eho, Yho)
         print(f"epoch 0 (new heads untrained): held-out {e[0]:.2f} / {e[1]:.2f} deg", flush=True)
     for ep in range(a.epochs):
         te = time.time()
         perm = rng.permutation(len(Etr))
-        run = 0.0
+        run = None
         for b in range(steps):
-            j = perm[b * a.bs:(b + 1) * a.bs]
+            if a.session_weight > 0:
+                pick = rng.choice(len(by_sess), a.bs // per, replace=a.bs // per > len(by_sess))
+                j = np.concatenate([rng.choice(by_sess[q], per, replace=len(by_sess[q]) < per)
+                                    for q in pick])
+            else:
+                j = perm[b * a.bs:(b + 1) * a.bs]
             k = np.sort(rng.choice(len(Egc), a.bs, replace=False))
-            eo = photometric(torch.from_numpy(Etr[j]).to(dev).float())
-            eg = T.augment(torch.from_numpy(Egc[k]).to(dev).float())
+            j_d, k_d = torch.from_numpy(j).to(dev), torch.from_numpy(k).to(dev)
+            eo = photometric(Etr_d[j_d].float())
+            eg = T.augment(Egc_d[k_d].float())
+            yo, yg, gv = Ytr_d[j_d], Ygc_d[k_d], Ggc_d[k_d]
             f = net.embed(torch.cat([eo, eg]))
             fo, fg = f[:a.bs], f[a.bs:]
-            yo = torch.from_numpy(Ytr[j]).to(dev)
             po = torch.stack([net.aleft(fo[:, 0]), net.aright(fo[:, 1])], 1)
-            own = F.smooth_l1_loss(po, yo)
-            yg = torch.from_numpy(Ygc[k]).to(dev)
-            gv = torch.from_numpy(Ggc[k]).to(dev)
             pb = net.both(torch.cat([fg[:, 0], fg[:, 1], gv], 1))
-            gcl = F.smooth_l1_loss(pb, yg) + 0.5 * (F.smooth_l1_loss(net.left(fg[:, 0]), yg)
-                                                     + F.smooth_l1_loss(net.right(fg[:, 1]), yg))
+            pl, pr = net.left(fg[:, 0]), net.right(fg[:, 1])
+            own = F.smooth_l1_loss(po, yo)
+            gcl = F.smooth_l1_loss(pb, yg) + 0.5 * (F.smooth_l1_loss(pl, yg)
+                                                     + F.smooth_l1_loss(pr, yg))
             loss = own + a.gc_weight * gcl
+            if a.session_weight > 0:
+                r = (po - yo).view(a.bs // per, per, 2, 2).mean(1)  # each session's mean error
+                loss = loss + a.session_weight * F.smooth_l1_loss(r, torch.zeros_like(r))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
             sched.step()
-            run = 0.98 * run + 0.02 * own.item() if b else own.item()
-        msg = f"epoch {ep + 1}: own loss {run:.4f}"
+            # On the GPU: no wait for it every step.
+            run = own.detach() if run is None else 0.98 * run + 0.02 * own.detach()
+        msg = f"epoch {ep + 1}: own loss {run.item():.4f}"
         if Eho is not None:
             e = frame_error(net, Eho, Yho)
             msg += f", held-out {e[0]:.2f} / {e[1]:.2f} deg (yaw / pitch)"

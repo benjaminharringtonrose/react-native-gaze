@@ -190,9 +190,96 @@ using namespace rngaze;
 
 @end
 
+// The terms, in the order the tracker builds them (irisTerms in
+// RNGazeTracker.mm) and the export script writes them.
+static NSArray<NSString *> *netTermNames(void)
+{
+  return @[
+    @"1", @"headYaw", @"headPitch", @"irisX", @"irisY", @"eyeYaw", @"eyePitch",
+    @"lookUp", @"lookDown", @"lookIn", @"lookOut", @"squint", @"wide",
+    @"irisX^2", @"irisY^2", @"irisX*irisY", @"browInnerUp", @"netYaw",
+    @"netPitch", @"netYaw^2", @"netPitch^2", @"netYaw*netPitch"
+  ];
+}
+
+// Copies `count` finite numbers from a JSON array. NO if it is anything else.
+static BOOL readNumbers(id value, double *out, NSUInteger count)
+{
+  if (![value isKindOfClass:NSArray.class] || [value count] != count) {
+    return NO;
+  }
+  for (NSUInteger i = 0; i < count; i++) {
+    id v = value[i];
+    if (![v isKindOfClass:NSNumber.class] || !std::isfinite([v doubleValue])) {
+      return NO;
+    }
+    out[i] = [v doubleValue];
+  }
+  return YES;
+}
+
+// Parses rngaze.model (see eye_net_export.py): nil, or what is wrong with it.
+static NSString *_Nullable parseNetModel(NSString *_Nullable json, NetModel *model)
+{
+  if (json == nil) {
+    return @"no rngaze.model";
+  }
+  NSDictionary *d = [NSJSONSerialization
+      JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                 options:0
+                   error:nil];
+  if (![d isKindOfClass:NSDictionary.class] || ![d[@"version"] isEqual:@1]) {
+    return @"rngaze.model is not version 1";
+  }
+  if (![d[@"terms"] isEqual:netTermNames()]) {
+    return @"rngaze.model has other terms";
+  }
+  NSArray *sides = @[ @"left", @"right" ];
+  for (int e = 0; e < 2; e++) {
+    NSDictionary *m = d[sides[e]];
+    if (![m isKindOfClass:NSDictionary.class]) {
+      return [NSString stringWithFormat:@"rngaze.model has no %@ eye", sides[e]];
+    }
+    NetModelEye &eye = model->eye[e];
+    NSArray *weights = m[@"weights"];
+    if (![weights isKindOfClass:NSArray.class] || weights.count != kNetModelTerms) {
+      return @"rngaze.model weights have the wrong size";
+    }
+    for (int i = 0; i < kNetModelTerms; i++) {
+      if (!readNumbers(weights[i], eye.weights[i], 2)) {
+        return @"rngaze.model weights are not numbers";
+      }
+    }
+    if (!readNumbers(m[@"mean"], eye.mean, kNetModelTerms) ||
+        !readNumbers(m[@"scale"], eye.scale, kNetModelTerms) ||
+        !readNumbers(m[@"netRange"], eye.netRange, 4) ||
+        !readNumbers(m[@"irisRange"], eye.irisRange, 4)) {
+      return @"rngaze.model mean, scale or ranges are malformed";
+    }
+    for (int i = 0; i < kNetModelTerms; i++) {
+      if (eye.scale[i] <= 0) {
+        return @"rngaze.model has a scale that is not positive";
+      }
+    }
+  }
+  return nil;
+}
+
 @implementation RNGazeEyeNet {
   MLModel *_net;
   MLMultiArray *_input;
+  NetModel _model;
+  NSString *_version;
+}
+
+- (NSString *)version
+{
+  return _version;
+}
+
+- (const NetModel &)model
+{
+  return _model;
 }
 
 + (nullable instancetype)netWithCompiledModelAtURL:(NSURL *)url
@@ -219,6 +306,13 @@ using namespace rngaze;
           url.path, kind ?: @"untagged");
     return nil;
   }
+  NetModel model;
+  NSString *problem = parseNetModel(
+      net.modelDescription.metadata[MLModelCreatorDefinedKey][@"rngaze.model"], &model);
+  if (problem != nil) {
+    NSLog(@"[RNGaze] ignoring the eye network at %@: %@", url.path, problem);
+    return nil;
+  }
   MLFeatureDescription *in = net.modelDescription.inputDescriptionsByName[@"eyes"];
   MLFeatureDescription *out = net.modelDescription.outputDescriptionsByName[@"gaze"];
   NSArray<NSNumber *> *shape = in.multiArrayConstraint.shape;
@@ -236,7 +330,10 @@ using namespace rngaze;
   RNGazeEyeNet *n = [RNGazeEyeNet new];
   n->_net = net;
   n->_input = input;
-  NSLog(@"[RNGaze] eye network loaded");
+  n->_model = model;
+  id version = net.modelDescription.metadata[MLModelCreatorDefinedKey][@"rngaze.version"];
+  n->_version = [version isKindOfClass:[NSString class]] ? version : nil;
+  NSLog(@"[RNGaze] eye network loaded: %@", n->_version ?: @"unnamed");
   return n;
 }
 

@@ -1,0 +1,26 @@
+# The Python for benchmarks/analysis. Not a package: the scripts run from
+# their folder. Two environments, both git-ignored under benchmarks/data/:
+#   .venv        the iris detector (iris_detect.py) and the light analysis
+#   .venv-torch  the eye network: packing, fine-tuning, export, Core ML
+# Create or update both with `yarn bench:setup` (scripts/bench-setup.sh).
+[project]
+name = "react-native-gaze-benchmarks"
+version = "0"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+detect = [
+  "numpy>=2.5",
+  "scipy>=1.18",
+  "scikit-learn>=1.10",
+  "opencv-python-headless>=5.1",
+  "ai-edge-litert>=2.4",
+]
+torch = [
+  "numpy>=2.5",
+  "scipy>=1.18",
+  "scikit-learn>=1.10",
+  "torch>=2.8",
+  "coremltools>=9.0",
+]

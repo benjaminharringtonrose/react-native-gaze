@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fit_gaze as fg  # noqa: E402
@@ -60,17 +61,23 @@ def fit(train, lam=0.01):
         rng = (ir[:, 0].min(), ir[:, 0].max(), ir[:, 1].min(), ir[:, 1].max())
         X = np.concatenate([design(s, side, rng) for s in train])
         Y = np.concatenate([ytrue(s, side) for s in train])
+        # Standardised terms (the "1" column kept as is), (near) constant
+        # ones dropped. mu and sd are kept: the tracker standardises with
+        # them for the 5-dot calibration.
         mu, sd = X.mean(0), X.std(0)
         mu[0], sd[0] = 0, 1
-        dead = sd < 1e-2  # (near) constant in training: dropped
+        dead = sd < 1e-2
         dead[0] = False
         mu[dead], sd[dead] = 0, 1
         Z = (X - mu) / sd
-        Z[:, dead] = 0
-        R = lam * len(Z) * np.eye(Z.shape[1])
-        R[0, 0] = 0
-        W = np.linalg.solve(Z.T @ Z + R, Z.T @ Y)
-        W[dead] = 0
+        # Ridge with the constant free (scikit-learn's intercept); sklearn's
+        # alpha is our lam * n.
+        live = ~dead
+        live[0] = False
+        r = Ridge(alpha=lam * len(Z)).fit(Z[:, live], Y)
+        W = np.zeros((Z.shape[1], 2))
+        W[live] = r.coef_.T
+        W[0] = r.intercept_
         M[side] = dict(W=W, mu=mu, sd=sd, rng=rng, dead=dead)
     return M
 
@@ -105,14 +112,20 @@ def adapt(M, s, m, terms, lam):
         Z = zs(M[side], s, side)[m]
         Y = ytrue(s, side)[m]
         W0 = M[side]["W"]
-        free = np.array([t for t in terms if not M[side]["dead"][t]])
-        R = lam * len(Z) * np.eye(len(free))
-        R[free == 0, free == 0] = 0
+        free = np.array([t for t in terms if t != 0 and not M[side]["dead"][t]], dtype=int)
         resid = Y - Z @ W0
-        Zf = Z[:, free]
-        dW = np.linalg.solve(Zf.T @ Zf + R, Zf.T @ resid)
         W1 = W0.copy()
-        W1[free] += dW
+        if 0 in terms:
+            # The constant free: ridge with an intercept on the residual.
+            if len(free):
+                r = Ridge(alpha=lam * len(Z)).fit(Z[:, free], resid)
+                W1[free] += r.coef_.T
+                W1[0] += r.intercept_
+            else:
+                W1[0] += resid.mean(0)
+        elif len(free):
+            r = Ridge(alpha=lam * len(Z), fit_intercept=False).fit(Z[:, free], resid)
+            W1[free] += r.coef_.T
         W[side] = W1
     return W
 
@@ -126,12 +139,7 @@ def five_mask(s):
 
 def axis_fix(pred, s, m):
     """The app's correction: per-axis stretch and shift, least squares on the dots."""
-    out = pred.copy()
-    for a in (0, 1):
-        A = np.column_stack([pred[m, a], np.ones(m.sum())])
-        k = np.linalg.lstsq(A, s["target"][m, a], rcond=None)[0]
-        out[:, a] = pred[:, a] * k[0] + k[1]
-    return out
+    return apply_axis(pred, axis_params(pred, s, m))
 
 
 def score(s, p, five):
@@ -146,7 +154,12 @@ def mask_near(s, pts):
     sel=[keys[np.argmin([np.hypot(*(s["tnorm"][k]-np.array(p))) for k in keys])] for p in pts]
     return np.isin(s["ti"],sel), sel
 def axis_params(pred, s, m):
-    return [np.linalg.lstsq(np.column_stack([pred[m,a],np.ones(m.sum())]), s["target"][m,a], rcond=None)[0] for a in (0,1)]
+    """Per axis (stretch, shift): least squares of the targets on the estimate."""
+    out = []
+    for a in (0, 1):
+        r = LinearRegression().fit(pred[m, a:a + 1], s["target"][m, a])
+        out.append((r.coef_[0], r.intercept_))
+    return out
 def apply_axis(pred, k):
     out=pred.copy()
     for a in (0,1): out[:,a]=pred[:,a]*k[a][0]+k[a][1]
