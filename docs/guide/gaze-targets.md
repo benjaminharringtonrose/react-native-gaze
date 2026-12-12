@@ -30,7 +30,7 @@ The provider measures every target inside it and gives the focus to the one near
 - **Hysteresis.** The focused target keeps the focus unless another is `hysteresis` (16 dp) closer, so the focus doesn't flicker between neighbours.
 - **A subtle highlight.** The focused target fades in a light wash (300 ms in, 400 ms out). There is no cursor to chase.
 
-On recorded sessions with buttons 3 cm apart, the right button gets the focus about 73% of the time without any calibration, and about 93% after a 5-dot calibration or about 10 taps (`benchmarks/analysis/magnet_sim.py`).
+On recorded sessions with buttons 3 cm apart, the right button gets the focus about 73% of the time (`benchmarks/analysis/magnet_sim.py`); bigger, further-apart buttons do better.
 
 ## Pressing by looking (dwell)
 
@@ -41,22 +41,6 @@ Looking only highlights by default. Set `dwell` on the provider, or on one targe
 ```
 
 `GazePressable` calls its `onPress` without an event when a dwell completes. With a plain `GazeTarget`, pass `onSelect`.
-
-## Learning from taps
-
-When someone taps a target, they were almost certainly looking at it just before. `onTapSample` hands you the uncorrected estimate from the moment before the touch, and the target's centre. Pass them to a [`ScreenCorrection`](/api/screen-correction), and every tap becomes a calibration dot:
-
-```tsx
-const correction = useMemo(() => new ScreenCorrection(), []);
-const { point } = useGaze({ screenCorrection: correction });
-
-<GazeTargetProvider
-  point={point}
-  onTapSample={(s) => correction.add(s.estimate, s.target, s.axes)}
->
-```
-
-`axes` says which directions the tap is informative for. A full-width list row says where the user looked vertically, but not where along the row, so it only teaches `y`. On recorded sessions about 10 taps matched the 5-dot calibration.
 
 ## Your own look
 

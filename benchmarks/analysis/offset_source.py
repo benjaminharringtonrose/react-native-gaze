@@ -3,8 +3,8 @@
 
   python benchmarks/analysis/offset_source.py
 
-Most of the uncalibrated error is a constant offset per session
-(no_calibration.py). Four models, each fitted without the session it is
+Most of the error is a constant offset per session
+(offset_anatomy.py). Four models, each fitted without the session it is
 scored on (the network outputs from a network that never saw the session's
 posture), see the eyes through different signals:
 
@@ -114,7 +114,7 @@ def main():
             o.append(off * 100)
             e.append((per_target(s, p), per_target(s, p - off)))
         offs[name], errs[name] = np.array(o), np.array(e)
-        print(f"{name:6s} no calibration {errs[name][:, 0].mean():.2f} cm, minus its "
+        print(f"{name:6s} {errs[name][:, 0].mean():.2f} cm, minus its "
               f"own offset {errs[name][:, 1].mean():.2f} cm; offset sd x "
               f"{offs[name][:, 0].std():.2f}, y {offs[name][:, 1].std():.2f} cm", flush=True)
 

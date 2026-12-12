@@ -7,15 +7,18 @@ For sessions recorded after the shipped network (ft/none.pt) was trained,
 so it has never seen them (needs <stem>.json, I5_<stem>.csv and
 eye-net/own/<stem>.npz):
   - the phone network's angle error on the session, split into a constant
-    offset (which the 5-dot calibration removes) and the spread around it
-    (which it doesn't);
-  - the phone's whole model on it after the 5-dot (cm), overall and by row.
+    offset and the spread around it;
+  - the phone's whole model on it (cm), as the user gets it, overall and by
+    row; and "steady": the same with the session's own mean offset taken
+    out, a check on the recording itself.
 
 How to read it: a session helps training when the network finds it
 unfamiliar, i.e. a spread well above what it shows on familiar data
 (about 1.2 / 0.9 deg yaw / pitch on the first unseen lying session), while
-the recording itself is clean (calibrated error in the usual 0.4-1.2 cm;
-far above that suggests a bad recording: face lost, not looking at dots).
+the recording itself is clean ("steady" in the usual 0.4-1.2 cm; far above
+that suggests a bad recording: face lost, not looking at the dots). A large
+offset is normal for a posture the network hasn't seen: training on the
+session is what removes it.
 """
 import sys
 from pathlib import Path
@@ -59,23 +62,19 @@ def main():
     S = [E.session(t, FT.group_of(t)) for t in trained]
     ic.design = E.net_design(S, 12.0)
     M = ic.fit(S)
-    ic.ALL = list(range(len(M["left"]["W"])))
-    print("\nphone model after the 5-dot (cm): all | top, middle, bottom rows")
+    print("\nphone model (cm): all | top, middle, bottom rows | steady")
     for t in new:
         s = E.session(t, "none")
-        m, five = ic.five_mask(s)
-        p = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-        p = ic.apply_axis(p, ic.axis_params(p, s, m))
+        p = ic.predict(M, s)
         err = np.linalg.norm(p - s["target"], axis=1) * 100
         rows = {"top": [], "middle": [], "bottom": []}
         for k in np.unique(s["ti"]):
-            if k in five:
-                continue
             y = s["tnorm"][k][1]
             row = "top" if y < 0.35 else "bottom" if y > 0.65 else "middle"
             rows[row].append(err[s["ti"] == k].mean())
-        print(f"  {t:28s} {ic.score(s, p, five):.2f} | "
-              + "  ".join(f"{np.mean(v):.2f}" for v in rows.values()))
+        steady = ic.score(s, p - (p - s["target"]).mean(0))
+        print(f"  {t:28s} {ic.score(s, p):.2f} | "
+              + "  ".join(f"{np.mean(v):.2f}" for v in rows.values()) + f" | {steady:.2f}")
 
 
 if __name__ == "__main__":

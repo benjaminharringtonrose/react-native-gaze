@@ -9,7 +9,7 @@ const dark = {
   scheme: 'dark' as 'dark' | 'light',
   statusBar: 'light-content' as 'light-content' | 'dark-content',
   scrollIndicator: 'white' as 'white' | 'black',
-  /** The gaze pointer and calibration dots: the brand teal, half see-through. */
+  /** The gaze pointer: the brand teal, half see-through. */
   pointer: 'rgba(47, 212, 195, 0.75)',
   bg: '#1b1b1f',
   bgAlt: '#161618',
@@ -42,8 +42,7 @@ export type Palette = typeof dark;
 
 /**
  * Light mode: the docs site's light theme. Mostly white, so the screen lights
- * the face, which helps the camera in a dim room. Calibration screens are
- * pure white for the same reason.
+ * the face, which helps the camera in a dim room.
  */
 const light: Palette = {
   scheme: 'light',

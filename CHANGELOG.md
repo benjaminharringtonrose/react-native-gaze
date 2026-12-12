@@ -4,13 +4,16 @@
 
 Breaking changes:
 
-- Tap learning is removed: `observeTouch` (the function and the hook
-  result), `ImplicitCalibration.observe`, `addSample`, `clearSamples` and
-  the `maxDistance` / `windowMs` options. The example app never turned it on.
-- `ImplicitCalibration` is renamed `ScreenCorrection` (and its types
-  `ScreenCorrectionOptions`, `SerializedScreenCorrection`); the `useGaze`
-  option `implicitCalibration` is now `screenCorrection`. The fit and the
-  saved format are unchanged, so `fromJSON` reads existing saves.
+- Calibration is removed. The gaze point is the tracker's own estimate,
+  with nothing for the user to set up. Gone: `GazeCalibration`,
+  `GazeCalibrationView`, `DEFAULT_CALIBRATION_TARGETS`,
+  `ImplicitCalibration` (also its later name, `ScreenCorrection`),
+  `Gaze.irisCalibration`, the `useGaze` options `calibration` and
+  `implicitCalibration` / `screenCorrection`, `GazePoint.calibrated`, the
+  gaze targets' `onTapSample` and `tapWindowMs` (and `GazeTapSample`),
+  `GazeSample.features`, and the `calibration_failed` error code. Tap
+  learning (`observeTouch`, `addSample`, `clearSamples`) is gone too.
+- `NormalizedPoint` is now exported from the `Gaze` module (same shape).
 - The benchmark helpers (`BENCHMARK_TARGETS`, `computeAccuracy`,
   `computePerformance`, `RAW_FEATURE_NAMES`, `dataCollectionTargets`, …)
   are no longer exported; they moved into the example app.
@@ -19,12 +22,12 @@ Breaking changes:
 
 Other changes:
 
+- Research (iOS, iris model): the eye network is ft-v8, fine-tuned on 69
+  recorded sessions: about 1.7 cm on postures it never saw (1.83 for the
+  one before). Its gaze-model weights travel inside the Core ML file, and
+  the file carries its name; `Gaze.eyeNetwork()` reads it.
 - Research (iOS, iris model): a 17th input, ARKit's `browInnerUp` (the
-  brows move with the upper lids, which shift the iris reading). Held out by
-  session, after the 5-dot: 1.23 cm instead of 1.26. The calibration
-  adjustment is now 68 numbers; a saved 64-number one is ignored.
-- The iris model is refitted on 21 sessions (a second one walking around,
-  one standing outside, and another with the phone at the chest).
+  brows move with the upper lids, which shift the iris reading).
 
 ## 0.3.0
 
@@ -98,7 +101,7 @@ and the example app calibrates at every launch.
 ## 0.2.0
 
 Calibration-free gaze on iOS, lower CPU use, and an optional Reanimated
-integration. See `rfcs/0001-calibration-free-gaze.md` and
+integration. See `rfcs/0001-gaze-model.md` and
 `benchmarks/README.md` for the measurements behind these changes.
 
 ### Accuracy

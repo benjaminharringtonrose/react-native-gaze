@@ -22,7 +22,7 @@ eye's rotation in the head.
 Writes OUT_chunks.csv: the fixation frames from 200 ms after each target
 appears, averaged over 100 ms chunks keyed by target and chunk (columns ti,
 chunk, n, lCx, lCy, lEx, lEy, rCx, rCy, rEx, rEy). The iris model reads them
-as benchmarks/data/I5_<session>.csv (iris_calibrate.py, eye_net_sessions.py);
+as benchmarks/data/I5_<session>.csv (iris_fit.py, eye_net_sessions.py);
 iris_eval.py joins them with the session JSON's ARKit signals. Prints how much
 each point wobbles from frame to frame inside a chunk (the eye is still).
 """

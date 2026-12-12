@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Linking,
   Platform,
@@ -12,17 +12,13 @@ import {
   Gaze,
   GazePointer,
   GazeTargetProvider,
-  ScreenCorrection,
   useGaze,
   type CameraPermissionStatus,
-  type GazeTapSample,
 } from 'react-native-gaze';
 import { Benchmark } from './Benchmark';
-import type { Pose } from './feel';
 import { FeelTest } from './FeelTest';
 import { GazeButtons } from './GazeButtons';
 import { HowItWorks } from './HowItWorks';
-import { QuickCalibration, RECENTER_DOTS } from './QuickCalibration';
 import { Shell, type DrawerGroup } from './Shell';
 import {
   DOCS_URL,
@@ -48,27 +44,16 @@ import {
 const libraryVersion: string = require('../../package.json').version;
 
 // Settings saved on the device (iOS NSUserDefaults) between launches. The
-// calibration is not saved: each launch starts uncalibrated, because a saved
-// one no longer fits once the posture changes (re-centring a saved one did
-// worse on recorded sessions than no calibration does now).
-// The two flags below got new defaults (iris and full reach on); new keys so
-// existing installs start from them once.
+// iris flag got a new default (on); a new key so existing installs start
+// from it once.
 const IRIS_KEY = 'rngaze.example.irisModel.v2';
-const REACH_KEY = 'rngaze.example.fullReach.v2';
 const LIGHT_KEY = 'rngaze.example.lightMode';
 // Every button is a GazeTarget (the library's GazePressable): the gaze
 // highlights the one it is on. Press by looking (dwell) everywhere, off by
 // default: a menu you are reading would press itself.
 const LOOK_TO_PRESS_KEY = 'rngaze.example.lookToPress';
-// Each tap on a button is a calibration dot: the gaze just before the tap
-// was almost certainly on it. On recorded sessions ~10 taps match the 5-dot
-// calibration (benchmarks/analysis/magnet_sim.py).
-const LEARN_TAPS_KEY = 'rngaze.example.learnFromTaps';
-// What the "Full horizontal reach" flag sets: halfway between the balanced
-// and the full stretch. Full overshot (up to ~112% of the way to the edges).
-const REACH_ON = 0.5;
 
-type Section = 'home' | 'calibration' | 'learn' | 'about';
+type Section = 'home' | 'learn' | 'about';
 
 /** A saved boolean flag, or `fallback` when none is saved. */
 function loadFlag(key: string, fallback: boolean): boolean {
@@ -78,11 +63,6 @@ function loadFlag(key: string, fallback: boolean): boolean {
   } catch {
     return fallback;
   }
-}
-
-// On by default: the dot reaches the left and right edges.
-function loadFullReach(): boolean {
-  return loadFlag(REACH_KEY, true);
 }
 
 // On by default (iOS). Without the model file on the phone the built-in
@@ -128,59 +108,19 @@ function Main({
   const [permission, setPermission] = useState<CameraPermissionStatus>(() =>
     Gaze.getCameraPermissionStatus()
   );
-  // The 5-dot calibration and the 2-dot re-centre, from their buttons. The
-  // app opens uncalibrated: home offers the 5-dot until it has run.
-  const [quickCalibrating, setQuickCalibrating] = useState(false);
-  const [recentering, setRecentering] = useState(false);
   const [benchmarking, setBenchmarking] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [feelTesting, setFeelTesting] = useState(false);
   const [buttons, setButtons] = useState(false);
   // The section shown in the app's frame (the drawer switches it).
   const [section, setSection] = useState<Section>('home');
-  // A per-axis shift and stretch of the model's estimate, fitted by the 5-dot
-  // calibration and moved by the re-centre. Until the next launch.
-  const [correction] = useState(() => {
-    const c = new ScreenCorrection();
-    c.horizontalReach = loadFullReach() ? REACH_ON : 'balanced';
-    return c;
-  });
-  // Feature flag: fit the horizontal stretch for full reach to the edges.
-  const [fullReach, setFullReachState] = useState(loadFullReach);
-  const setFullReach = (on: boolean) => {
-    setFullReachState(on);
-    correction.horizontalReach = on ? REACH_ON : 'balanced';
-    try {
-      Settings.set({ [REACH_KEY]: on });
-    } catch {}
-  };
-  // The head pose of the last 5-dot calibration or re-centre, and when.
-  const [calibratedPose, setCalibratedPose] = useState<{
-    pose: Pose;
-    at: number;
-  } | null>(null);
-  // Calibration dots in the correction (0: uncalibrated).
-  const [correctionCount, setCorrectionCount] = useState(
-    () => correction.count
-  );
-  // Research: the experimental iris model (iOS, needs the Core ML model in
-  // the app's Documents folder). Its estimate differs from the built-in
-  // model's, so switching recalibrates.
-  const [irisOn, setIrisOnState] = useState(() => {
-    const on = loadIrisOn();
-    // No adjustment yet: the fitted weights as they are.
-    if (on) Gaze.irisCalibration.set([]);
-    return on;
-  });
+  // Research: the experimental iris model (iOS). On by default.
+  const [irisOn, setIrisOnState] = useState(loadIrisOn);
   const setIrisOn = (on: boolean) => {
     setIrisOnState(on);
     try {
       Settings.set({ [IRIS_KEY]: on });
     } catch {}
-    Gaze.irisCalibration.set([]);
-    correction.reset();
-    setCorrectionCount(0);
-    setQuickCalibrating(true);
   };
   const [lookToPress, setLookToPressState] = useState(() =>
     loadFlag(LOOK_TO_PRESS_KEY, false)
@@ -191,36 +131,15 @@ function Main({
       Settings.set({ [LOOK_TO_PRESS_KEY]: on });
     } catch {}
   };
-  const [learnTaps, setLearnTapsState] = useState(() =>
-    loadFlag(LEARN_TAPS_KEY, true)
-  );
-  const setLearnTaps = (on: boolean) => {
-    setLearnTapsState(on);
-    try {
-      Settings.set({ [LEARN_TAPS_KEY]: on });
-    } catch {}
-  };
-  const onTapSample = useCallback(
-    (s: GazeTapSample) => {
-      if (!learnTaps) return;
-      correction.add(s.estimate, s.target, s.axes);
-      setCorrectionCount(correction.count);
-    },
-    [learnTaps, correction]
-  );
   const tracking =
     supported &&
     permission === 'granted' &&
-    !quickCalibrating &&
-    !recentering &&
     !benchmarking &&
     !collecting &&
     // Nothing on How it works uses the gaze, so the camera is off there.
     section !== 'learn';
   const { point, faceDetected, status, error } = useGaze({
     enabled: tracking,
-    // The 5-dot calibration and re-centre always apply.
-    screenCorrection: correction,
     irisModel: irisOn,
   });
 
@@ -229,7 +148,6 @@ function Main({
     <GazeTargetProvider
       point={tracking && faceDetected ? point : null}
       dwell={lookToPress}
-      onTapSample={onTapSample}
       highlightColor={
         light ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.1)'
       }
@@ -276,55 +194,6 @@ function Main({
     );
   }
 
-  if (quickCalibrating) {
-    return targets(
-      <QuickCalibration
-        skipLabel={correction.count > 0 ? 'Keep current' : 'Skip'}
-        irisModel={irisOn}
-        adaptIris
-        onSkip={() => setQuickCalibrating(false)}
-        onComplete={(pairs, _irisAdjustment, pose) => {
-          // The solve has already applied the iris adjustment to the tracker,
-          // and the pairs are its estimates.
-          if (pairs.length >= 3) {
-            // A fresh start: the posture may have changed since last time.
-            correction.reset();
-            for (const p of pairs) correction.add(p.estimate, p.target);
-            setCorrectionCount(correction.count);
-            setCalibratedPose(pose ? { pose, at: Date.now() } : null);
-          }
-          setQuickCalibrating(false);
-        }}
-      />
-    );
-  }
-
-  if (recentering) {
-    return targets(
-      <QuickCalibration
-        dots={RECENTER_DOTS}
-        skipLabel="Skip"
-        irisModel={irisOn}
-        alt={{
-          label: 'Full 5-dot',
-          onPress: () => {
-            setRecentering(false);
-            setQuickCalibrating(true);
-          },
-        }}
-        onSkip={() => setRecentering(false)}
-        onComplete={(pairs, _adjustment, pose) => {
-          if (pairs.length > 0) {
-            correction.recenter(pairs);
-            setCorrectionCount(correction.count);
-            setCalibratedPose(pose ? { pose, at: Date.now() } : null);
-          }
-          setRecentering(false);
-        }}
-      />
-    );
-  }
-
   if (benchmarking) {
     return targets(
       <Benchmark irisModel={irisOn} onClose={() => setBenchmarking(false)} />
@@ -349,11 +218,6 @@ function Main({
         config={{
           libraryVersion,
           irisModel: irisOn,
-          fullReach,
-          scaleX: correction.correction.x.scale,
-          scaleY: correction.correction.y.scale,
-          calibrationPose: calibratedPose?.pose ?? null,
-          calibratedAt: calibratedPose?.at ?? null,
         }}
         onClose={() => setFeelTesting(false)}
       />
@@ -370,7 +234,6 @@ function Main({
     );
   }
 
-  const mode = correctionCount === 0 ? 'uncalibrated' : 'calibrated';
   const tone = !faceDetected
     ? 'yellow'
     : status === 'running'
@@ -385,12 +248,6 @@ function Main({
           label: 'Live gaze',
           icon: '👁',
           hint: 'The dot and live values',
-        },
-        {
-          key: 'calibration',
-          label: 'Calibration (legacy)',
-          icon: '🧭',
-          hint: mode,
         },
       ],
     },
@@ -445,7 +302,7 @@ function Main({
           key: 'flags',
           label: 'Feature flags',
           icon: '⚑',
-          hint: 'Light mode, iris model, reach…',
+          hint: 'Light mode, iris model, look to press',
           opensFlags: true,
         },
         {
@@ -484,44 +341,6 @@ function Main({
   let content: React.ReactNode;
   if (section === 'learn') {
     content = <HowItWorks />;
-  } else if (section === 'calibration') {
-    content = (
-      <Page>
-        <Text style={ui.body}>
-          Calibration is on its way out. The goal is gaze tracking that works
-          with no setup, and each retrain of the eye network closes the gap.
-          These tools stay here for research until it is gone. Currently: {mode}
-          .
-        </Text>
-
-        <Card icon="⏱" title="5-dot calibration (legacy)">
-          <Text style={ui.note}>
-            Five dots, about 9 seconds; it lasts until the app closes. It
-            corrects for you and your posture what the model doesn’t yet get
-            right on its own.
-          </Text>
-          <Button
-            label="Start 5-dot"
-            onPress={() => setQuickCalibrating(true)}
-          />
-          <Text style={ui.note}>
-            Re-centre: two dots, about 3.5 seconds. Quicker but less accurate
-            than the 5-dot calibration: it keeps the stretch learned so far and
-            only lines the estimate up again.
-          </Text>
-          <Button
-            label="Re-centre"
-            variant="alt"
-            // Nothing learned yet to keep: the full calibration instead.
-            onPress={() =>
-              correction.count > 0
-                ? setRecentering(true)
-                : setQuickCalibrating(true)
-            }
-          />
-        </Card>
-      </Page>
-    );
   } else if (section === 'about') {
     content = (
       <Page>
@@ -548,9 +367,7 @@ function Main({
           <Text style={styles.heroText}>
             Eye gaze tracking for React Native.
           </Text>
-          <Text style={styles.tagline}>
-            The teal dot follows your eyes. No calibration.
-          </Text>
+          <Text style={styles.tagline}>The teal dot follows your eyes.</Text>
         </View>
 
         <Card>
@@ -558,10 +375,6 @@ function Main({
             <Badge
               label={faceDetected ? 'Face in view' : 'No face'}
               tone={tone}
-            />
-            <Badge
-              label={mode}
-              tone={correctionCount > 0 ? 'brand' : 'muted'}
             />
             {Platform.OS === 'ios' ? (
               <Badge
@@ -610,8 +423,7 @@ function Main({
           <Button label="Gaze buttons" onPress={() => setButtons(true)} />
         </View>
         <Text style={ui.note}>
-          More in the menu (top left): how it works, the benchmark, settings,
-          and the legacy calibration tools.
+          More in the menu (top left): how it works, the benchmark and settings.
         </Text>
       </Page>
     );
@@ -634,7 +446,7 @@ function Main({
               />
               <Text style={ui.note}>
                 A mostly white screen lights your face, which helps the camera
-                in a dim room. Calibration dots appear on white.
+                in a dim room.
               </Text>
             </FlagGroup>
 
@@ -649,29 +461,6 @@ function Main({
                   ? 'On: looking at any button for 0.8 s presses it.'
                   : 'Off: the button you look at is highlighted; tap to press. The Gaze buttons screen always presses by looking.'}
               </Text>
-              <SwitchRow
-                label="Learn from taps"
-                value={learnTaps}
-                onValueChange={setLearnTaps}
-              />
-              <Text style={ui.note}>
-                {learnTaps
-                  ? 'On: each tap on a button is a calibration dot (you were looking at it just before), so the dot keeps lining up as you use the app.'
-                  : 'Off: only the calibration screens change the calibration.'}
-              </Text>
-            </FlagGroup>
-
-            <FlagGroup title="Calibration">
-              <SwitchRow
-                label="Full horizontal reach"
-                value={fullReach}
-                onValueChange={setFullReach}
-              />
-              <Text style={ui.note}>
-                {fullReach
-                  ? `On: a stronger stretch, so the dot gets closer to the left and right edges (about 91% of the way, instead of 85%), for a little more error and shake. Stretch now ×${correction.correction.x.scale.toFixed(2)}.`
-                  : `Off: the stretch with the least average error, which stops the dot about 15% short of the left and right edges. Stretch now ×${correction.correction.x.scale.toFixed(2)}.`}
-              </Text>
             </FlagGroup>
 
             {Platform.OS === 'ios' ? (
@@ -684,9 +473,9 @@ function Main({
                 <Text style={ui.note}>
                   {irisOn
                     ? point?.sample.estimator === 'iris'
-                      ? 'On: the iris centre in each eye image is part of the model. Switching recalibrates.'
+                      ? 'On: the iris centre in each eye image is part of the model.'
                       : 'On, but not running: copy iris_landmark.mlpackage into the app’s Documents folder.'
-                    : 'Off: the built-in ARKit model. Switching recalibrates. On by default.'}
+                    : 'Off: the built-in ARKit model. On by default.'}
                 </Text>
               </FlagGroup>
             ) : null}

@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.DoubleAdder
 
 /**
- * Front camera (CameraX) -> MediaPipe Face Landmarker -> gaze features.
+ * Front camera (CameraX) -> MediaPipe Face Landmarker -> gaze estimate.
  *
  * All camera binding happens on the main thread; frames are analyzed on a
  * single background thread; results arrive on MediaPipe's thread.
@@ -52,7 +52,6 @@ internal class GazeTracker(
     val faceDetected: Boolean,
     val estimateX: Double,
     val estimateY: Double,
-    val features: DoubleArray,
     val headYaw: Double,
     val headPitch: Double,
     val headRoll: Double,
@@ -358,8 +357,8 @@ internal class GazeTracker(
 
     val matrix = result.facialTransformationMatrixes().orElse(null)?.firstOrNull()
     val pose = GazeFeatures.headPose(matrix)
-    val features = GazeFeatures.compute(xs, ys, width, height, pose)
-    if (features == null) {
+    val gaze = GazeFeatures.compute(xs, ys, width, height, pose)
+    if (gaze == null) {
       emit(noFace(timestamp), resultAt)
       return
     }
@@ -377,9 +376,8 @@ internal class GazeTracker(
       Sample(
         timestampMs = timestamp,
         faceDetected = true,
-        estimateX = features.estimateX,
-        estimateY = features.estimateY,
-        features = features.features,
+        estimateX = gaze.estimateX,
+        estimateY = gaze.estimateY,
         headYaw = pose.yaw,
         headPitch = pose.pitch,
         headRoll = pose.roll,
@@ -407,7 +405,6 @@ internal class GazeTracker(
     faceDetected = false,
     estimateX = 0.5,
     estimateY = 0.5,
-    features = DoubleArray(0),
     headYaw = 0.0,
     headPitch = 0.0,
     headRoll = 0.0,

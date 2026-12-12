@@ -65,8 +65,6 @@ export default defineConfig({
           text: 'Guides',
           items: [
             { text: 'Tracking gaze', link: '/guide/tracking' },
-            { text: 'Calibration', link: '/guide/calibration' },
-            { text: 'Saving calibrations', link: '/guide/persistence' },
             { text: 'Gaze targets', link: '/guide/gaze-targets' },
             { text: 'Dwell selection', link: '/guide/dwell-selection' },
             { text: 'Animations & performance', link: '/guide/performance' },
@@ -90,9 +88,6 @@ export default defineConfig({
             { text: 'useGaze', link: '/api/use-gaze' },
             { text: 'useGazeAnimated', link: '/api/use-gaze-animated' },
             { text: 'Reanimated', link: '/api/reanimated' },
-            { text: 'GazeCalibrationView', link: '/api/gaze-calibration-view' },
-            { text: 'GazeCalibration', link: '/api/gaze-calibration' },
-            { text: 'ScreenCorrection', link: '/api/screen-correction' },
             { text: 'Gaze', link: '/api/gaze' },
             { text: 'GazeFilter', link: '/api/gaze-filter' },
             { text: 'GazePointer', link: '/api/gaze-pointer' },

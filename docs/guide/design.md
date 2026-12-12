@@ -4,7 +4,7 @@ Gaze isn't a mouse. Eyes jump between points rather than gliding (these jumps ar
 
 ## How big should targets be?
 
-Expect an error of **1–2 cm** on a phone: on an iPhone 17 the uncalibrated iOS estimate measured 1.5–2.1 cm, and a calibration can bring it closer to 1 cm. That's a few degrees of visual angle at 30–40 cm, which is typical for camera-based tracking.
+Expect an error of **1–2 cm** on a phone: on an iPhone 17 the iOS estimate measured 1.5–2.1 cm, with nothing for the user to set up. That's a few degrees of visual angle at 30–40 cm, which is typical for camera-based tracking.
 
 | Layout | Works with gaze? |
 |---|---|
@@ -36,5 +36,4 @@ Faces leave the frame all the time. Show a gentle hint ("Move into view") rather
 
 - **Offer gaze as an option**, never as the only input.
 - **Let users adjust** the dwell time, target size and smoothing.
-- **Make recalibration easy to reach**, for example from a settings screen or by a long blink.
 - **Respect the system:** on iOS, people who rely on eye tracking may also use the built-in *Eye Tracking* accessibility feature (iOS 18+). Your gaze features shouldn't fight it.

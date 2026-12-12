@@ -65,7 +65,7 @@ export function Screen() {
 
 `point.x` and `point.y` are in window coordinates (dp), the same units as your layout.
 
-On iOS you'll see a usable point straight away, about 1.5–2 cm from where you look. On Android the uncalibrated point is only a rough guess: calibrate first (step 5).
+On iOS you'll see a usable point straight away, about 1.5–2 cm from where you look, with nothing for the user to set up. On Android the point is only a rough guess for now.
 
 For a pointer that follows the eyes, `useGazeAnimated` avoids re-rendering your screen at the sample rate:
 
@@ -74,54 +74,21 @@ const { position, faceDetected } = useGazeAnimated();
 return <GazePointer position={position} visible={faceDetected} />;
 ```
 
-## 4. Correct with a few dots (optional)
+## 4. Put the gaze on your buttons
 
-[`ScreenCorrection`](/api/screen-correction) fits a stretch and shift from a few calibration dots that your app shows (five take about 9 seconds):
-
-```tsx
-const correction = useMemo(() => new ScreenCorrection(), []);
-const { point } = useGaze({ screenCorrection: correction });
-
-// For each dot: the median uncalibrated estimate while the user looked at it.
-correction.add({ x: medianX, y: medianY }, dot);
-```
-
-## 5. Calibrate (optional on iOS, needed on Android)
+Wrap buttons in [`GazePressable`](/api/gaze-target) inside a [`GazeTargetProvider`](/guide/gaze-targets): the gaze snaps to the nearest one, so a centimetre of error still lands on the right button.
 
 ```tsx
-import { useState } from 'react';
-import {
-  GazeCalibrationView,
-  GazePointer,
-  useGaze,
-  type GazeCalibration,
-} from 'react-native-gaze';
-
-export function Screen() {
-  const [calibration, setCalibration] = useState<GazeCalibration | null>(null);
-  const [calibrating, setCalibrating] = useState(true);
-  const { point } = useGaze({ enabled: !calibrating, calibration });
-
-  if (calibrating) {
-    return (
-      <GazeCalibrationView
-        onComplete={(model) => {
-          setCalibration(model);
-          setCalibrating(false);
-        }}
-      />
-    );
-  }
-
-  return <GazePointer point={point} />;
-}
+<GazeTargetProvider point={point} dwell>
+  <GazePressable onPress={play}>
+    <Text>Play</Text>
+  </GazePressable>
+</GazeTargetProvider>
 ```
-
-Calibration takes about 15 seconds: nine dots, each shown for 1.7 seconds. Then [save the model](/guide/persistence) so the user doesn't have to repeat it every launch.
 
 ## Try the example app
 
-The repository's example app has a permission screen, calibration and a live pointer:
+The repository's example app has a permission screen, a live pointer and gaze buttons:
 
 ```sh
 git clone https://github.com/benjaminharringtonrose/react-native-gaze
@@ -132,8 +99,7 @@ yarn example ios      # or: yarn example android
 
 ## Next steps
 
-- [Calibration](/guide/calibration): how it works and how to tune it.
-- [ScreenCorrection](/api/screen-correction): correct the point from a few dots.
+- [Gaze targets](/guide/gaze-targets): buttons the gaze snaps to.
 - [Animations & performance](/guide/performance): battery, latency and drawing a pointer.
 - [Dwell selection](/guide/dwell-selection): select by looking.
 - [Designing for gaze](/guide/design): target sizes and timing that work.

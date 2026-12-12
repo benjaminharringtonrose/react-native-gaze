@@ -23,7 +23,7 @@ The example app's iOS project uses Swift Package Manager (no CocoaPods): run `np
 ## Repository layout
 
 ```text
-src/            TypeScript API: hook, calibration, filter, components
+src/            TypeScript API: hooks, filter, components
 ios/            Objective-C++ (ARKit) + Package.swift
 android/        Kotlin (CameraX + MediaPipe) + bundled model
 example/        Example app
@@ -42,8 +42,8 @@ Please include:
 
 - the device model and OS version
 - whether you used CocoaPods or SwiftPM
-- `calibration.trainingError` after a calibration
-- whether the uncalibrated point (iOS) moves the right way left/right and up/down
+- whether the point (iOS) moves the right way left/right and up/down
+- `Gaze.eyeNetwork()?.name` (iOS, with the iris model)
 
 ## License
 

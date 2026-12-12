@@ -37,8 +37,8 @@ import { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import Animated from 'react-native-reanimated';
 import { useGazeSharedValue } from 'react-native-gaze/reanimated';
 
-export function GazeCursor({ calibration }) {
-  const { x, y, faceDetected } = useGazeSharedValue({ calibration });
+export function GazeCursor() {
+  const { x, y, faceDetected } = useGazeSharedValue();
 
   const style = useAnimatedStyle(() => ({
     transform: [
@@ -93,7 +93,6 @@ To save more power:
 | Step | Thread |
 |---|---|
 | Camera capture, face tracking, feature extraction | Native, background |
-| Calibration prediction (a few dozen multiply-adds) | JS |
 | One Euro filter | JS |
 | Your `onGaze` callback | JS |
 

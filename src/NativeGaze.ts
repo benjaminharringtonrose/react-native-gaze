@@ -5,8 +5,8 @@ import {
 } from 'react-native';
 
 /**
- * One raw sample from the native tracker. Everything here is uncalibrated:
- * the JS layer turns it into a screen point (see `GazeCalibration`).
+ * One raw sample from the native tracker: `estimateX`/`estimateY` is the gaze
+ * point; `useGaze` smooths it and scales it to the window.
  */
 export type NativeGazeSample = {
   /** Milliseconds, monotonic clock of the native tracker. */
@@ -15,17 +15,12 @@ export type NativeGazeSample = {
   faceDetected: boolean;
   /**
    * Native best guess of the gaze point, normalized to the screen
-   * (0,0 = top-left, 1,1 = bottom-right, portrait). Usable without calibration
-   * on iOS (a head + eye model fitted to recorded sessions; see
-   * benchmarks/README.md); rough on Android.
+   * (0,0 = top-left, 1,1 = bottom-right, portrait). iOS: a head + eye model
+   * fitted to recorded sessions (see benchmarks/README.md). Android: rough
+   * for now.
    */
   estimateX: number;
   estimateY: number;
-  /**
-   * Feature vector fed to the calibration regression. Its length and meaning
-   * are platform-specific but constant for a given platform.
-   */
-  features: ReadonlyArray<number>;
   /** Head orientation in radians, relative to looking straight at the screen. */
   headYaw: number;
   headPitch: number;
@@ -139,30 +134,9 @@ export type NativeGazeStartOptions = {
    * `Documents/iris_landmark.mlpackage` or `Documents/eye_gaze.mlpackage` in
    * the app's container replaces the bundled one. If the iris network can't
    * load, the usual model runs; `NativeGazeSample.estimator` says which ran.
-   * Calibrations made with one model do not carry over to another.
    * Default false.
    */
   irisModel?: boolean;
-};
-
-/** One calibration dot, as the adjusted iris model now sees it. */
-export type NativeIrisCalibrationDot = {
-  /** The dot, normalized to the screen. */
-  x: number;
-  y: number;
-  /** Median estimate over the dot's frames with the adjusted model. */
-  estimateX: number;
-  estimateY: number;
-  frames: number;
-};
-
-export type NativeIrisCalibrationResult = {
-  /**
-   * The adjustment to the iris model's weights (68 numbers, or 88 with the
-   * eye network); save it.
-   */
-  adjustment: ReadonlyArray<number>;
-  dots: ReadonlyArray<NativeIrisCalibrationDot>;
 };
 
 export interface Spec extends TurboModule {
@@ -186,21 +160,6 @@ export interface Spec extends TurboModule {
    * `Gaze.eyeNetwork`), or '' when there is none. Android: ''.
    */
   getEyeNetwork(): string;
-
-  /**
-   * Research (iOS, iris model): the 5-dot calibration adjusts the iris
-   * model's weights to the session. Start drops recorded frames; between
-   * record (the point the user looks at) and pause, the iris model's frames
-   * are kept for that dot. Solve fits and applies the adjustment, or returns
-   * null (changing nothing) when too little was recorded. Android: no-ops,
-   * solve returns null.
-   */
-  irisCalibrationStart(): void;
-  irisCalibrationRecord(x: number, y: number): void;
-  irisCalibrationPause(): void;
-  irisCalibrationSolve(): NativeIrisCalibrationResult | null;
-  /** Applies a saved adjustment; an empty array removes it. */
-  setIrisCalibration(adjustment: ReadonlyArray<number>): void;
 
   /**
    * Research (iOS): a folder outside the app (e.g. in iCloud Drive) that

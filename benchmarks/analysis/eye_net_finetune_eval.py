@@ -8,9 +8,8 @@ benchmarks/data/eye-net).
 
 For each group k, the iris model with the network's 5 terms per eye is fitted
 on the other groups' sessions (the network terms as fold_sessions picks them
-for each mode), then each held-out session gets the 5-dot weight adjustment
-and the stretch and shift, as the app does. Scored in cm on the 30
-non-calibration dots. The baseline is the shipped network
+for each mode) and scored on the held-out sessions as the app runs it, with
+nothing set up: cm on every dot. The baseline is the shipped network
 (run_pod/final.pt, cm outputs) through the same steps, fitted on the same
 sessions. Needs ft/<k>.pt and, for crossfit, ft/<k+j>.pt for every pair.
 """
@@ -87,21 +86,11 @@ def net_design(S, scale):
 
 
 def score_fold(S, test, scale):
-    """{stem: (before, after 5-dot)} for the sessions in `test`."""
+    """{stem: cm} for the sessions in `test`."""
     ic.design = net_design([s for s in S if s["stem"] not in test], scale)
     try:
         M = ic.fit([s for s in S if s["stem"] not in test])
-        ic.ALL = list(range(len(M["left"]["W"])))
-        out = {}
-        for s in S:
-            if s["stem"] not in test:
-                continue
-            m, five = ic.five_mask(s)
-            p0 = ic.predict(M, s)
-            pa = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-            pa = ic.apply_axis(pa, ic.axis_params(pa, s, m))
-            out[s["stem"]] = (ic.score(s, p0, five), ic.score(s, pa, five))
-        return out
+        return {s["stem"]: ic.score(s, ic.predict(M, s)) for s in S if s["stem"] in test}
     finally:
         ic.design = ORIG_DESIGN
 
@@ -150,19 +139,17 @@ def main():
         for m in MODES:
             r = score_fold(fold_sessions(g, m), test, 12.0)
             res[m].update(r)
-            v = np.array(list(r.values()))
-            line += f"  {m} {v[:, 0].mean():.3f} / {v[:, 1].mean():.3f}"
-        print(line + "   (cm before / after the 5-dot)", flush=True)
+            line += f"  {m} {np.mean(list(r.values())):.3f}"
+        print(line + "   (cm)", flush=True)
     stems = sorted(res["shipped"])
-    print("\nper session, after the 5-dot, cm: shipped / insample / crossfit")
+    print("\nper session, cm: shipped / insample / crossfit")
     for t in stems:
-        print(f"  {t:32s} " + " / ".join(f"{res[m][t][1]:5.2f}" for m in MODES))
+        print(f"  {t:32s} " + " / ".join(f"{res[m][t]:5.2f}" for m in MODES))
     mov = np.array([t.startswith(("moving", "walking")) for t in stems])
-    print(f"\n{len(stems)} sessions          before   after   still  moving")
+    print(f"\n{len(stems)} sessions            all   still  moving")
     for m in MODES:
         v = np.array([res[m][t] for t in stems])
-        print(f"  {m:20s} {v[:, 0].mean():6.3f}  {v[:, 1].mean():6.3f}  "
-              f"{v[~mov, 1].mean():6.3f}  {v[mov, 1].mean():6.3f}")
+        print(f"  {m:20s} {v.mean():6.3f}  {v[~mov].mean():6.3f}  {v[mov].mean():6.3f}")
 
 
 if __name__ == "__main__":

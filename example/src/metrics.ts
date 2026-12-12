@@ -1,6 +1,6 @@
 /**
  * Accuracy and performance metrics for the Benchmark screen (Benchmark.tsx;
- * see rfcs/0001-calibration-free-gaze.md). Pure, so it is unit-tested.
+ * see rfcs/0001-gaze-model.md). Pure, so it is unit-tested.
  */
 import type {
   GazeDeviceInfo,
@@ -120,7 +120,7 @@ export type ErrorSummary = {
   meanDeg: number;
   /**
    * Distance between the target and the mean of the estimates, cm. The
-   * systematic part of the error (what calibration corrects).
+   * systematic part of the error (a steady offset).
    */
   biasCm: number;
   /**

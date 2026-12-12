@@ -12,7 +12,6 @@ import androidx.lifecycle.LifecycleOwner
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
@@ -106,14 +105,11 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
   // Called on MediaPipe / analysis threads.
 
   private fun emitSample(sample: GazeTracker.Sample) {
-    val features = Arguments.createArray()
-    sample.features.forEach { features.pushDouble(it) }
     val map = Arguments.createMap().apply {
       putDouble("timestamp", sample.timestampMs)
       putBoolean("faceDetected", sample.faceDetected)
       putDouble("estimateX", sample.estimateX)
       putDouble("estimateY", sample.estimateY)
-      putArray("features", features)
       putDouble("headYaw", sample.headYaw)
       putDouble("headPitch", sample.headPitch)
       putDouble("headRoll", sample.headRoll)
@@ -152,17 +148,6 @@ class RNGazeModule(reactContext: ReactApplicationContext) : NativeGazeSpec(react
   }
 
   override fun now(): Double = SystemClock.uptimeMillis().toDouble()
-
-  // The iris model and its calibration are iOS only (research).
-  override fun irisCalibrationStart() {}
-
-  override fun irisCalibrationRecord(x: Double, y: Double) {}
-
-  override fun irisCalibrationPause() {}
-
-  override fun irisCalibrationSolve(): WritableMap? = null
-
-  override fun setIrisCalibration(adjustment: ReadableArray) {}
 
   // Research export (iOS only).
   override fun exportPickFolder(promise: Promise) {

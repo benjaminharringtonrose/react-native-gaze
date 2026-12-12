@@ -2,7 +2,7 @@
 
 Every accuracy or performance claim in this repo comes from a run of the
 benchmark harness in the example app, saved here. See
-[RFC 0001](../rfcs/0001-calibration-free-gaze.md), milestone 0.
+[RFC 0001](../rfcs/0001-gaze-model.md), milestone 0.
 
 ## Running
 
@@ -14,8 +14,6 @@ performance) and install it on a physical device. Then tap **Benchmark**.
 
 - **Accuracy test:** 13 dots appear in turn. Each is shown for 0.7 s to let the
   eyes settle, then recorded for 1.2 s. Hold the phone as you normally would.
-  If a calibration is loaded, it is scored from the same samples as the
-  uncalibrated estimate.
 - **Performance test (30 or 60 fps):** 5 s with the tracker off to measure the
   app's idle CPU, 3 s warm-up, then 20 s of tracking with the screen static.
   Keep your face in view.
@@ -33,13 +31,13 @@ line prefixed with `BENCHMARK_RESULT`.
 |---|---|
 | Mean / median / p95 error (cm) | Distance on the screen from the target to each estimate. |
 | Mean error (°) | The same as a visual angle, from the measured face distance (iOS) or an assumed 30 cm (Android, for now). |
-| Bias (cm) | Distance from the target to the *average* estimate. The systematic part of the error, which personalization can remove. |
+| Bias (cm) | Distance from the target to the *average* estimate: the systematic part of the error. |
 | Precision (RMS cm) | Sample-to-sample jitter while the eyes are still. Smoothing reduces it. |
 | Face in view | Fraction of samples with a face detected. |
 
-Estimators: `uncalibrated` (the native estimate as-is), `uncalibrated+filter`
-(with the default One Euro filter), and `calibrated` / `calibrated+filter`
-when a calibration was loaded.
+Estimators: `model` (the native estimate as-is) and `model+filter` (with the
+default One Euro filter). Results saved before this naming call them
+`uncalibrated` and `uncalibrated+filter`.
 
 ### Performance
 
@@ -56,7 +54,7 @@ when a calibration was loaded.
 
 | Date | Device | Commit | Kind | Headline |
 |---|---|---|---|---|
-| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy, uncalibrated | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
+| 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Accuracy | 8.9 cm mean error (16.3° at 30 cm); bias 8.9 cm, precision 0.06 cm ([json](results/iphone17-ios-accuracy-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps | 30.0 fps steady, 12.5 % CPU added, 40 MB, latency p50 38 ms / p95 42 ms, 0 stutters ([json](results/iphone17-ios-performance30-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 60 fps | 60.0 fps steady, 13.0 % CPU added, 45 MB, latency p50 55 ms / p95 57 ms, 0 stutters ([json](results/iphone17-ios-performance60-25a2b64.json)) |
 | 2026-12-08 | iPhone 17 (iPhone18,3), iOS 27.2 | `25a2b64` | Performance, 30 fps (repeat) | 12.5 % CPU added, latency p50 38.0 ms ([json](results/iphone17-ios-performance30-25a2b64-run2.json)) |
@@ -69,7 +67,7 @@ when a calibration was loaded.
 
 ## Findings
 
-### Baseline, iPhone 17, uncalibrated (`25a2b64`)
+### Baseline, iPhone 17, accuracy (`25a2b64`)
 
 - **The error is almost all bias.** Mean error 8.9 cm, bias 8.9 cm, while
   sample-to-sample jitter is only 0.06 cm (0.02 cm smoothed). The signal is
@@ -82,7 +80,7 @@ when a calibration was loaded.
 - **Looking down is lost.** The bottom row (y = 0.9) produced *higher*
   estimates than the row at y = 0.7. When looking down, the eyelids cover
   much of the eye, and ARKit's `lookAtPoint` stops following.
-- **Even a per-user affine correction would not be enough.** Fitted on these
+- **Even the best stretch and shift would not be enough.** Fitted on these
   13 targets it leaves 2.9 cm mean error (4.0 cm leave-one-out), mostly from
   the bottom row. The input signal itself needs to improve, not just the
   mapping.
@@ -220,9 +218,8 @@ Findings:
   sessions should close the gap.
 - Free-form ridge regression overfits badly (11.6 cm on the out-of-range
   session). Keep the model geometric.
-- A per-session constant offset (what one implicit calibration point could
-  fix) is small for most sessions (≤ 2 cm) and does not rescue the
-  out-of-range one: coverage, not calibration, is the next lever.
+- A per-session constant offset is small for most sessions (≤ 2 cm) and
+  does not explain the out-of-range one: coverage is the next lever.
 
 Raw session files are not committed (they are face-tracking data of a real
 person); `benchmarks/data/` is git-ignored.
@@ -248,7 +245,8 @@ with the phone moving a lot). Leave-one-session-out, cm:
 - Extra nonlinear terms (head pitch², head x eye, eye², distance) did not
   help (2.54-2.67 cm mean); the 11-term linear model stays.
 - The in-session fit, ~1.5 cm, is roughly the floor of what these ARKit
-  signals carry; per-user (implicit) calibration can at best get there.
+  signals carry: a better input than ARKit's eye angles is needed to go
+  further.
 
 The model, fitted on all 8 sessions (`fit_gaze.py --export`), is now the iOS
 tracker's `estimateX/Y`. Its C++ port matches the Python model to < 0.001 mm
@@ -271,64 +269,7 @@ Remaining error is still mostly bias. The pattern: the top row is accurate
 estimates pull toward the center (targets at x = 0.1 read as x ≈ 0.5 in the
 middle and bottom rows), and the bottom row reads ~13% of the screen high.
 
-## Implicit calibration (M3)
-
-Removed from the library after these runs: the app never turned tap learning
-on. The per-axis stretch and shift it fitted lives on as `ScreenCorrection`,
-which the 5-dot calibration and the re-centre fit.
-
-Simulated on the 8 sessions: the leave-one-session-out model, corrected with
-taps on k random targets of the held-out session (estimate = mean of the
-first 300 ms of each fixation), scored on the other targets.
-
-- Correcting the screen point (per-axis scale + offset, ridge prior toward
-  no change) does as well as re-fitting the eye model, and it is much
-  simpler and works on Android too. Tuned priors: scale 0.1 (raw Σp² units;
-  0.4 "edge taps" in the API), offset 2 taps.
-- Even with 30 of 35 targets known, held-out error is ~2.0 cm (median
-  1.7). The earlier "1.5 cm in-session floor" was scored on the targets it
-  was fitted to; this is the real ceiling for per-session calibration here.
-- With 20% bad taps (user looking elsewhere) across changing postures,
-  rejecting taps > 250 pt off and decay 0.9 per tap gave 2.1-2.4 cm vs
-  2.6-2.7 cm without them.
-
-The shipped `ImplicitCalibration` (defaults above) on the same sessions:
-0 / 1 / 3 / 5 / 12 / 25 taps -> 2.58 / 2.54 / 2.44 / 2.38 / 2.24 / 2.19 cm.
-This person trained the built-in model, so this is the least it can help;
-the benefit for other people is not measured yet.
-
-### On-device: implicit calibration, first run (18cb308)
-
-Tap training (12 taps, all accepted), then the 13-target accuracy test, face
-at 29 cm:
-
-| | mean | median | p95 |
-| --- | --- | --- | --- |
-| uncalibrated | 1.55 cm | 1.46 | 2.77 |
-| implicit | 1.57 cm | 1.36 | 2.53 |
-
-Neutral. The uncalibrated model alone was under 2 cm in this run. The
-correction moved estimates right by ~7% of the width: better on the right
-column, worse on the left. Suspected cause: the harness learned from the
-touch point, and a right thumb lands right of the dot. The harness now
-learns from the dot center and reports the mean touch offset.
-
-### On-device: implicit calibration, second run (4bd3274)
-
-Learning from dot centers; face at 32 cm:
-
-| | mean | median | p95 |
-| --- | --- | --- | --- |
-| uncalibrated | 1.53 cm | 1.53 | 3.19 |
-| implicit (12 taps) | **0.98 cm** | 0.82 | 2.05 |
-
-The finger landed only 3.7 pt right and 0.4 pt below the dot centers on
-average (< 1 mm), so the thumb-offset explanation for the first run is
-wrong; touch points are fine to learn from and `observeTouch` stays as is.
-Two runs: one neutral (+0.02 cm), one -36%. More runs are needed before
-quoting a typical gain.
-
-## Eyelid shape, refits and calibration (7 new sessions)
+## Eyelid shape and refits (7 new sessions)
 
 Seven new sessions (iPhone 17, one person): sitting with the phone at the
 chest, standing, lying down, three back-to-back runs lying on a couch with the
@@ -358,20 +299,9 @@ vertical one varied by 1.2 cm. A refit on two couch runs scored 1.1–1.7 cm
 on the third (shipped: 2.5–2.8), so a posture can be learned, but a new
 posture breaks it.
 
-**Calibration removes exactly that part** (held-out posture, cm, mean of 7):
-
-| | error |
-|---|---|
-| shipped, uncalibrated | 2.51 |
-| shipped + 1-dot offset | 2.03 |
-| shipped + 5-dot shift and stretch | 1.32 |
-| ImplicitCalibration (new priors) seeded by 5 dots | 1.41 |
-| ... then 10 taps | 1.26 |
-| taps only, 10 taps: old priors / new priors | 1.63 / 1.34 |
-
-The example app now runs a 5-dot calibration at launch, which seeds the
-implicit calibration. Going further needs a better input than ARKit's eye
-angles (pupil position in the camera image).
+That per-session shift and squash is most of the error. Nothing ARKit
+reports predicts it; a better input than ARKit's eye angles (the eye in the
+camera image) is needed.
 
 ## Eye crops (RFC 0002, Milestone 0)
 
@@ -404,7 +334,7 @@ python3 benchmarks/analysis/eye_crops.py benchmarks/data/SESSION.json \
 
 Offline, on the recorded crops. The detector needs Python 3.10+ with numpy,
 opencv-python-headless and ai-edge-litert (scikit-learn too, for the iris
-model's fits in `iris_calibrate.py`), and MediaPipe's iris model
+model's fits in `iris_fit.py`), and MediaPipe's iris model
 (Apache 2.0, not committed):
 
 ```sh
@@ -432,8 +362,8 @@ python3 benchmarks/analysis/iris_eval.py \
   --arkit-sessions benchmarks/data/older-session-*.json
 ```
 
-It reports the uncalibrated error, the error after a 5-dot calibration, and
-a same-session leave-one-dot-out fit (the most a signal can give once the
+It reports the error with each session held out, and a same-session
+leave-one-dot-out fit (the most a signal can give once the
 person's and posture's offsets are known), to compare with the go thresholds
 in RFC 0002.
 
@@ -441,15 +371,13 @@ First reading, two crop sessions (lying down; sitting, phone at face): MediaPipe
 was the steadiest detector (about 0.1 mm of frame-to-frame variation while
 fixating) and the most accurate. With iris and ARKit's eye signals together,
 the same-session fit reached 0.93 cm against 1.33 cm for ARKit alone. Trained
-on a single other session, though, neither the uncalibrated (2.47 cm) nor the
-5-dot calibrated (1.38 cm) error yet beats today's model trained on nine
-sessions, and the eyelid test needs an eye-openness session with crops. No
+on a single other session, though, the held-out error (2.47 cm) doesn't yet
+beat today's model trained on nine sessions, and the eyelid test needs an eye-openness session with crops. No
 go/no-go until the recording plan below is done.
 
 Seven crop sessions (2026-12-09; five postures, two eye-openness sessions),
 each held out in turn, MediaPipe + head + ARKit eye against today's model:
-uncalibrated 1.56 vs 2.88 cm (passes ≤ 1.8), after a 5-dot calibration 1.26
-vs 1.78 cm (misses ≤ 0.9), eyelid shift wide / narrow 1.4 / 1.1 and
+1.56 vs 2.88 cm (passes ≤ 1.8), eyelid shift wide / narrow 1.4 / 1.1 and
 1.6 / 0.9 cm vs 3.5 / 3.0 and 2.9 / 1.4 cm (misses ≤ 1.0). Not a go. Neither
 a lid-aware limbus fit (in relaxed and narrow eyes the shadowed sclera beside
 the iris leaves no edge) nor lid openness as an input (MediaPipe's eye

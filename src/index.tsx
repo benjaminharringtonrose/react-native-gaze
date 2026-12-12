@@ -5,9 +5,9 @@ export {
   type GazeDeviceInfo,
   type GazeError,
   type GazeMode,
+  type NormalizedPoint,
   type GazeSample,
   type GazeStats,
-  type IrisCalibrationResult,
   type GazeStartOptions,
 } from './Gaze';
 export {
@@ -22,19 +22,7 @@ export {
   type UseGazeAnimatedOptions,
   type UseGazeAnimatedResult,
 } from './useGazeAnimated';
-export {
-  GazeCalibration,
-  type CalibrationFitOptions,
-  type CalibrationSample,
-  type NormalizedPoint,
-  type SerializedCalibration,
-} from './calibration';
 export { GazeFilter, type SmoothingOptions } from './filter';
-export {
-  GazeCalibrationView,
-  DEFAULT_CALIBRATION_TARGETS,
-  type GazeCalibrationViewProps,
-} from './GazeCalibrationView';
 export { GazePointer, type GazePointerProps } from './GazePointer';
 export {
   GazePressable,
@@ -44,14 +32,7 @@ export {
   pickTarget,
   type GazePressableProps,
   type GazeRect,
-  type GazeTapSample,
   type GazeTargetProps,
   type GazeTargetProviderProps,
   type GazeTargetState,
 } from './GazeTarget';
-export {
-  ScreenCorrection,
-  type ScreenCorrectionOptions,
-  type HorizontalReach,
-  type SerializedScreenCorrection,
-} from './screenCorrection';

@@ -5,8 +5,7 @@
 
 For each posture group k, the networks trained without k (OLD/k.pt and
 NEW/k.pt) on group k's sessions: mean |angle error| (deg, yaw and pitch),
-and the spread after removing each session's constant offset (what the
-5-dot calibration can't remove). NEW may have trained on more sessions of
+and the spread after removing each session's constant offset. NEW may have trained on more sessions of
 the *other* groups; neither saw group k, so the difference is what the
 added recordings bought on new data.
 """

@@ -40,16 +40,9 @@ def main():
     out = []
     for i, s in enumerate(S):
         M = ic.fit([t for j, t in enumerate(S) if j != i])
-        m, five = ic.five_mask(s)
-        ic.ALL = list(range(len(M["left"]["W"])))
-        p0 = ic.predict(M, s)
-        pa = ic.predict(M, s, ic.adapt(M, s, m, ic.ALL, ic.STRENGTH))
-        pa = ic.apply_axis(pa, ic.axis_params(pa, s, m))
-        out.append((ic.score(s, p0, five), ic.score(s, pa, five)))
-    out = np.array(out)
-    print(f"// held out by session, 21 sessions: before calibration {out[:, 0].mean():.3f} cm "
-          f"(iris model {base[:, 0].mean():.3f}), after the 5-dot {out[:, 1].mean():.3f} cm "
-          f"(iris model {base[:, 1].mean():.3f})")
+        out.append(ic.score(s, ic.predict(M, s)))
+    print(f"// held out by session, {len(S)} sessions: {np.mean(out):.3f} cm "
+          f"(iris model {base.mean():.3f})")
     ic.TERMS = ic.TERMS + NET_TERMS
     M = ic.fit(S)
     ic.export(M)
