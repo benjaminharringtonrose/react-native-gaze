@@ -12,6 +12,10 @@ import {
   Gaze,
   GazeFilter,
   GazePointer,
+  GazeTargetProvider,
+  GazeTarget,
+  GazePressable,
+  GazeTargetGroup,
   DEFAULT_CALIBRATION_TARGETS,
 } from 'react-native-gaze';
 ```
@@ -27,6 +31,7 @@ import {
 | [`Gaze`](/api/gaze) | Object | Control permissions, the tracker's lifecycle and raw sample listeners. |
 | [`GazeFilter`](/api/gaze-filter) | Class | Smooth any 2D signal with the One Euro filter. |
 | [`GazePointer`](/api/gaze-pointer) | Component | Draw a debug dot at the gaze point. |
+| [`GazeTargetProvider`, `GazeTarget`, `GazePressable`, `GazeTargetGroup`](/api/gaze-target) | Components | Snap the gaze to the nearest button, highlight it, press it by looking, and learn from taps. |
 | [Types & errors](/api/types) | Types | Look up `GazeSample`, `GazePoint`, error codes and more. |
 
 ## Coordinate systems

@@ -10,8 +10,10 @@ On-device eye gaze tracking for React Native: where on the screen the user is lo
 **📖 Documentation: https://benjaminharringtonrose.github.io/react-native-gaze/**
 
 - **iOS:** ARKit face tracking (TrueDepth camera). A head + eye model turns ARKit's signals into a screen point that is usable without calibration: 1.5–2 cm on an iPhone 17 in our tests (one person so far).
+- **iOS iris model (experimental):** MediaPipe's iris detector and a small eye network, fine-tuned on recorded sessions, both on Core ML, feed a model for each eye. About 0.8 cm after a 5-dot calibration on recorded sessions (one person).
 - **Android:** CameraX and MediaPipe Face Landmarker (iris landmarks). It needs a short calibration to be accurate.
 - **Calibration:** optional. A stretch and shift fitted from a few calibration dots (`ScreenCorrection`), or a 9-point calibration screen that fits a per-user model. Both can be saved and restored.
+- **Gaze targets:** wrap buttons in `GazeTarget` or `GazePressable` and the gaze snaps to the nearest one, with a subtle highlight, optional look-to-press, and taps that correct the estimate.
 - **Smoothing:** a One Euro filter keeps the point steady while still following fast eye movements.
 - **Requirements:** a TurboModule (New Architecture) built against **React Native 0.88**. It supports **both CocoaPods and Swift Package Manager** on iOS.
 
@@ -93,6 +95,26 @@ correction.add({ x: medianX, y: medianY }, dot);
 
 Save it with `correction.toJSON()` and restore it with `ScreenCorrection.fromJSON()`; `recenter(pairs)` re-centres a saved one from one or two dots.
 
+### Gaze targets
+
+The gaze snaps to the nearest target within 48 dp, so a centimetre of error still lands on the right button:
+
+```tsx
+import { GazePressable, GazeTargetProvider, useGaze } from 'react-native-gaze';
+
+const { point } = useGaze({ screenCorrection: correction });
+
+<GazeTargetProvider
+  point={point}
+  dwell // optional: look at a button for 800 ms to press it
+  onTapSample={(s) => correction.add(s.estimate, s.target, s.axes)} // taps teach the correction
+>
+  <GazePressable onPress={play}>
+    <Text>Play</Text>
+  </GazePressable>
+</GazeTargetProvider>;
+```
+
 ### Calibration screen (optional on iOS, needed on Android)
 
 ```tsx
@@ -156,6 +178,10 @@ It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, n
 
 `new ScreenCorrection(options?)`, then pass it to `useGaze`. Methods: `add(estimate, target)`, `recenter(pairs)`, `apply(point)`, `reset()`, `toJSON()`, `ScreenCorrection.fromJSON(data)`; `count`, `correction` and `horizontalReach` report its state. Options: `scalePrior` (0.1), `offsetPrior` (0.5), `decay` (0.9), `horizontalReach` (`'balanced'`, `'full'` or 0–1).
 
+### `<GazeTargetProvider>`, `<GazeTarget>`, `<GazePressable>`, `<GazeTargetGroup>`
+
+The provider takes `point` and gives the focus to the nearest target: `magnetRadius` (48 dp), `hysteresis` (16 dp), `dwell` (`false`), `dwellMs` (800), `graceMs` (200), `onTapSample`, `tapWindowMs` (400), `highlightColor`, `progressColor`. A `GazeTarget` takes `onSelect`, `dwell`, `disabled`, `highlight`, `radius` and a node or a `({ focused, progress }) => node` child. `GazePressable` is a `Pressable` that is also a target. `GazeTargetGroup disabled` turns off the targets inside it, such as a screen under a drawer.
+
 ### `<GazeCalibrationView />`
 
 | Prop                     | Default        |                                                                         |
@@ -172,13 +198,15 @@ It returns `{ point, faceDetected, status, error }`, where `point` is `{ x, y, n
 
 `isSupported()`, `getCameraPermissionStatus()`, `requestCameraPermission()`, `start(options)`, `stop()`, `acquire(options)` (a start/stop shared between callers through reference counting), `addSampleListener(cb)`, `addErrorListener(cb)`, and for diagnostics `getStats()`, `now()` and `getDeviceInfo()`.
 
-Start options: `maxFrameRate`, `mode`, `androidDelegate` (`'gpu'` by default with CPU fallback, or `'cpu'`), and `includeRaw` (iOS, attaches raw ARKit signals for research).
+Start options: `maxFrameRate`, `mode`, `androidDelegate` (`'gpu'` by default with CPU fallback, or `'cpu'`), `includeRaw` (iOS, attaches raw ARKit signals for research), and `irisModel` (iOS, the experimental iris model). With the iris model, `Gaze.irisCalibration` runs the 5-dot calibration that adjusts its weights to the session.
 
 Error codes are `unsupported`, `permission_denied`, `no_activity`, `interrupted`, `session_failed`, `camera_failed`, `model_load_failed`, `inference_failed` and `calibration_failed`.
 
 ## How it works
 
 **iOS.** ARKit's own eye directions under-report how far the eyes turn in the head (by about 2–3×), so the tracker uses a small **head + eye model**. For each eye it computes the gaze angles as a linear function of the head's angles, ARKit's eye-in-head angles and the eye blend shapes (look up/down/in/out, squint, wide). Then it casts each eye's ray onto the screen plane (portrait view space, screen at z = 0) and averages the two hits. The coefficients were fitted to recorded sessions with `benchmarks/analysis/fit_gaze.py`.
+
+**iOS iris model (experimental, `irisModel`).** The tracker also cuts a 144 px crop around each eye from the camera image. MediaPipe's iris landmark network (converted to Core ML) finds each iris centre, and a small eye network, trained on eyetrackingdata's eye images and fine-tuned on 58 recorded sessions, estimates each eye's gaze direction in the head. A linear model per eye combines those with the head pose and ARKit's eye signals (22 terms), then casts each eye's ray onto the screen as above. A 5-dot calibration adjusts the weights to the session. The training scripts are in [`benchmarks/analysis`](benchmarks/analysis).
 
 **Android.** Each frame is rotated upright and mirrored, then passed to MediaPipe Face Landmarker (on the GPU when available), which outputs 478 landmarks including the irises, plus blendshapes and a head transform. The features are:
 
@@ -198,6 +226,7 @@ Measured on an iPhone 17 (details and raw results in [`benchmarks/`](benchmarks/
 |                                                                                        |                                                 |
 | -------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | Uncalibrated error, iOS (3 on-device runs)                                             | 1.5–2.1 cm (was 8.9 cm in 0.1)                  |
+| Iris model, iOS, on 58 recorded sessions (one person): uncalibrated / after 5 dots     | about 1.6 cm / 0.8 cm                           |
 | 30 fps, `efficient` (default) / `responsive`                                           | 7.6% / 12.5% of one core; latency ~66 / ~38 ms  |
 | 30 fps with a 120-row screen and a pointer: `useGaze` / `useGazeAnimated` / Reanimated | 43% / 20% / 18% of one core (tracking included) |
 
@@ -215,7 +244,7 @@ The iOS model was fitted to **one person** so far; accuracy for other people has
 
 What has been checked so far:
 
-- The TypeScript code type-checks, lints and builds, and 38 unit tests pass (calibration, screen correction, filter, the example app's benchmark maths, start/stop sharing, optional Reanimated).
+- The TypeScript code type-checks, lints and builds, and 51 unit tests pass (calibration, screen correction, filter, gaze-target picking, the example app's benchmark maths, start/stop sharing, optional Reanimated).
 - React Native 0.88 codegen produces the expected `RNGazeSpec` headers and Java spec from `src/NativeGaze.ts`.
 - React Native's SwiftPM autolinker finds `ios/Package.swift` as a self-managed package, on Linux and on macOS.
 - The example app builds in Release with SwiftPM on Xcode 26, and runs on an iPhone 17: accuracy, performance and rendering benchmarks in [`benchmarks/`](benchmarks/README.md), including the direction of both axes.

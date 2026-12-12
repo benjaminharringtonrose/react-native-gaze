@@ -1,6 +1,6 @@
 # How it works
 
-react-native-gaze has three layers. A **native tracker** per platform turns camera frames into a feature vector. A **calibration model** in JavaScript maps features to a screen point. A **filter** steadies that point.
+react-native-gaze has three layers. A **native tracker** per platform turns camera frames into a feature vector and, on iOS, a screen estimate. A **calibration model** in JavaScript maps features to a screen point. A **filter** steadies that point. On iOS, an experimental **iris model** adds two small neural networks to the native tracker ([below](#ios-the-iris-model-experimental)).
 
 <figure class="diagram">
 <svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif" font-size="13">
@@ -86,6 +86,21 @@ The hit point is converted from meters to points using the screen density: about
 
 This gives a **usable estimate without calibration**: 1.5–2 cm on an iPhone 17 in on-device tests. A [screen correction](/api/screen-correction) from a few dots, or the calibration screen, can correct what's left for each user. The feature vector is `[estimateX, estimateY, lookAt.x, lookAt.y, yaw, pitch]`.
 
+## iOS: the iris model (experimental)
+
+With the `irisModel` start option, the iOS tracker also looks at the eyes themselves, not only at ARKit's signals. For each frame:
+
+1. **Eye crops.** Using ARKit's eye positions, it cuts a 144 × 144 px grayscale crop around each eye from the camera image, covering 36 mm of the face, so the crop's scale doesn't change with distance.
+2. **Iris detector.** MediaPipe's iris landmark network, converted to Core ML, finds each iris centre in its crop. The tracker converts it to millimetres in the eye's frame.
+3. **Eye network.** A small convolutional network, also on Core ML, reads both crops and estimates each eye's gaze direction (yaw and pitch) in the head's frame. It was trained on eyetrackingdata's eye images, then fine-tuned on 58 recorded sessions of one person in different postures (sitting, lying down, standing, walking, phone in the lap or on a table), with eye crops saved from the example app.
+4. **A model per eye.** Each eye's gaze angles are a linear function of 22 terms: the head's yaw and pitch, ARKit's eye angles and eye blend shapes, the iris position and its squares, `browInnerUp`, and the network's two angles with their squares and product. Each eye's ray is cast onto the screen plane as above, and the two hits are averaged.
+
+The weights were fitted on the network's outputs for sessions it hadn't trained on, so they match how it behaves on a new session. Readings outside the range seen in training are clamped, so a bad detection can't throw the point off the screen. If either network can't load, the tracker falls back to the model without it; `sample.estimator` says which model ran (`'iris'` or `'arkit'`).
+
+**The 5-dot calibration** ([`Gaze.irisCalibration`](/api/gaze#iriscalibration)) then adjusts those weights to the session: a ridge regression on the standardized terms, with a penalty that keeps every weight near the fitted model, so five dots can't overfit. A [`ScreenCorrection`](/api/screen-correction) stretch and shift can go on top.
+
+On recorded sessions (one person; each posture scored by a network trained without it): about **1.6 cm without calibration and 0.8 cm after the 5-dot**. What calibration removes is mostly a per-session offset, which changes with how the phone is held and could not be predicted from head pose, distance or lighting. A calibration is tied to the posture it was made in: the error grows when the head turns more than a few degrees away from it.
+
 ## Android: landmarks and features
 
 Android phones have no depth camera, so the Android tracker relies on **image landmarks** and **calibration**:
@@ -133,7 +148,7 @@ When the gaze is still, the cutoff is low and jitter is removed. When the eyes m
 
 | Work | Where |
 |---|---|
-| ARKit session, ray projection (iOS) | Private serial dispatch queue |
+| ARKit session, eye crops, Core ML networks, ray projection (iOS) | Private serial dispatch queue |
 | CameraX analysis, bitmap rotation (Android) | Single-thread executor |
 | MediaPipe inference (Android) | MediaPipe's own thread |
 | Events to JS | TurboModule event emitter (`onGazeSample`) |

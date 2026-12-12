@@ -33,6 +33,7 @@ type GazeSample = {
   leftEyeBlink: number;    // 0 open … 1 closed
   rightEyeBlink: number;
   faceDistance: number;    // meters (iOS), -1 when unknown (Android)
+  estimator?: string;      // iOS: 'arkit' (head + eye model) or 'iris' (the iris model)
 };
 ```
 
@@ -73,6 +74,7 @@ type GazeStartOptions = {
   androidDelegate?: 'gpu' | 'cpu'; // default 'gpu', falls back to the CPU
   includeRaw?: boolean; // iOS: attach raw ARKit signals as `sample.raw` (research)
   eyeCropFile?: string; // iOS research: record eye images to Documents/eye-crops/<name>.rngeye
+  irisModel?: boolean; // iOS, experimental: the iris model (iris detector + eye network); default false
 };
 type SmoothingOptions = { minCutoff?: number; beta?: number; derivativeCutoff?: number };
 type CalibrationFitOptions = { degree?: 'linear' | 'quadratic'; regularization?: number };
